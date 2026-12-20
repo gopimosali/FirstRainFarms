@@ -80,12 +80,13 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
         {/* Left: Product Visual & Farm Story */}
         <div className="space-y-6 lg:col-span-6">
           <div className="frf-paper-card overflow-hidden rounded-3xl">
-            <div className="relative aspect-[4/5] w-full bg-frf-cream-dark">
+            <div className="relative aspect-[3/4] w-full bg-frf-cream-dark">
               <Image
                 src={product.imageUrls[0] ?? '/brand/banners/category-ghee-oils-spices.webp'}
                 alt={product.title}
                 fill
                 priority
+                quality={95}
                 sizes="(max-width: 1024px) 100vw, 48vw"
                 className="object-cover"
               />

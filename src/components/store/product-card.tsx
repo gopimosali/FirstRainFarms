@@ -65,21 +65,22 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
 
   return (
     <article className="frf-paper-card group flex flex-col overflow-hidden rounded-3xl transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl">
-      {/* 4:5 Editorial Portrait Image */}
+      {/* 3:4 Native Editorial Portrait Image (zero crop loss, crisp WebP) */}
       <Link
         href={`/products/${product.slug}?variant_sku=${encodeURIComponent(selectedVariant.sku)}`}
-        className="relative block aspect-[4/5] overflow-hidden bg-frf-cream-dark"
+        className="relative block aspect-[3/4] overflow-hidden bg-frf-cream-dark"
       >
         <Image
           src={selectedVariant.imageUrl ?? product.imageUrls[0] ?? '/brand/banners/hero-banner.webp'}
           alt={product.title}
           fill
-          sizes="(max-width: 640px) 85vw, (max-width: 1024px) 45vw, 30vw"
-          className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
+          quality={90}
+          sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 32vw"
+          className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
         />
 
-        {/* Subtle editorial gradient at top & bottom */}
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-frf-forest-deep/65 via-transparent to-frf-forest-deep/15" />
+        {/* Subtle bottom-only edge gradient so bright branded labels stay 100% clear */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-frf-forest-deep/55 to-transparent" />
 
         {/* Top Badges */}
         <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
