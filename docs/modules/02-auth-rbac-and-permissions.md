@@ -1,0 +1,232 @@
+# Module 02: Authentication, Phone OTP, RBAC & Code-Driven Permissions
+
+## 1. Authentication Strategy (Better Auth on Supabase PostgreSQL)
+
+- **Library:** **Better Auth** (`better-auth`) with the **Drizzle PostgreSQL adapter** (`provider: 'pg'`), storing users, sessions, accounts, and OTP verifications directly in Supabase PostgreSQL (`public` schema).
+- **Database-Backed Sessions:** Sessions live in PostgreSQL (`sessions`) with an optional short-lived signed cookie cache (disabled or bypassed for `/admin` and `/vendor` routes). Revoking a terminated employee or suspending a compromised vendor deletes their `sessions` rows and blocks access immediately across all devices.
+- **No Passwords Required:** Passwordless sign-in eliminates credential stuffing and reset flows.
+
+### Supported Sign-In Methods by Audience
+
+| Method | Phase | Allowed Audience | Notes |
+| :--- | :--- | :--- | :--- |
+| **Phone OTP (WhatsApp-first + SMS fallback)** | **Phase 1** | `CUSTOMER` only | Ideal for Indian D2C buyers who don't want to use email. Uses Better Auth's `phoneNumber` plugin; primary OTP via Meta WhatsApp Cloud API (zero TRAI DLT wait, ~₹0.11–0.15/OTP) with MSG91/Fast2SMS SMS fallback after 30s. |
+| **Google OAuth** | **Phase 1** | `CUSTOMER`, `VENDOR`, `ADMIN` / Staff | Mandatory for all staff and vendor accounts; optional 1-tap login for customers. |
+| **Instagram / Facebook / Apple OAuth** | **Phase 3** | `CUSTOMER` only | Normalized `accounts` table (`provider_id`, `account_id`) supports adding social providers cleanly via Better Auth social / `genericOAuth` plugins. For providers that don't return email (e.g., Instagram), prompt for WhatsApp OTP phone verification at checkout. |
+| **2FA (TOTP)** | **Phase 2** | `SUPER_ADMIN`, `FINANCE_STAFF` | Enabled via Better Auth's `twoFactor` plugin before executing vendor payouts or bulk refunds. |
+
+### Phone-Only Customer Flow & Anti-Abuse Guardrails
+1. **Optional Email:** `users.email` is nullable (`CHECK (email IS NOT NULL OR phone_e164 IS NOT NULL)`). Normalize all phone numbers to E.164 (`+91XXXXXXXXXX`).
+2. **Recycled SIM Protection:** Indian telecoms recycle inactive SIM numbers after 90 days. **Never allow Phone OTP to elevate or sign into Staff or Vendor accounts**—privileged accounts always require verified Google OAuth.
+3. **Anti-OTP-Pumping (Protect Messaging Spend):**
+   - Require a valid **Cloudflare Turnstile** token before calling `/api/auth/phone-number/send-otp`.
+   - Enforce Upstash Redis sliding-window rate limits: max **1 OTP / 30s** per phone, **5 OTPs / hour** per phone, **10 OTPs / hour** per IP.
+   - OTP TTL = **5 minutes**; lock verification after **5 failed attempts**.
+4. **Guest Checkout → Account Auto-Link:** Shoppers can check out as guests with name, phone, optional email, and address. When they later sign in via Phone OTP with the same verified `phone_e164`, backfill `orders.user_id` for their prior guest orders.
+5. **Account Linking:** If a customer signs up with Phone OTP and later links Google (or vice versa), link into the same `users.id` via `accounts` rather than creating duplicate customer profiles.
+
+---
+
+## 2. Invite-Only Role Elevation
+
+- Any new uninvited Google or Phone OTP sign-in defaults to a standard **`CUSTOMER`** (zero rows in `permission_user`, `vendor_id IS NULL`).
+- Staff and vendors can **never** self-select elevated roles on the client.
+- Admins create an invitation in `invitations` (`email`, `template_slug`, `vendor_id`, `expires_at`, `accepted_at`).
+- On first **Google OAuth** sign-in (`email_verified = TRUE`), a Better Auth `databaseHooks.user.create.after` / sign-in hook matches the verified Google email against an active, unexpired invitation, attaches `vendor_id` (if vendor), copies the template's permissions into `permission_user`, sets `accepted_at = NOW()`, and logs an `audit_logs` entry.
+
+---
+
+## 3. Code-Defined Permissions & Role Templates
+
+Permissions and role templates live in TypeScript (`as const`), eliminating `permissions`, `roles`, `role_permissions`, `user_roles`, and override tables. **Only one permission table (`permission_user`) exists in PostgreSQL.**
+
+```ts
+// src/lib/auth/permissions.ts
+export const PERMISSIONS = {
+  PRODUCTS_READ: 'products:read',
+  PRODUCTS_WRITE: 'products:write',
+  PRODUCTS_APPROVE: 'products:approve',
+  INVENTORY_ADJUST: 'inventory:adjust',
+  ORDERS_READ: 'orders:read',
+  ORDERS_FULFILL: 'orders:fulfill',
+  ORDERS_REFUND: 'orders:refund',
+  CLAIMS_RESOLVE: 'claims:resolve',
+  SHIPPING_MANAGE: 'shipping:manage',
+  VENDORS_MANAGE: 'vendors:manage',
+  PAYOUTS_EXECUTE: 'payouts:execute',
+  PROMOTIONS_MANAGE: 'promotions:manage',
+  REPORTS_VIEW: 'reports:view',
+  USERS_MANAGE: 'users:manage',
+  AUDIT_READ: 'audit:read',
+} as const;
+
+export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
+export const ALL_PERMISSIONS = new Set<string>(Object.values(PERMISSIONS));
+
+export const ROLE_TEMPLATES: Record<string, { label: string; permissions: Permission[] }> = {
+  super_admin: {
+    label: 'Super Admin',
+    permissions: Object.values(PERMISSIONS),
+  },
+  catalog_staff: {
+    label: 'Catalog Staff',
+    permissions: [
+      PERMISSIONS.PRODUCTS_READ,
+      PERMISSIONS.PRODUCTS_WRITE,
+      PERMISSIONS.PRODUCTS_APPROVE,
+      PERMISSIONS.INVENTORY_ADJUST,
+      PERMISSIONS.PROMOTIONS_MANAGE,
+    ],
+  },
+  ops_staff: {
+    label: 'Operations Staff',
+    permissions: [
+      PERMISSIONS.PRODUCTS_READ,
+      PERMISSIONS.ORDERS_READ,
+      PERMISSIONS.ORDERS_FULFILL,
+      PERMISSIONS.SHIPPING_MANAGE,
+      PERMISSIONS.INVENTORY_ADJUST,
+    ],
+  },
+  finance_staff: {
+    label: 'Finance Staff',
+    permissions: [
+      PERMISSIONS.ORDERS_READ,
+      PERMISSIONS.ORDERS_REFUND,
+      PERMISSIONS.PAYOUTS_EXECUTE,
+      PERMISSIONS.REPORTS_VIEW,
+    ],
+  },
+  support: {
+    label: 'Support Staff',
+    permissions: [
+      PERMISSIONS.PRODUCTS_READ,
+      PERMISSIONS.ORDERS_READ,
+      PERMISSIONS.CLAIMS_RESOLVE,
+    ],
+  },
+  vendor: {
+    label: 'Vendor (Own Data Scoped)',
+    permissions: [
+      PERMISSIONS.PRODUCTS_READ,
+      PERMISSIONS.PRODUCTS_WRITE,
+      PERMISSIONS.ORDERS_READ,
+      PERMISSIONS.ORDERS_FULFILL,
+    ],
+  },
+};
+```
+
+---
+
+## 4. Database Schema (PostgreSQL / Supabase + Better Auth)
+
+```sql
+CREATE TABLE users (
+  id                     UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email                  TEXT UNIQUE NULL,
+  email_verified         BOOLEAN NOT NULL DEFAULT FALSE,
+  phone_e164             VARCHAR(20) UNIQUE NULL,
+  phone_number_verified  BOOLEAN NOT NULL DEFAULT FALSE,
+  name                   VARCHAR(150) NOT NULL,
+  image                  TEXT NULL,
+  vendor_id              UUID NULL, -- Non-null scopes user to a single vendor
+  status                 TEXT NOT NULL DEFAULT 'ACTIVE'
+                           CHECK (status IN ('ACTIVE', 'SUSPENDED')),
+  marketing_opt_in       BOOLEAN NOT NULL DEFAULT FALSE,
+  two_factor_enabled     BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT chk_user_contact CHECK (email IS NOT NULL OR phone_e164 IS NOT NULL)
+);
+
+-- Better Auth OAuth / linked social accounts ('google', 'instagram', 'facebook', 'apple')
+CREATE TABLE accounts (
+  id                       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id                  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider_id              VARCHAR(40) NOT NULL,
+  account_id               VARCHAR(150) NOT NULL,
+  access_token             TEXT NULL,
+  refresh_token            TEXT NULL,
+  id_token                 TEXT NULL,
+  access_token_expires_at  TIMESTAMPTZ NULL,
+  refresh_token_expires_at TIMESTAMPTZ NULL,
+  scope                    TEXT NULL,
+  created_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE (provider_id, account_id)
+);
+
+-- Better Auth DB-backed sessions (immediate revocation on DELETE)
+CREATE TABLE sessions (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  token       VARCHAR(255) UNIQUE NOT NULL,
+  user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at  TIMESTAMPTZ NOT NULL,
+  ip_address  VARCHAR(64) NULL,
+  user_agent  TEXT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Better Auth verification tokens & Phone OTP codes (hashed/short-lived)
+CREATE TABLE verifications (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  identifier  TEXT NOT NULL, -- e.g. '+919876543210' or email
+  value       TEXT NOT NULL, -- OTP hash / verification token
+  expires_at  TIMESTAMPTZ NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE invitations (
+  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email         TEXT NOT NULL,
+  template_slug VARCHAR(50) NOT NULL,
+  vendor_id     UUID NULL,
+  invited_by    UUID NOT NULL REFERENCES users(id),
+  expires_at    TIMESTAMPTZ NOT NULL,
+  accepted_at   TIMESTAMPTZ NULL,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- Single source of truth for runtime permissions (VARCHAR, never PG ENUM)
+CREATE TABLE permission_user (
+  user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  permission  VARCHAR(80) NOT NULL,
+  assigned_by UUID NULL REFERENCES users(id),
+  assigned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (user_id, permission)
+);
+
+CREATE INDEX idx_sessions_user_id ON sessions(user_id);
+CREATE INDEX idx_invitations_email_open ON invitations(LOWER(email)) WHERE accepted_at IS NULL;
+```
+
+---
+
+## 5. Runtime Guards & Defense in Depth
+
+Never rely on `middleware.ts` alone. Enforce both **permission** and **row scope** inside every Server Component, Server Action, and Route Handler (bypassing cookie cache so revocations take effect immediately):
+
+```ts
+export async function requirePermission(required: Permission) {
+  const session = await getFreshSessionWithPermissions();
+  if (!session || session.user.status !== 'ACTIVE') throw new Error('UNAUTHORIZED');
+  if (!session.permissions.has(required)) throw new Error('FORBIDDEN');
+  return session;
+}
+
+export async function requireVendorScope(required: Permission) {
+  const session = await requirePermission(required);
+  if (!session.user.vendorId) throw new Error('VENDOR_SCOPE_REQUIRED');
+  return { session, vendorId: session.user.vendorId };
+}
+```
+
+### Admin UI & Guardrails
+- **Template Picker + Granular Checkboxes:** Selecting a template in `/(admin)/admin/staff/[id]` pre-checks its permissions; admins can check/uncheck any single permission before saving directly to `permission_user`.
+- **Write Validation:** Reject any permission string not present in `ALL_PERMISSIONS`.
+- **Self-Lockout Guard:** Prevent an admin from removing `users:manage` from themselves (or from the last remaining user holding `users:manage`).
+- **Force Session Revocation:** Suspending a user or changing sensitive permissions deletes their active rows from `sessions`.
+- **Audit Every Change:** Log `actor_user_id`, `target_user_id`, added permissions, and removed permissions to `audit_logs`.

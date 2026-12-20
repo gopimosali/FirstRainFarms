@@ -1,0 +1,103 @@
+# Module 16: Master Database Schema & API Contracts
+
+## 1. Consolidated Supabase PostgreSQL Table Directory (38 Tables)
+
+Every table below has a complete PostgreSQL `CREATE TABLE` DDL in its respective module (Phase 3 adds `subscriptions`):
+
+| Domain | Count | Tables | Defined In |
+| :--- | :---: | :--- | :--- |
+| **Identity & RBAC (Better Auth)** | 6 | `users`, `accounts`, `sessions`, `verifications`, `invitations`, `permission_user` | Module 02 |
+| **Vendors & Payouts** | 4 | `vendors`, `vendor_payout_accounts`, `vendor_payout_batches`, `vendor_ledger_entries` | Module 08 |
+| **Catalog & Batches** | 4 | `categories`, `products`, `product_variants`, `product_batches` | Module 03 |
+| **Inventory** | 2 | `inventory_reservations`, `inventory_movements` | Module 04 |
+| **Orders, Claims & Tax Docs** | 5 | `orders`, `vendor_orders`, `order_items`, `claims`, `invoices_and_credit_notes` | Module 06 |
+| **Shipping** | 4 | `shipping_profiles`, `serviceable_pincodes`, `shipments`, `shipment_events` | Module 07 |
+| **Promotions & Bundles** | 5 | `campaigns`, `promotions`, `promotion_redemptions`, `bundles`, `bundle_items` | Module 09 |
+| **Customer Engagement** | 4 | `customer_wallet_entries`, `customer_addresses`, `product_reviews`, `product_waitlists` | Module 13 |
+| **Platform & Ops** | 4 | `notification_logs`, `storefront_settings`, `webhook_events`, `audit_logs` | Modules 12, 14, 15 |
+
+---
+
+## 2. Core API Routes & Webhooks
+
+| Method & Endpoint | Auth / Guard | Purpose |
+| :--- | :--- | :--- |
+| `GET/POST /api/auth/[...all]` | Turnstile + Redis Rate Limit | Better Auth handler (Phone OTP via WhatsApp/SMS, Google OAuth, future Instagram/Facebook/Apple, DB sessions, 2FA) |
+| `POST /api/shipping/quote` | Public + Rate Limit | Validate PIN serviceability, group shipments, apply perishable cutoffs, calculate billable weight & shipping GST |
+| `POST /api/checkout/create-order` | Public / Customer + Rate Limit | Re-validate cart & FSSAI status, expand bundles, reserve FEFO stock & coupon atomically, handle 100% wallet or create Razorpay order |
+| `GET /api/orders/[id]/status` | Owner / Signed Order Token | Polled by `/order-success/[id]` until webhook commits `PAID` |
+| `POST /api/webhooks/razorpay` | HMAC-SHA256 Verified | Idempotently commit payment & stock, handle late-payment recovery/refund, enqueue invoice & notifications |
+| `POST /api/webhooks/shiprocket` | Token Verified | Record tracking events, roll up shipment/order status, start 48h settlement window on `DELIVERED` |
+| `POST /api/shipments/book` | `orders:fulfill` (+ vendor scope) | Book courier via Shiprocket (or `MANUAL` fallback), save AWB & label PDF |
+| `POST /api/uploads/presign` | Authenticated | Issue short-lived Cloudflare R2 PUT URL for product photos (public) or KYC/claim photos (private) |
+| `GET /api/uploads/signed-read` | Permission / Owner | Issue 5-min Cloudflare R2 GET URL for private invoices, credit notes, FSSAI docs, or claim photos |
+| `POST /api/admin/refunds` | `orders:refund` | Execute Razorpay partial/full refund, create sequential GST Credit Note, post vendor ledger clawback if vendor fault |
+| `POST /api/admin/payouts/execute` | `payouts:execute` (+ 2FA Phase 2) | Verify `bank_verified = TRUE`, create payout batch, record UTR, post `PAYOUT_SETTLEMENT`, generate PDF statement |
+
+---
+
+## 3. Environment Variables Checklist (`.env.example`)
+
+```env
+# App
+NEXT_PUBLIC_APP_URL=https://firstrainfarms.com
+NODE_ENV=production
+
+# Database (Supabase PostgreSQL - ap-south-1 Mumbai)
+# Runtime: Supavisor Transaction Pooler (port 6543, use prepare: false in postgres.js)
+DATABASE_URL=postgresql://postgres.[project-ref]:[password]@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?pgbouncer=true
+# Migrations only (drizzle-kit): Direct connection (port 5432)
+DIRECT_URL=postgresql://postgres:[password]@db.[project-ref].supabase.co:5432/postgres
+
+# Better Auth & OAuth Providers
+BETTER_AUTH_SECRET=
+BETTER_AUTH_URL=https://firstrainfarms.com
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+# Phase 3 Social Logins:
+# INSTAGRAM_CLIENT_ID= / INSTAGRAM_CLIENT_SECRET=
+# FACEBOOK_CLIENT_ID= / FACEBOOK_CLIENT_SECRET=
+# APPLE_CLIENT_ID= / APPLE_CLIENT_SECRET=
+
+# Cloudflare Turnstile (Anti-OTP-Pumping & Bot Guard)
+NEXT_PUBLIC_TURNSTILE_SITE_KEY=
+TURNSTILE_SECRET_KEY=
+
+# Razorpay
+NEXT_PUBLIC_RAZORPAY_KEY_ID=
+RAZORPAY_KEY_SECRET=
+RAZORPAY_WEBHOOK_SECRET=
+
+# Shiprocket
+SHIPROCKET_EMAIL=
+SHIPROCKET_PASSWORD=
+SHIPROCKET_WEBHOOK_TOKEN=
+
+# Cloudflare R2 (Public & Private Buckets)
+R2_ACCOUNT_ID=
+R2_ACCESS_KEY_ID=
+R2_SECRET_ACCESS_KEY=
+R2_PUBLIC_BUCKET=firstrain-public
+R2_PUBLIC_CDN_URL=https://cdn.firstrainfarms.com
+R2_PRIVATE_BUCKET=firstrain-private
+
+# Upstash Redis (Rate Limit, OTP Throttling & PIN Cache)
+UPSTASH_REDIS_REST_URL=
+UPSTASH_REDIS_REST_TOKEN=
+
+# Notifications (WhatsApp Primary + Resend Email + MSG91 SMS OTP Fallback)
+WHATSAPP_PHONE_NUMBER_ID=
+WHATSAPP_ACCESS_TOKEN=
+RESEND_API_KEY=
+MSG91_AUTH_KEY=
+MSG91_OTP_TEMPLATE_ID=
+
+# App Field Encryption (Vendor Bank Account Numbers)
+BANK_ENCRYPTION_KEY=
+
+# Jobs & Observability
+INNGEST_EVENT_KEY=
+INNGEST_SIGNING_KEY=
+CRON_SECRET=
+SENTRY_DSN=
+```

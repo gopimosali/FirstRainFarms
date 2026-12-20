@@ -1,0 +1,51 @@
+# Module 14: Storefront CMS, SEO, Search & QR Batch Traceability
+
+## 1. QR Batch Traceability (`/batch/[batchCode]`)
+
+Every First Rain Farms jar/pouch label prints a QR code pointing to `https://firstrainfarms.com/batch/FRF-TUR-2612A`:
+- Displays product name, **Village / District Origin**, **Harvest Date**, **Packed Date**, **Best Before**, **Producer / Farm Story**, **FSSAI License**, and a downloadable **Lab Purity Report PDF** (when available).
+- Cached with Next.js ISR (`revalidateTag('batch:' + batchCode)`) so QR scans open instantaneously on mobile networks.
+
+---
+
+## 2. Storefront CMS & Typed Section Blocks
+
+Avoid building a heavy drag-and-drop page builder. Use typed Next.js section components driven by `campaigns` and a lightweight `storefront_settings` JSONB key-value table:
+
+```sql
+CREATE TABLE storefront_settings (
+  key         VARCHAR(80) PRIMARY KEY, -- e.g. 'homepage_hero', 'announcement_bar', 'featured_skus'
+  value_json  JSONB NOT NULL,
+  updated_by  UUID NULL REFERENCES users(id),
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+```
+
+Core typed storefront sections:
+- **Hero Banner** (stacked logo, *"Direct from Village Farmers"* tagline, seasonal CTA).
+- **Category Strip** (5 core categories).
+- **Featured Harvest / Best Sellers** (live stock & trial-size badges).
+- **Farm-to-Jar Origin Story** (producer spotlights + QR transparency callout).
+- **Verified Customer Reviews & Trust Badges** (FSSAI, Small-Batch, Glass-Jar Safe Packaging).
+
+---
+
+## 3. Search, Discovery & Technical SEO
+
+- **Search & Facets (Supabase PostgreSQL Native):** Use the generated `products.search_vector` (`TSVECTOR`) with its `GIN` index (Module 03) plus `pg_trgm` extension for Indian spelling/typo tolerance (e.g., *ghee/ghi*, *turmeric/haldi*, *jaggery/gud*), combined with SQL filters for Category, Price Range, Trial Size, Shipping Type (`Pan-India` vs. `Local Fresh`), and In-Stock only (`available > 0`). Upgrade to Meilisearch/Typesense only if SKU count exceeds ~2,000.
+- **Technical SEO:**
+  - Dynamic `sitemap.xml` covering all `APPROVED` products (from active, FSSAI-valid vendors), active categories, seasonal campaigns, and public batch pages.
+  - `robots.txt` disallowing `/admin`, `/vendor`, `/account`, `/cart`, `/checkout`, and `/api`.
+  - JSON-LD structured data (`Organization`, `Product`, `Offer`, `AggregateRating`, `BreadcrumbList`) on every PDP.
+  - Dynamic OpenGraph images (`next/og`) styled in `#F4EEE1` / `#1E3F32` / `#A65A38`.
+
+---
+
+## 4. Mandatory India KYC & Food Compliance Pages
+
+Required before Razorpay activates live payments and for FSSAI compliance:
+- **Terms & Conditions** (`/policies/terms`)
+- **Privacy Policy** (`/policies/privacy` — aligned with India DPDP Act)
+- **Shipping & Delivery Policy** (`/policies/shipping` — shelf-stable vs. local fresh rules & perishable cutoffs)
+- **Refund, Cancellation & Glass-Jar Breakage Policy** (`/policies/refunds` — clear 48-hour photo-claim replacement/refund rules & prepaid policy)
+- **Contact & Footer:** Physical Indian business address, support email, WhatsApp support number, and **FSSAI Registration/License Number** visible in the site footer and on every PDP.

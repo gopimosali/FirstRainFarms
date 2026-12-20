@@ -1,0 +1,198 @@
+# Module 06: Orders, Split Fulfillment, Claims & Credit Notes
+
+## 1. Decoupled State Machines
+
+Never compress an order into one single `status` column. Track three independent states on **both `orders` and `vendor_orders`**:
+
+| Dimension | Allowed States |
+| :--- | :--- |
+| **`payment_status`** | `PENDING`, `PAID`, `PARTIALLY_REFUNDED`, `REFUNDED`, `FAILED`, `EXPIRED`, `PAID_REFUND_REQUIRED` |
+| **`fulfillment_status`** | `UNFULFILLED`, `PACKING`, `READY_TO_SHIP`, `PARTIALLY_SHIPPED`, `SHIPPED`, `DELIVERED`, `RTO`, `CANCELLED` |
+| **`return_claim_status`** | `NONE`, `REQUESTED`, `UNDER_REVIEW`, `APPROVED_REFUND`, `APPROVED_REPLACEMENT`, `REJECTED`, `CLOSED` |
+
+A parent order rolls up its child `vendor_orders` cleanly (e.g., `PAID` + `PARTIALLY_SHIPPED` + `REQUESTED` when Vendor A shipped ghee, Vendor B is still packing turmeric, and a customer reported a leaked pickle jar).
+
+---
+
+## 2. Database Schema (PostgreSQL / Supabase)
+
+```sql
+CREATE TABLE orders (
+  id                       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_number             VARCHAR(30) UNIQUE NOT NULL, -- e.g. FRF-2026-000142
+  idempotency_key          VARCHAR(80) UNIQUE NOT NULL,
+  user_id                  UUID NULL REFERENCES users(id),
+  customer_name            VARCHAR(150) NOT NULL,
+  customer_email           TEXT NULL,                   -- Optional for phone-only shoppers
+  customer_phone_e164      VARCHAR(20) NOT NULL,
+  shipping_address_json    JSONB NOT NULL,
+  billing_address_json     JSONB NULL,
+  is_gift                  BOOLEAN NOT NULL DEFAULT FALSE,
+  gift_message             VARCHAR(300) NULL,
+  subtotal_paise           INTEGER NOT NULL,
+  discount_paise           INTEGER NOT NULL DEFAULT 0,
+  shipping_fee_paise       INTEGER NOT NULL DEFAULT 0,
+  shipping_gst_rate_bps    SMALLINT NOT NULL DEFAULT 0,
+  shipping_tax_paise       INTEGER NOT NULL DEFAULT 0,
+  wallet_used_paise        INTEGER NOT NULL DEFAULT 0,
+  tax_total_paise          INTEGER NOT NULL,
+  grand_total_paise        INTEGER NOT NULL,
+  coupon_code_snapshot     VARCHAR(50) NULL,
+  razorpay_order_id        VARCHAR(100) UNIQUE NULL,
+  razorpay_payment_id      VARCHAR(100) UNIQUE NULL,
+  payment_method           VARCHAR(40) NULL,            -- 'UPI', 'CARD', 'NETBANKING', 'WALLET'
+  payment_status           TEXT NOT NULL DEFAULT 'PENDING'
+                             CHECK (payment_status IN (
+                               'PENDING','PAID','PARTIALLY_REFUNDED','REFUNDED',
+                               'FAILED','EXPIRED','PAID_REFUND_REQUIRED'
+                             )),
+  fulfillment_status       TEXT NOT NULL DEFAULT 'UNFULFILLED'
+                             CHECK (fulfillment_status IN (
+                               'UNFULFILLED','PACKING','READY_TO_SHIP',
+                               'PARTIALLY_SHIPPED','SHIPPED','DELIVERED','RTO','CANCELLED'
+                             )),
+  return_claim_status      TEXT NOT NULL DEFAULT 'NONE'
+                             CHECK (return_claim_status IN (
+                               'NONE','REQUESTED','UNDER_REVIEW','APPROVED_REFUND',
+                               'APPROVED_REPLACEMENT','REJECTED','CLOSED'
+                             )),
+  paid_at                  TIMESTAMPTZ NULL,
+  created_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at               TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_orders_user_id ON orders(user_id);
+CREATE INDEX idx_orders_phone ON orders(customer_phone_e164);
+
+CREATE TABLE vendor_orders (
+  id                     UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id               UUID NOT NULL REFERENCES orders(id),
+  vendor_id              UUID NOT NULL REFERENCES vendors(id),
+  sub_order_number       VARCHAR(40) UNIQUE NOT NULL,
+  fulfillment_mode       TEXT NOT NULL
+                           CHECK (fulfillment_mode IN ('VENDOR_DIRECT','HUB_CONSOLIDATED','LOCAL_DELIVERY')),
+  subtotal_paise         INTEGER NOT NULL,
+  discount_paise         INTEGER NOT NULL DEFAULT 0,
+  vendor_discount_paise  INTEGER NOT NULL DEFAULT 0, -- Only vendor-funded discounts
+  commission_bps         SMALLINT NOT NULL,
+  commission_paise       INTEGER NOT NULL,
+  net_payable_paise      INTEGER NOT NULL,
+  payment_status         TEXT NOT NULL DEFAULT 'PENDING'
+                           CHECK (payment_status IN (
+                             'PENDING','PAID','PARTIALLY_REFUNDED','REFUNDED',
+                             'FAILED','EXPIRED','PAID_REFUND_REQUIRED'
+                           )),
+  fulfillment_status     TEXT NOT NULL DEFAULT 'UNFULFILLED'
+                           CHECK (fulfillment_status IN (
+                             'UNFULFILLED','PACKING','READY_TO_SHIP',
+                             'SHIPPED','DELIVERED','RTO','CANCELLED'
+                           )),
+  return_claim_status    TEXT NOT NULL DEFAULT 'NONE'
+                           CHECK (return_claim_status IN (
+                             'NONE','REQUESTED','UNDER_REVIEW','APPROVED_REFUND',
+                             'APPROVED_REPLACEMENT','REJECTED','CLOSED'
+                           )),
+  delivered_at           TIMESTAMPTZ NULL,
+  settlement_eligible_at TIMESTAMPTZ NULL, -- delivered_at + 48h claim window
+  settled_to_ledger      BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at             TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_vendor_orders_vendor ON vendor_orders(vendor_id, fulfillment_status);
+CREATE INDEX idx_vendor_orders_settlement ON vendor_orders(settlement_eligible_at)
+  WHERE fulfillment_status = 'DELIVERED' AND settled_to_ledger = FALSE;
+
+CREATE TABLE order_items (
+  id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id                UUID NOT NULL REFERENCES orders(id),
+  vendor_order_id         UUID NOT NULL REFERENCES vendor_orders(id),
+  product_id              UUID NOT NULL REFERENCES products(id),
+  variant_id              UUID NOT NULL REFERENCES product_variants(id),
+  batch_id                UUID NOT NULL REFERENCES product_batches(id),
+  bundle_id               UUID NULL REFERENCES bundles(id), -- Set when expanded from a virtual bundle
+  quantity                INTEGER NOT NULL CHECK (quantity > 0),
+  product_title_snapshot  VARCHAR(200) NOT NULL,
+  variant_label_snapshot  VARCHAR(100) NOT NULL,
+  sku_snapshot            VARCHAR(80) NOT NULL,
+  vendor_name_snapshot    VARCHAR(150) NOT NULL,
+  batch_code_snapshot     VARCHAR(60) NOT NULL,
+  harvest_date_snapshot   DATE NOT NULL,
+  hsn_code                VARCHAR(20) NOT NULL,
+  gst_rate_bps            SMALLINT NOT NULL,
+  unit_price_paise        INTEGER NOT NULL,
+  discount_paise          INTEGER NOT NULL DEFAULT 0, -- Proportional coupon allocation
+  taxable_value_paise     INTEGER NOT NULL,
+  gst_amount_paise        INTEGER NOT NULL,
+  cgst_paise              INTEGER NOT NULL DEFAULT 0,
+  sgst_paise              INTEGER NOT NULL DEFAULT 0,
+  igst_paise              INTEGER NOT NULL DEFAULT 0,
+  line_total_paise        INTEGER NOT NULL
+);
+
+CREATE INDEX idx_order_items_batch_code ON order_items(batch_code_snapshot);
+
+CREATE TABLE claims (
+  id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id             UUID NOT NULL REFERENCES orders(id),
+  vendor_order_id      UUID NOT NULL REFERENCES vendor_orders(id),
+  order_item_id        UUID NULL REFERENCES order_items(id),
+  user_id              UUID NULL REFERENCES users(id),
+  reason               TEXT NOT NULL CHECK (reason IN (
+                         'LEAKED', 'BROKEN_GLASS', 'WRONG_ITEM', 'EXPIRED', 'MISSING_ITEM'
+                       )),
+  description          TEXT NULL,
+  photo_r2_keys_json   JSONB NOT NULL DEFAULT '[]'::jsonb, -- Private R2 object keys
+  status               TEXT NOT NULL DEFAULT 'REQUESTED' CHECK (status IN (
+                         'REQUESTED', 'UNDER_REVIEW', 'APPROVED_REFUND',
+                         'APPROVED_REPLACEMENT', 'APPROVED_WALLET', 'REJECTED', 'CLOSED'
+                       )),
+  resolution_type      TEXT NULL CHECK (resolution_type IN ('REPLACEMENT', 'WALLET', 'RAZORPAY_REFUND')),
+  refund_amount_paise  INTEGER NULL,
+  fault_party          TEXT NULL CHECK (fault_party IN ('VENDOR', 'COURIER', 'HUB', 'CUSTOMER')),
+  resolved_by          UUID NULL REFERENCES users(id),
+  resolution_note      TEXT NULL,
+  resolved_at          TIMESTAMPTZ NULL,
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE invoices_and_credit_notes (
+  id                       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  document_type            TEXT NOT NULL CHECK (document_type IN ('TAX_INVOICE', 'CREDIT_NOTE')),
+  document_number          VARCHAR(40) UNIQUE NOT NULL, -- e.g. FRF/26-27/00001 or FRF-CN/26-27/00001
+  fiscal_year              VARCHAR(10) NOT NULL,        -- e.g. '26-27'
+  order_id                 UUID NOT NULL REFERENCES orders(id),
+  vendor_order_id          UUID NULL REFERENCES vendor_orders(id),
+  original_invoice_id      UUID NULL REFERENCES invoices_and_credit_notes(id), -- Required for CREDIT_NOTE
+  place_of_supply_state    VARCHAR(100) NOT NULL,
+  origin_state             VARCHAR(100) NOT NULL,
+  taxable_total_paise      INTEGER NOT NULL,
+  cgst_total_paise         INTEGER NOT NULL DEFAULT 0,
+  sgst_total_paise         INTEGER NOT NULL DEFAULT 0,
+  igst_total_paise         INTEGER NOT NULL DEFAULT 0,
+  grand_total_paise        INTEGER NOT NULL,
+  pdf_r2_key               TEXT NOT NULL,               -- Private R2 bucket key
+  issued_at                TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+```
+
+---
+
+## 3. Breakage / Leakage Claims & Replacements
+
+Glass jars of ghee, oils, and pickles require a streamlined claim workflow:
+1. Customer opens an order in `/(store)/account/orders/[id]` within 48 hours of delivery and uploads 1–3 photos straight to the **private R2 bucket** via presigned PUT URL.
+2. Creates a `claims` row surfaced in Admin's Support Queue (`claims:resolve`), updating `vendor_orders.return_claim_status` and parent `orders.return_claim_status` to `'REQUESTED'` (which automatically pauses the 48h vendor settlement cron for that sub-order).
+3. No auto-refunds without human review. Support chooses one of three resolutions:
+   - **Replacement Reshipment:** Creates a new `shipments` row with `is_replacement = TRUE` and atomically reserves replacement FEFO batch stock.
+   - **First Rain Wallet Credit:** Instant credit in `customer_wallet_entries` (`CLAIM_CREDIT` + optional ₹25 `GOODWILL_BONUS`).
+   - **Razorpay Partial/Full Refund:** Calls Razorpay Refunds API for the exact `order_items.line_total_paise` (already net of proportional discount), generates an immutable **GST Credit Note** in `invoices_and_credit_notes` linked to `original_invoice_id`, and posts a `REFUND_CLAWBACK` entry to `vendor_ledger_entries` (only when `fault_party = 'VENDOR'`).
+
+---
+
+## 4. Edge Case: Vendor Suspended Mid-Order
+
+If an admin suspends a vendor (or their FSSAI certificate expires):
+- Immediately hide their catalog from `/(store)` and block new checkouts.
+- Existing `PAID` `vendor_orders` remain accessible to `OPS_STAFF` so they can either complete hub fulfillment or issue clean refunds.
