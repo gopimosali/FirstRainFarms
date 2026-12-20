@@ -8,7 +8,6 @@ import {
   Gift,
   Globe,
   Leaf,
-  MapPin,
   Menu,
   QrCode,
   Search,
@@ -33,21 +32,18 @@ export function StoreHeader() {
   const [drawerQuery, setDrawerQuery] = useState('');
   const shopMenuRef = useRef<HTMLDivElement>(null);
 
-  const { destination_country_code, delivery_pincode, language, setDeliveryLocation, setLanguage } =
-    useDeliveryContextStore();
+  const { destination_country_code, language, setLanguage } = useDeliveryContextStore();
   const openDrawer = useCartDrawerStore((s) => s.openDrawer);
   const totalQuantity = useCartDrawerStore((s) => s.getTotalQuantity());
 
   const copy = getCopy(language);
   const isExport = destination_country_code !== 'IN';
 
-  // Primary storefront pillars — purposeful D2C brand navigation (zero individual product clutter)
+  // Clean 4-item brand navigation: Shop ▾ | Combos & Gifting | Our Story | Global Shipping
   const primaryNavLinks = [
-    { href: '/seasonal', label: copy.nav.seasonal, icon: Leaf },
     { href: '/gifting', label: copy.nav.combosGifting, icon: Gift },
+    { href: '/our-villages', label: copy.nav.ourStory, icon: Sprout },
     { href: '/global-shipping', label: copy.nav.globalShipping, icon: Globe },
-    { href: '/batch/FRF-GHE-2612A', label: copy.nav.tracePack, icon: QrCode },
-    { href: '/our-villages', label: copy.nav.ourVillages, icon: Sprout },
   ];
 
   // Broad pantry aisles inside the Shop Mega-Menu & mobile accordion
@@ -74,17 +70,17 @@ export function StoreHeader() {
     },
   ];
 
-  // Customer-intent shortcuts using strict snake_case URL query params
+  // Ways to shop inside the Shop Mega-Menu (includes Seasonal & QR Trace cleanly)
   const waysToShop = [
+    {
+      href: '/seasonal',
+      label: copy.nav.seasonal,
+      badge: 'Fresh',
+    },
     {
       href: '/collections/all?is_trial_size=true',
       label: copy.nav.trialPacks,
       badge: 'From ₹299',
-    },
-    {
-      href: '/collections/all?sort_by=newest',
-      label: copy.nav.freshThisMonth,
-      badge: 'New Batch',
     },
     {
       href: '/collections/all?shipping_type=intl_export',
@@ -92,9 +88,9 @@ export function StoreHeader() {
       badge: 'US · UK · UAE',
     },
     {
-      href: '/collections/all?sort_by=featured',
-      label: copy.nav.bestsellers,
-      badge: null,
+      href: '/batch/FRF-GHE-2612A',
+      label: copy.nav.tracePack,
+      badge: 'QR',
     },
   ];
 
@@ -125,7 +121,10 @@ export function StoreHeader() {
     router.push(q ? `/collections/all?search_query=${encodeURIComponent(q)}` : '/collections/all');
   }
 
-  const isShopActive = pathname.startsWith('/collections') || pathname.startsWith('/products');
+  const isShopActive =
+    pathname.startsWith('/collections') ||
+    pathname.startsWith('/products') ||
+    pathname === '/seasonal';
 
   return (
     <header className="sticky top-0 z-40 border-b border-frf-forest/12 bg-frf-cream/94 backdrop-blur-md">
@@ -146,7 +145,7 @@ export function StoreHeader() {
         </div>
       </div>
 
-      {/* Compact Mobile-First Nav (56px mobile, 68px desktop) */}
+      {/* Clean, Uncluttered Mobile-First Nav (56px mobile, 68px desktop) */}
       <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:h-[68px] sm:px-6 lg:px-8">
         <div className="flex shrink-0 items-center gap-1 sm:gap-3">
           <button
@@ -165,16 +164,13 @@ export function StoreHeader() {
               width={200}
               height={50}
               priority
-              className="h-8 w-auto sm:h-10 xl:h-11"
+              className="h-8 w-auto sm:h-11"
             />
           </Link>
         </div>
 
-        {/* Desktop Nav: 6 Purposeful Brand Pillars + Editorial Shop Mega-Menu */}
-        <nav
-          aria-label="Main navigation"
-          className="hidden items-center gap-4 lg:flex xl:gap-6"
-        >
+        {/* Desktop Nav: Clean 4-Item Brand Menu */}
+        <nav aria-label="Main navigation" className="hidden items-center gap-8 lg:flex">
           {/* Shop Mega-Menu Trigger */}
           <div ref={shopMenuRef} className="relative">
             <button
@@ -182,7 +178,7 @@ export function StoreHeader() {
               aria-expanded={shopMenuOpen}
               aria-haspopup="menu"
               onClick={() => setShopMenuOpen((v) => !v)}
-              className={`relative inline-flex items-center gap-1 whitespace-nowrap py-1 text-[13px] font-semibold transition-colors xl:text-sm ${
+              className={`relative inline-flex items-center gap-1 whitespace-nowrap py-1 text-sm font-semibold transition-colors ${
                 isShopActive || shopMenuOpen
                   ? 'text-frf-terracotta'
                   : 'text-frf-forest/85 hover:text-frf-terracotta'
@@ -299,14 +295,12 @@ export function StoreHeader() {
           </div>
 
           {primaryNavLinks.map((item) => {
-            const active =
-              pathname === item.href ||
-              (item.href.startsWith('/batch') && pathname.startsWith('/batch'));
+            const active = pathname === item.href;
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`relative whitespace-nowrap py-1 text-[13px] font-medium transition-colors xl:text-sm ${
+                className={`relative whitespace-nowrap py-1 text-sm font-medium transition-colors ${
                   active
                     ? 'font-semibold text-frf-terracotta'
                     : 'text-frf-forest/85 hover:text-frf-terracotta'
@@ -321,8 +315,8 @@ export function StoreHeader() {
           })}
         </nav>
 
-        {/* Right Utility Actions: Search + Language + Region + Cart */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+        {/* Right Utility Actions: Search + Language + Cart (No IN/US toggle clutter) */}
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
           <Link
             href="/collections/all"
             aria-label="Search harvests"
@@ -340,33 +334,9 @@ export function StoreHeader() {
 
           <button
             type="button"
-            onClick={() =>
-              setDeliveryLocation({
-                destination_country_code: isExport ? 'IN' : 'US',
-                delivery_pincode: isExport ? '500081' : null,
-              })
-            }
-            title="Switch between India Domestic & Weekly International Export"
-            className="inline-flex h-10 items-center gap-1 rounded-full border border-frf-forest/20 bg-frf-cream-light px-2.5 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-terracotta sm:px-3"
-          >
-            {isExport ? (
-              <>
-                <Globe className="h-3.5 w-3.5 text-frf-terracotta" />
-                <span>{destination_country_code}</span>
-              </>
-            ) : (
-              <>
-                <MapPin className="h-3.5 w-3.5 text-frf-terracotta" />
-                <span>IN{delivery_pincode ? ` · ${delivery_pincode}` : ''}</span>
-              </>
-            )}
-          </button>
-
-          <button
-            type="button"
             onClick={openDrawer}
             aria-label="Open cart"
-            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-frf-forest px-3 text-xs font-semibold text-frf-cream shadow-sm transition-colors hover:bg-frf-terracotta sm:px-3.5"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full bg-frf-forest px-3.5 text-xs font-semibold text-frf-cream shadow-sm transition-colors hover:bg-frf-terracotta sm:px-4"
           >
             <ShoppingBag className="h-4 w-4" />
             <span className="hidden sm:inline">{copy.nav.basket}</span>
@@ -412,7 +382,7 @@ export function StoreHeader() {
                     type="search"
                     value={drawerQuery}
                     onChange={(e) => setDrawerQuery(e.target.value)}
-                    placeholder="Search ghee, village, batch..."
+                    placeholder="Search village foods, batch..."
                     className="h-11 w-full rounded-full border border-frf-forest/20 bg-white pl-10 pr-4 text-sm text-frf-forest placeholder:text-frf-forest/45 focus:border-frf-terracotta focus:outline-none"
                   />
                 </div>
@@ -462,7 +432,7 @@ export function StoreHeader() {
                 )}
               </div>
 
-              {/* Main 5 Brand Pillars */}
+              {/* Clean 3 Brand Links */}
               <ul className="mt-3 space-y-1">
                 {primaryNavLinks.map((item) => {
                   const Icon = item.icon;
@@ -484,27 +454,40 @@ export function StoreHeader() {
                 })}
               </ul>
 
-              {/* Ways to Shop Quick Pills */}
+              {/* Quick Shortcuts: Seasonal + QR Trace */}
               <div className="mt-5 border-t border-frf-forest/12 pt-4">
                 <p className="px-2 text-[11px] font-semibold uppercase tracking-widest text-frf-terracotta">
                   {copy.nav.waysToShop}
                 </p>
                 <div className="mt-2.5 flex flex-wrap gap-2 px-1">
-                  {waysToShop.slice(0, 3).map((way) => (
-                    <Link
-                      key={way.href}
-                      href={way.href}
-                      onClick={() => setMobileMenuOpen(false)}
-                      className="inline-flex min-h-9 items-center rounded-full border border-frf-forest/20 bg-white px-3.5 text-xs font-semibold text-frf-forest"
-                    >
-                      {way.label}
-                    </Link>
-                  ))}
+                  <Link
+                    href="/seasonal"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-frf-forest/20 bg-white px-3.5 text-xs font-semibold text-frf-forest"
+                  >
+                    <Leaf className="h-3.5 w-3.5 text-frf-terracotta" />
+                    {copy.nav.seasonal}
+                  </Link>
+                  <Link
+                    href="/collections/all?is_trial_size=true"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="inline-flex min-h-9 items-center rounded-full border border-frf-forest/20 bg-white px-3.5 text-xs font-semibold text-frf-forest"
+                  >
+                    {copy.nav.trialPacks}
+                  </Link>
+                  <Link
+                    href="/batch/FRF-GHE-2612A"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-frf-forest/20 bg-white px-3.5 text-xs font-semibold text-frf-forest"
+                  >
+                    <QrCode className="h-3.5 w-3.5 text-frf-terracotta" />
+                    {copy.nav.tracePack}
+                  </Link>
                 </div>
               </div>
 
               {/* Mobile Language Picker Chips */}
-              <div className="mt-5 border-t border-frf-forest/12 pt-4 px-1">
+              <div className="mt-5 border-t border-frf-forest/12 px-1 pt-4">
                 <p className="px-1 text-[11px] font-semibold uppercase tracking-widest text-frf-terracotta">
                   Language / भाषा / భాష
                 </p>

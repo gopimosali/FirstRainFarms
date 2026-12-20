@@ -25,7 +25,7 @@ export interface StorefrontCopy {
     combosGifting: string;
     globalShipping: string;
     tracePack: string;
-    ourVillages: string;
+    ourStory: string;
     shopAll: string;
     pantryAisles: string;
     waysToShop: string;
@@ -87,7 +87,7 @@ export const TRANSLATIONS: Record<SupportedLocale, StorefrontCopy> = {
       combosGifting: 'Combos & Gifting',
       globalShipping: 'Global Shipping',
       tracePack: 'Trace a Pack',
-      ourVillages: 'Our Villages',
+      ourStory: 'Our Story',
       shopAll: 'All Village Harvests',
       pantryAisles: 'Pantry Aisles',
       waysToShop: 'Ways to Shop',
@@ -150,7 +150,7 @@ export const TRANSLATIONS: Record<SupportedLocale, StorefrontCopy> = {
       combosGifting: 'కాంబోలు & బహుమతులు',
       globalShipping: 'విదేశీ రవాణా',
       tracePack: 'ప్యాక్ QR తనిఖీ',
-      ourVillages: 'మా గ్రామాలు',
+      ourStory: 'మా కథ',
       shopAll: 'అన్ని గ్రామ ఉత్పత్తులు',
       pantryAisles: 'ఆహార విభాగాలు',
       waysToShop: 'కొనుగోలు మార్గాలు',
@@ -213,7 +213,7 @@ export const TRANSLATIONS: Record<SupportedLocale, StorefrontCopy> = {
       combosGifting: 'कॉम्बो और उपहार',
       globalShipping: 'विदेश शिपिंग',
       tracePack: 'पैक QR जांचें',
-      ourVillages: 'हमारे गाँव',
+      ourStory: 'हमारी कहानी',
       shopAll: 'सभी ग्रामीण उत्पाद',
       pantryAisles: 'खाद्य श्रेणियाँ',
       waysToShop: 'खरीदारी के तरीके',
@@ -276,7 +276,7 @@ export const TRANSLATIONS: Record<SupportedLocale, StorefrontCopy> = {
       combosGifting: 'கூட்டு & பரிசுகள்',
       globalShipping: 'உலக அனுப்புதல்',
       tracePack: 'பேக் QR சரிபார்',
-      ourVillages: 'எங்கள் கிராமங்கள்',
+      ourStory: 'எங்கள் கதை',
       shopAll: 'அனைத்து கிராம பொருட்கள்',
       pantryAisles: 'உணவு பிரிவுகள்',
       waysToShop: 'வாங்கும் வழிகள்',
@@ -339,7 +339,7 @@ export const TRANSLATIONS: Record<SupportedLocale, StorefrontCopy> = {
       combosGifting: 'ಕಾಂಬೊ ಮತ್ತು ಉಡುಗೊರೆ',
       globalShipping: 'ವಿದೇಶಿ ಸಾಗಣೆ',
       tracePack: 'ಪ್ಯಾಕ್ QR ಪರಿಶೀಲಿಸಿ',
-      ourVillages: 'ನಮ್ಮ ಗ್ರಾಮಗಳು',
+      ourStory: 'ನಮ್ಮ ಕಥೆ',
       shopAll: 'ಎಲ್ಲಾ ಗ್ರಾಮೀಣ ಉತ್ಪನ್ನಗಳು',
       pantryAisles: 'ಆಹಾರ ವಿಭಾಗಗಳು',
       waysToShop: 'ಖರೀದಿ ವಿಧಾನಗಳು',
