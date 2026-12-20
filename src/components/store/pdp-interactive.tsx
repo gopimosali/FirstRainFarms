@@ -1,0 +1,307 @@
+'use client';
+
+import Link from 'next/link';
+import {
+  AlertTriangle,
+  Calendar,
+  CheckCircle2,
+  Globe,
+  MapPin,
+  Package,
+  QrCode,
+  Share2,
+  ShoppingBag,
+} from 'lucide-react';
+import { parseAsString, useQueryState } from 'nuqs';
+import { useState } from 'react';
+import { type StorefrontProduct } from '@/lib/catalog/sample-catalog';
+import { formatInrFromPaise } from '@/lib/tax/gst';
+import { useCartDrawerStore } from '@/stores/cart-drawer-store';
+import { useDeliveryContextStore } from '@/stores/delivery-context-store';
+
+export function PdpInteractive({ product }: { product: StorefrontProduct }) {
+  const [variantSku, setVariantSku] = useQueryState('variant_sku', parseAsString);
+  const [pincodeInput, setPincodeInput] = useState('');
+  const [pinMessage, setPinMessage] = useState<string | null>(null);
+
+  const { destination_country_code, delivery_pincode, setDeliveryLocation } =
+    useDeliveryContextStore();
+  const { items, setItems, openDrawer } = useCartDrawerStore();
+
+  const selectedVariant =
+    product.variants.find((v) => v.sku === variantSku) ?? product.variants[0];
+
+  if (!selectedVariant) return null;
+
+  const activeBatch = selectedVariant.batches[0] ?? null;
+  const isExport = destination_country_code !== 'IN';
+  const isBlockedInCountry =
+    isExport &&
+    (!product.isExportEligible ||
+      product.restrictedCountryCodes.includes(destination_country_code));
+
+  const savingsPaise = Math.max(0, selectedVariant.mrpPaise - selectedVariant.salePricePaise);
+  const availableQty = selectedVariant.batches.reduce((sum, b) => sum + b.available, 0);
+
+  function handleAddToCart() {
+    if (!selectedVariant || isBlockedInCountry || availableQty <= 0) return;
+    const existing = items.find((i) => i.variant_id === selectedVariant.id);
+    if (existing) {
+      setItems(
+        items.map((i) =>
+          i.variant_id === selectedVariant.id ? { ...i, quantity: i.quantity + 1 } : i,
+        ),
+      );
+    } else {
+      setItems([
+        ...items,
+        {
+          variant_id: selectedVariant.id,
+          product_slug: product.slug,
+          title: product.title,
+          variant_label: selectedVariant.label,
+          sku: selectedVariant.sku,
+          image_url: selectedVariant.imageUrl ?? product.imageUrls[0] ?? null,
+          unit_price_paise: selectedVariant.salePricePaise,
+          quantity: 1,
+          is_export_eligible: product.isExportEligible,
+        },
+      ]);
+    }
+    openDrawer();
+  }
+
+  function handlePinCheck(e: React.FormEvent) {
+    e.preventDefault();
+    const cleaned = pincodeInput.trim();
+    if (!/^[1-9][0-9]{5}$/.test(cleaned)) {
+      setPinMessage('Enter a valid 6-digit Indian PIN code.');
+      return;
+    }
+    setDeliveryLocation({ destination_country_code: 'IN', delivery_pincode: cleaned });
+    setPinMessage(`Serviceable to ${cleaned} · Eco-safe pan-India dispatch in 2–5 days.`);
+  }
+
+  const shareText = encodeURIComponent(
+    `${product.title} (${selectedVariant.label}) from ${product.villageOrigin} — QR traceable on First Rain Farms: https://FirstRainFarms.com/products/${product.slug}?variant_sku=${selectedVariant.sku}`,
+  );
+
+  return (
+    <div className="space-y-6 pb-20 lg:pb-0">
+      {/* Price Block */}
+      <div className="flex flex-wrap items-baseline gap-3">
+        <span className="font-heading text-3xl font-bold text-frf-forest">
+          {formatInrFromPaise(selectedVariant.salePricePaise)}
+        </span>
+        {savingsPaise > 0 && (
+          <>
+            <span className="text-base text-frf-forest/45 line-through">
+              {formatInrFromPaise(selectedVariant.mrpPaise)}
+            </span>
+            <span className="rounded-full bg-frf-terracotta/15 px-2.5 py-0.5 text-xs font-semibold text-frf-terracotta">
+              Save {formatInrFromPaise(savingsPaise)}
+            </span>
+          </>
+        )}
+        <span className="text-xs text-frf-forest/65">
+          {isExport ? '0% GST (Zero-Rated LUT Export)' : 'Inclusive of all Indian GST'}
+        </span>
+      </div>
+
+      {/* Variant Chips (synced to ?variant_sku=... in snake_case) */}
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-wider text-frf-forest/70">
+          Select Pack Size &amp; Packaging
+        </p>
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          {product.variants.map((variant) => {
+            const active = variant.id === selectedVariant.id;
+            return (
+              <button
+                key={variant.id}
+                type="button"
+                onClick={() => setVariantSku(variant.sku)}
+                className={`rounded-xl border px-3.5 py-2 text-left transition-all ${
+                  active
+                    ? 'border-frf-forest bg-frf-forest text-frf-cream shadow-sm'
+                    : 'border-frf-forest/20 bg-white/75 text-frf-forest hover:border-frf-terracotta'
+                }`}
+              >
+                <span className="block text-xs font-bold">{variant.label}</span>
+                <span
+                  className={`block text-[11px] ${active ? 'text-frf-ochre' : 'text-frf-forest/65'}`}
+                >
+                  {formatInrFromPaise(variant.salePricePaise)}
+                  {variant.isTrialSize ? ' · Trial' : ''}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Delivery & Export Eligibility Card */}
+      <div className="rounded-2xl border border-frf-forest/15 bg-white/75 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-frf-forest">
+            {isExport ? (
+              <>
+                <Globe className="h-4 w-4 text-frf-terracotta" />
+                International Weekly Dispatch ({destination_country_code})
+              </>
+            ) : (
+              <>
+                <MapPin className="h-4 w-4 text-frf-terracotta" />
+                Delivering in India {delivery_pincode ? `(${delivery_pincode})` : ''}
+              </>
+            )}
+          </span>
+
+          <select
+            aria-label="Destination country"
+            value={destination_country_code}
+            onChange={(e) =>
+              setDeliveryLocation({
+                destination_country_code: e.target.value,
+                delivery_pincode: e.target.value === 'IN' ? delivery_pincode : null,
+              })
+            }
+            className="rounded-full border border-frf-forest/20 bg-frf-cream px-3 py-1 text-xs font-semibold text-frf-forest"
+          >
+            <option value="IN">India (INR)</option>
+            <option value="US">United States (USD)</option>
+            <option value="GB">United Kingdom (GBP)</option>
+            <option value="AE">UAE (AED)</option>
+            <option value="CA">Canada (CAD)</option>
+            <option value="AU">Australia (AUD)</option>
+          </select>
+        </div>
+
+        {isExport ? (
+          isBlockedInCountry ? (
+            <div className="mt-3 flex items-start gap-2 rounded-xl bg-frf-terracotta/10 p-3 text-xs text-frf-terracotta">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>
+                Due to destination customs/biosecurity restrictions, this item cannot ship to{' '}
+                <strong>{destination_country_code}</strong>. Switch to an eligible destination or
+                explore export-cleared spices &amp; cold-pressed oils.
+              </span>
+            </div>
+          ) : (
+            <p className="mt-2.5 text-xs leading-relaxed text-frf-forest/75">
+              Joins our <strong>Friday Weekly Consolidated Hub Dispatch</strong> (cutoff Wednesday
+              23:59 IST). Requires minimum {product.minShippableDaysIntl} days remaining shelf life
+              · Export HS: <code>{product.exportHsCode ?? selectedVariant.hsnCode}</code>.
+            </p>
+          )
+        ) : (
+          <form onSubmit={handlePinCheck} className="mt-3 flex gap-2">
+            <input
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              value={pincodeInput}
+              onChange={(e) => setPincodeInput(e.target.value)}
+              placeholder={delivery_pincode ?? 'Enter 6-digit PIN (e.g. 500081)'}
+              className="flex-1 rounded-full border border-frf-forest/20 bg-frf-cream/60 px-3.5 py-1.5 text-xs text-frf-forest focus:border-frf-terracotta focus:outline-none"
+            />
+            <button
+              type="submit"
+              className="rounded-full bg-frf-forest/10 px-4 py-1.5 text-xs font-semibold text-frf-forest hover:bg-frf-forest hover:text-frf-cream"
+            >
+              Check PIN
+            </button>
+          </form>
+        )}
+        {pinMessage && !isExport && (
+          <p className="mt-2 flex items-center gap-1.5 text-xs text-frf-forest/80">
+            <CheckCircle2 className="h-3.5 w-3.5 text-frf-sage" />
+            {pinMessage}
+          </p>
+        )}
+      </div>
+
+      {/* Desktop Primary CTAs */}
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          disabled={isBlockedInCountry || availableQty <= 0}
+          onClick={handleAddToCart}
+          className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-frf-forest px-6 py-3.5 text-sm font-semibold text-frf-cream shadow-sm transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/35"
+        >
+          <ShoppingBag className="h-4 w-4" />
+          {isBlockedInCountry
+            ? `Unavailable in ${destination_country_code}`
+            : availableQty <= 0
+              ? 'Out of Stock'
+              : `Add to Farm Basket · ${formatInrFromPaise(selectedVariant.salePricePaise)}`}
+        </button>
+
+        <a
+          href={`https://wa.me/?text=${shareText}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-full border border-frf-forest/25 bg-white/80 px-4 py-3.5 text-xs font-semibold text-frf-forest hover:border-frf-terracotta hover:text-frf-terracotta"
+        >
+          <Share2 className="h-4 w-4" />
+          Share on WhatsApp
+        </a>
+      </div>
+
+      {/* Active Harvest Batch Traceability Card */}
+      {activeBatch && (
+        <div className="rounded-2xl border border-frf-sage/35 bg-frf-cream-dark/50 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-frf-forest">
+              <QrCode className="h-4 w-4 text-frf-terracotta" />
+              Active FEFO Harvest Batch
+            </span>
+            <Link
+              href={`/batch/${activeBatch.batchCode}`}
+              className="text-xs font-semibold text-frf-terracotta underline hover:text-frf-forest"
+            >
+              Inspect QR Batch →
+            </Link>
+          </div>
+          <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
+            <div>
+              <p className="text-frf-forest/60">Batch Code</p>
+              <p className="font-mono font-bold text-frf-forest">{activeBatch.batchCode}</p>
+            </div>
+            <div>
+              <p className="inline-flex items-center gap-1 text-frf-forest/60">
+                <Calendar className="h-3 w-3" /> Harvested
+              </p>
+              <p className="font-semibold text-frf-forest">{activeBatch.harvestDate}</p>
+            </div>
+            <div>
+              <p className="inline-flex items-center gap-1 text-frf-forest/60">
+                <Package className="h-3 w-3" /> Best Before
+              </p>
+              <p className="font-semibold text-frf-forest">{activeBatch.expiryDate}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Sticky Bottom Mobile Buy Bar */}
+      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-frf-forest/15 bg-frf-cream/95 px-4 py-3 backdrop-blur-sm lg:hidden">
+        <div>
+          <p className="text-[11px] font-medium text-frf-forest/65">{selectedVariant.label}</p>
+          <p className="font-heading text-lg font-bold text-frf-forest">
+            {formatInrFromPaise(selectedVariant.salePricePaise)}
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={isBlockedInCountry || availableQty <= 0}
+          onClick={handleAddToCart}
+          className="inline-flex items-center gap-2 rounded-full bg-frf-forest px-5 py-2.5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta disabled:bg-frf-forest/35"
+        >
+          <ShoppingBag className="h-4 w-4" />
+          {isBlockedInCountry ? 'Restricted' : 'Add to Basket'}
+        </button>
+      </div>
+    </div>
+  );
+}

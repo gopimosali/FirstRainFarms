@@ -1,0 +1,56 @@
+import { getAllApprovedProducts } from '@/lib/catalog/queries';
+
+function escapeXml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+export async function buildCommerceCatalogXml(feedTitle: string): Promise<string> {
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL ?? 'https://FirstRainFarms.com').replace(
+    /\/$/,
+    '',
+  );
+  const products = await getAllApprovedProducts();
+
+  const itemsXml: string[] = [];
+
+  for (const product of products) {
+    for (const variant of product.variants) {
+      const totalAvailable = variant.batches.reduce((sum, b) => sum + b.available, 0);
+      if (totalAvailable <= 0) continue;
+
+      const imagePath = variant.imageUrl ?? product.imageUrls[0] ?? '/og-social-preview.jpg';
+      const imageUrl = imagePath.startsWith('http') ? imagePath : `${baseUrl}${imagePath}`;
+      const productUrl = `${baseUrl}/products/${product.slug}?variant_sku=${encodeURIComponent(variant.sku)}`;
+      const priceInr = `${(variant.salePricePaise / 100).toFixed(2)} INR`;
+
+      itemsXml.push(`    <item>
+      <g:id>${escapeXml(variant.sku)}</g:id>
+      <g:item_group_id>${escapeXml(product.slug)}</g:item_group_id>
+      <g:title>${escapeXml(`${product.title} — ${variant.label}`)}</g:title>
+      <g:description>${escapeXml(`${product.subtitle}. Origin: ${product.villageOrigin}, ${product.stateOrigin}. ${product.descriptionMd}`)}</g:description>
+      <g:link>${escapeXml(productUrl)}</g:link>
+      <g:image_link>${escapeXml(imageUrl)}</g:image_link>
+      <g:brand>First Rain Farms</g:brand>
+      <g:condition>new</g:condition>
+      <g:availability>in stock</g:availability>
+      <g:price>${escapeXml(priceInr)}</g:price>
+      <g:product_type>${escapeXml(product.categoryName)}</g:product_type>
+    </item>`);
+    }
+  }
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss xmlns:g="http://base.google.com/ns/1.0" version="2.0">
+  <channel>
+    <title>${escapeXml(feedTitle)}</title>
+    <link>${escapeXml(baseUrl)}</link>
+    <description>First Rain Farms — Life Grows Here, Naturally. Direct-from-village Indian staples.</description>
+${itemsXml.join('\n')}
+  </channel>
+</rss>`;
+}

@@ -1,0 +1,152 @@
+import type { Metadata } from 'next';
+import Image from 'next/image';
+import Link from 'next/link';
+import { notFound } from 'next/navigation';
+import { MapPin, ShieldCheck } from 'lucide-react';
+import { PdpInteractive } from '@/components/store/pdp-interactive';
+import { getProductBySlug } from '@/lib/catalog/queries';
+
+interface ProductPageProps {
+  params: Promise<{ slug: string }>;
+}
+
+export async function generateMetadata({ params }: ProductPageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const product = await getProductBySlug(slug);
+  if (!product) return { title: 'Product Not Found' };
+
+  return {
+    title: product.title,
+    description: `${product.subtitle} — Sourced from ${product.villageOrigin}, ${product.stateOrigin}.`,
+    alternates: { canonical: `/products/${product.slug}` },
+    openGraph: {
+      title: `${product.title} | First Rain Farms`,
+      description: product.subtitle,
+      images: [product.imageUrls[0] ?? '/og-social-preview.jpg'],
+    },
+  };
+}
+
+export default async function ProductDetailPage({ params }: ProductPageProps) {
+  const { slug } = await params;
+  const product = await getProductBySlug(slug);
+  if (!product) notFound();
+
+  const defaultVariant = product.variants[0];
+  const baseUrl = (process.env.NEXT_PUBLIC_APP_URL ?? 'https://FirstRainFarms.com').replace(/\/$/, '');
+
+  const jsonLd = {
+    '@context': 'https://schema.org',
+    '@type': 'Product',
+    name: product.title,
+    description: product.descriptionMd,
+    image: product.imageUrls.map((u) => (u.startsWith('http') ? u : `${baseUrl}${u}`)),
+    brand: { '@type': 'Brand', name: 'First Rain Farms' },
+    sku: defaultVariant?.sku,
+    offers: product.variants.map((v) => ({
+      '@type': 'Offer',
+      sku: v.sku,
+      priceCurrency: 'INR',
+      price: (v.salePricePaise / 100).toFixed(2),
+      availability:
+        v.batches.reduce((s, b) => s + b.available, 0) > 0
+          ? 'https://schema.org/InStock'
+          : 'https://schema.org/OutOfStock',
+      url: `${baseUrl}/products/${product.slug}?variant_sku=${encodeURIComponent(v.sku)}`,
+    })),
+  };
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+
+      {/* Breadcrumbs */}
+      <nav aria-label="Breadcrumb" className="mb-6 flex flex-wrap items-center gap-2 text-xs text-frf-forest/65">
+        <Link href="/" className="hover:text-frf-terracotta">
+          Home
+        </Link>
+        <span>/</span>
+        <Link href={`/collections/${product.categorySlug}`} className="hover:text-frf-terracotta">
+          {product.categoryName}
+        </Link>
+        <span>/</span>
+        <span className="font-medium text-frf-forest">{product.title}</span>
+      </nav>
+
+      <div className="grid gap-10 lg:grid-cols-12">
+        {/* Left: Product Visual & Farm Story */}
+        <div className="space-y-6 lg:col-span-6">
+          <div className="overflow-hidden rounded-2xl border border-frf-forest/15 bg-white shadow-sm">
+            <Image
+              src={product.imageUrls[0] ?? '/brand/banners/category-ghee-oils-spices.webp'}
+              alt={product.title}
+              width={1200}
+              height={800}
+              priority
+              className="aspect-[4/3] w-full object-cover"
+            />
+          </div>
+
+          <div className="rounded-2xl border border-frf-forest/15 bg-white/70 p-5">
+            <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-frf-terracotta">
+              <MapPin className="h-3.5 w-3.5" />
+              Origin · {product.villageOrigin}, {product.stateOrigin}
+            </p>
+            <h2 className="mt-1 font-heading text-lg font-bold text-frf-forest">
+              Crafted by {product.vendorName}
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-frf-forest/80">
+              {product.vendorVillageStory}
+            </p>
+            <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-frf-forest/65">
+              <ShieldCheck className="h-4 w-4 text-frf-sage" />
+              FSSAI License: <code>{product.fssaiLicenseNo}</code> · Seller of Record: First Rain
+              Farms
+            </p>
+          </div>
+        </div>
+
+        {/* Right: Title, Interactive Picker & Details */}
+        <div className="space-y-6 lg:col-span-6">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-widest text-frf-terracotta">
+              {product.categoryName}
+            </p>
+            <h1 className="mt-1 font-heading text-3xl font-bold leading-tight text-frf-forest sm:text-4xl">
+              {product.title}
+            </h1>
+            <p className="mt-2 font-accent text-base text-frf-forest/75">{product.subtitle}</p>
+          </div>
+
+          <PdpInteractive product={product} />
+
+          {/* Clean Product Specs */}
+          <div className="divide-y divide-frf-forest/10 rounded-2xl border border-frf-forest/15 bg-white/65 px-5">
+            <div className="py-4">
+              <h3 className="font-heading text-sm font-bold text-frf-forest">About This Harvest</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-frf-forest/80">
+                {product.descriptionMd}
+              </p>
+            </div>
+            <div className="py-4">
+              <h3 className="font-heading text-sm font-bold text-frf-forest">Ingredients</h3>
+              <p className="mt-1.5 text-sm text-frf-forest/80">{product.ingredients}</p>
+            </div>
+            <div className="py-4">
+              <h3 className="font-heading text-sm font-bold text-frf-forest">
+                Storage &amp; Shelf Life
+              </h3>
+              <p className="mt-1.5 text-sm text-frf-forest/80">
+                {product.storageInstructions} Typical shelf life: {product.shelfLifeDays} days from
+                packing.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

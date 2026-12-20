@@ -1,6 +1,10 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { Globe, QrCode, ShieldCheck, Sprout } from 'lucide-react';
+import { ProductCard } from '@/components/store/product-card';
+import { getAllApprovedProducts } from '@/lib/catalog/queries';
+
+export const revalidate = 300; // ISR storefront refresh
 
 const TRUST_PILLARS = [
   {
@@ -27,12 +31,14 @@ const TRUST_PILLARS = [
 
 const FEATURED_CATEGORIES = [
   {
+    slug: 'ghee-and-oils',
     title: 'Pure Ghee, Cold-Pressed Oils & Spices',
     subtitle: 'A2 Bilona Cow Ghee · Wood-Pressed Groundnut Oil · Salem Heirloom Turmeric',
     banner: '/brand/banners/category-ghee-oils-spices.webp',
     badge: 'Trial Packs Available',
   },
   {
+    slug: 'pickles-and-homemade',
     title: 'Millets, Village Pickles & Fresh Produce',
     subtitle: 'Foxtail Millets · Sun-Cured Avakaya Mango Pickle · Local Scheduled Harvests',
     banner: '/brand/banners/category-millets-produce-pickles.webp',
@@ -40,7 +46,9 @@ const FEATURED_CATEGORIES = [
   },
 ];
 
-export default function HomePage() {
+export default async function HomePage() {
+  const products = await getAllApprovedProducts();
+
   return (
     <div>
       {/* Hero Section */}
@@ -60,17 +68,17 @@ export default function HomePage() {
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Link
-                href="/design-system"
+                href="/collections/all"
                 className="rounded-full bg-frf-forest px-6 py-3 text-sm font-semibold text-frf-cream shadow-sm transition-colors hover:bg-frf-terracotta"
               >
-                Inspect Brand System
+                Shop Pure Staples
               </Link>
-              <a
-                href="#our-villages"
+              <Link
+                href="/batch/FRF-GHE-2612A"
                 className="rounded-full border border-frf-forest/30 bg-white/60 px-6 py-3 text-sm font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
               >
-                Explore Farm Traceability
-              </a>
+                Inspect Sample QR Batch
+              </Link>
             </div>
           </div>
 
@@ -110,26 +118,39 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* Featured Categories */}
+      {/* Live Best Sellers / Current Harvests Grid */}
       <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
           <div>
             <p className="text-xs font-semibold uppercase tracking-widest text-frf-terracotta">
-              Core Pantry Categories
+              Fresh Village Harvests
             </p>
             <h2 className="mt-1 font-heading text-2xl font-bold text-frf-forest sm:text-3xl">
-              Crafted in Small Village Batches
+              Best-Selling Pantry Staples
             </h2>
           </div>
-          <p className="font-accent text-sm text-frf-forest/70">
-            FEFO freshness guaranteed · Zero middlemen
-          </p>
+          <Link
+            href="/collections/all"
+            className="text-sm font-semibold text-frf-terracotta hover:text-frf-forest"
+          >
+            View all harvests →
+          </Link>
         </div>
 
-        <div className="mt-8 grid gap-6 md:grid-cols-2">
+        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {products.map((product) => (
+            <ProductCard key={product.id} product={product} />
+          ))}
+        </div>
+      </section>
+
+      {/* Featured Categories */}
+      <section className="mx-auto max-w-7xl px-4 pb-14 sm:px-6 lg:px-8">
+        <div className="grid gap-6 md:grid-cols-2">
           {FEATURED_CATEGORIES.map((cat) => (
-            <div
+            <Link
               key={cat.title}
+              href={`/collections/${cat.slug}`}
               className="group overflow-hidden rounded-2xl border border-frf-forest/15 bg-white/70 shadow-sm"
             >
               <div className="relative overflow-hidden">
@@ -145,10 +166,12 @@ export default function HomePage() {
                 </span>
               </div>
               <div className="p-6">
-                <h3 className="font-heading text-xl font-bold text-frf-forest">{cat.title}</h3>
+                <h3 className="font-heading text-xl font-bold text-frf-forest group-hover:text-frf-terracotta">
+                  {cat.title}
+                </h3>
                 <p className="mt-2 text-sm text-frf-forest/75">{cat.subtitle}</p>
               </div>
-            </div>
+            </Link>
           ))}
         </div>
       </section>
@@ -183,6 +206,12 @@ export default function HomePage() {
               directly to harvest date, village producer story, FSSAI registration, and lab purity
               certificates.
             </p>
+            <Link
+              href="/batch/FRF-TUR-2612A"
+              className="mt-5 inline-flex rounded-full bg-frf-forest px-5 py-2.5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
+            >
+              Open Live QR Batch Page →
+            </Link>
           </div>
         </div>
       </section>

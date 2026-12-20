@@ -35,11 +35,31 @@ export default function StoreLayout({ children }: { children: React.ReactNode })
               Shop Harvests
             </h3>
             <ul className="mt-3 space-y-2 text-sm text-frf-cream/80">
-              <li>Pure Ghee &amp; Cold-Pressed Oils</li>
-              <li>Sun-Dried Spices &amp; Masalas</li>
-              <li>Traditional Pickles &amp; Homemade Foods</li>
-              <li>Grains &amp; Heirloom Millets</li>
-              <li>Local Fresh Produce</li>
+              <li>
+                <Link href="/collections/ghee-and-oils" className="hover:text-frf-ochre">
+                  Pure Ghee &amp; Cold-Pressed Oils
+                </Link>
+              </li>
+              <li>
+                <Link href="/collections/spices-and-masalas" className="hover:text-frf-ochre">
+                  Sun-Dried Spices &amp; Masalas
+                </Link>
+              </li>
+              <li>
+                <Link href="/collections/pickles-and-homemade" className="hover:text-frf-ochre">
+                  Traditional Pickles &amp; Homemade Foods
+                </Link>
+              </li>
+              <li>
+                <Link href="/collections/grains-and-millets" className="hover:text-frf-ochre">
+                  Grains &amp; Heirloom Millets
+                </Link>
+              </li>
+              <li>
+                <Link href="/collections/fresh-produce" className="hover:text-frf-ochre">
+                  Local Fresh Produce
+                </Link>
+              </li>
             </ul>
           </div>
 
@@ -49,14 +69,30 @@ export default function StoreLayout({ children }: { children: React.ReactNode })
             </h3>
             <ul className="mt-3 space-y-2 text-sm text-frf-cream/80">
               <li>
+                <Link href="/policies/shipping" className="hover:text-frf-ochre">
+                  Shipping &amp; Weekly Exports
+                </Link>
+              </li>
+              <li>
+                <Link href="/policies/refunds" className="hover:text-frf-ochre">
+                  48-Hour Glass-Jar Breakage Policy
+                </Link>
+              </li>
+              <li>
+                <Link href="/policies/privacy" className="hover:text-frf-ochre">
+                  Privacy Policy (DPDP Aligned)
+                </Link>
+              </li>
+              <li>
+                <Link href="/policies/terms" className="hover:text-frf-ochre">
+                  Terms &amp; FSSAI Compliance
+                </Link>
+              </li>
+              <li>
                 <Link href="/design-system" className="hover:text-frf-ochre">
                   Brand Design System
                 </Link>
               </li>
-              <li>Shipping &amp; Weekly Exports</li>
-              <li>48-Hour Glass-Jar Breakage Policy</li>
-              <li>Privacy Policy (DPDP Ready)</li>
-              <li>Terms &amp; FSSAI Compliance</li>
             </ul>
           </div>
         </div>
