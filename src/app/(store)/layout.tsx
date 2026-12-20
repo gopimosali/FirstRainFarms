@@ -27,7 +27,7 @@ export default function StoreLayout({ children }: { children: React.ReactNode })
             </p>
             <p className="mt-2.5 max-w-sm text-sm leading-relaxed text-frf-cream/75">
               Connecting verified Indian village farmers directly with families across India and
-              worldwide via weekly Friday consolidated dispatches. Every jar carries a scannable QR
+              worldwide via weekly Friday consolidated dispatches. Every pack carries a scannable QR
               origin certificate.
             </p>
             <div className="mt-5 flex flex-wrap gap-2 text-[11px] font-medium text-frf-cream/80">
@@ -35,7 +35,7 @@ export default function StoreLayout({ children }: { children: React.ReactNode })
                 FSSAI Certified
               </span>
               <span className="rounded-full border border-frf-cream/20 px-3 py-1">
-                100% Prepaid Glass-Safe
+                100% Prepaid Fresh Dispatch
               </span>
               <span className="rounded-full border border-frf-cream/20 px-3 py-1">
                 LUT Zero-Rated Exports
@@ -88,7 +88,7 @@ export default function StoreLayout({ children }: { children: React.ReactNode })
               </li>
               <li>
                 <Link href="/policies/refunds" className="hover:text-frf-ochre">
-                  48-Hour Glass-Jar Breakage Promise
+                  48-Hour Freshness &amp; Safe-Delivery Promise
                 </Link>
               </li>
               <li>

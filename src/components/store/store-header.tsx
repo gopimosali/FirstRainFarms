@@ -41,7 +41,7 @@ export function StoreHeader() {
           ) : (
             <span>
               Free eco-safe delivery across India above <strong className="text-frf-ochre">₹999</strong>{' '}
-              <span className="hidden sm:inline">· Every jar QR batch traceable</span>
+              <span className="hidden sm:inline">· Every pack QR batch traceable</span>
             </span>
           )}
         </div>
@@ -191,7 +191,7 @@ export function StoreHeader() {
               <div className="mt-6 rounded-2xl border border-frf-forest/15 bg-frf-cream-dark/55 p-4">
                 <p className="inline-flex items-center gap-1.5 text-xs font-bold text-frf-forest">
                   <QrCode className="h-4 w-4 text-frf-terracotta" />
-                  Already Have a Jar?
+                  Scan Your Pack QR
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-frf-forest/75">
                   Inspect harvest dates, village origin &amp; FSSAI purity certificates.

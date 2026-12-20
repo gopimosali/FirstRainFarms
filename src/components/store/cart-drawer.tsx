@@ -134,7 +134,7 @@ export function CartDrawer() {
                 Your farm basket is empty
               </p>
               <p className="mt-1.5 max-w-xs text-sm text-frf-forest/70">
-                Start with a 250ml A2 Bilona Cow Ghee trial jar or single-origin heirloom turmeric.
+                Start with an A2 Bilona Cow Ghee trial pack or single-origin heirloom turmeric.
               </p>
               <Link
                 href="/collections/all"
@@ -282,7 +282,7 @@ export function CartDrawer() {
 
           <p className="mt-2 flex items-center justify-center gap-1.5 text-[11px] text-frf-forest/65">
             <ShieldCheck className="h-3.5 w-3.5 text-frf-sage" />
-            UPI · Cards · Wallet · 48h Glass-Jar Breakage Promise
+            UPI · Cards · Wallet · 48h Freshness &amp; Safe-Delivery Promise
           </p>
         </div>
       </aside>

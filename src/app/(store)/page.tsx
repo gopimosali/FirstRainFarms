@@ -14,7 +14,7 @@ const MARQUEE_ITEMS = [
   'Wood-Pressed Under 42°C',
   'Direct From Verified Indian Villages',
   'Weekly Friday Global Dispatch',
-  '48-Hour Glass-Jar Breakage Promise',
+  '48-Hour Freshness & Safe-Delivery Promise',
 ];
 
 const QUICK_CATEGORIES = [
@@ -104,7 +104,7 @@ export default async function HomePage() {
             <p className="mt-4 text-sm leading-relaxed text-frf-cream/85 sm:text-base">
               Hand-churned A2 Bilona cow ghee, wood-pressed village oils, sun-dried heirloom
               spices, and sun-cured pickles—sourced directly from vetted Indian farmers with a
-              scannable QR harvest certificate on every jar.
+              scannable QR harvest certificate on every pack.
             </p>
 
             {/* Thumb-Zone Mobile CTAs */}
@@ -121,7 +121,7 @@ export default async function HomePage() {
                 className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-frf-cream/35 bg-frf-forest-deep/45 px-6 text-sm font-semibold text-frf-cream backdrop-blur-sm transition-colors hover:border-frf-ochre hover:text-frf-ochre"
               >
                 <QrCode className="h-4 w-4 text-frf-ochre" />
-                Trace a Live Jar QR
+                Trace a Harvest Batch
               </Link>
             </div>
 
@@ -238,12 +238,12 @@ export default async function HomePage() {
                 Radical Village Transparency
               </p>
               <h2 className="mt-2 font-heading text-2xl font-bold leading-snug text-frf-forest sm:text-4xl">
-                Every Single Jar Carries Its Own Harvest Ledger.
+                Every Single Pack Carries Its Own Harvest Ledger.
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-frf-forest/80 sm:text-base">
                 No anonymous warehouse blends. Scan the printed QR seal on any First Rain Farms
-                lid to see the exact village, harvest date, packing date, FSSAI license, and FEFO
-                expiry before you open the first spoon.
+                pack to see the exact village, harvest date, packing date, FSSAI license, and FEFO
+                expiry before you open it.
               </p>
               <div className="mt-6 space-y-3 text-sm text-frf-forest/85">
                 <p className="flex items-center gap-2.5">
@@ -252,7 +252,7 @@ export default async function HomePage() {
                 </p>
                 <p className="flex items-center gap-2.5">
                   <ShieldCheck className="h-4.5 w-4.5 shrink-0 text-frf-terracotta" />
-                  Zero auto-restock on returned food · 48h glass-jar breakage replacement
+                  Zero auto-restock on returned food · 48-hour freshness &amp; safe-delivery promise
                 </p>
               </div>
             </div>

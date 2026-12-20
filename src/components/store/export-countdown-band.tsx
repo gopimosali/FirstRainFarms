@@ -37,7 +37,7 @@ export function ExportCountdownBand() {
             </h2>
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-frf-cream/80 sm:text-base">
               We consolidate all international orders at our central hub every Wednesday (23:59
-              IST), pack fragile jars in leak-proof export tins &amp; protective cartons, and
+              IST), pack staples in leak-proof export tins, pouches &amp; protective cartons, and
               dispatch together on Friday with zero-rated LUT customs documentation.
             </p>
 
