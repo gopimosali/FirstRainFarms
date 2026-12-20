@@ -37,6 +37,8 @@ Every table below has a complete PostgreSQL `CREATE TABLE` DDL in its respective
 | `GET /api/uploads/signed-read?r2_key=...` | Permission / Owner | Issue 5-min Cloudflare R2 GET URL for private invoices, credit notes, FSSAI docs, or claim photos |
 | `POST /api/admin/refunds` | `orders:refund` | Idempotent `refunds` row, deterministic Razorpay→Wallet waterfall, gap-free GST Credit Note (`fiscal_counters`), vendor clawback if vendor fault |
 | `POST /api/admin/payouts/execute` | `payouts:execute` (+ 2FA Phase 2) | Lock `vendors.id FOR UPDATE`, verify `bank_verified = TRUE`, create idempotent payout batch, record UTR, post `PAYOUT_SETTLEMENT`, generate PDF statement |
+| `GET /api/feeds/meta-catalog.xml` | Public (ISR/CDN Cached) | Meta Commerce / Instagram Shop / WhatsApp Catalog product feed (in-stock, FSSAI-valid) |
+| `GET /api/feeds/google-merchant.xml` | Public (ISR/CDN Cached) | Google Merchant Center / free Google Shopping feed |
 | `GET/POST/PUT /api/inngest` | Inngest Signing Key | Unified handler for all async background jobs and scheduled cron sweeps |
 
 ---

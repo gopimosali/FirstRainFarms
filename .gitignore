@@ -4,6 +4,8 @@ node_modules/
 out/
 build/
 .vercel/
+next-env.d.ts
+*.tsbuildinfo
 
 # Environment variables
 .env

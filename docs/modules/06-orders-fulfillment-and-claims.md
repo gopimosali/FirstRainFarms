@@ -21,6 +21,9 @@ CREATE TABLE orders (
   id                       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   order_number             VARCHAR(30) UNIQUE NOT NULL, -- e.g. FRF-2026-000142
   idempotency_key          VARCHAR(80) UNIQUE NOT NULL,
+  source                   TEXT NOT NULL DEFAULT 'WEB'
+                             CHECK (source IN ('WEB', 'WHATSAPP_ASSISTED', 'CORPORATE_GIFTING')),
+  attribution_json         JSONB NULL,                  -- { utm_source, utm_medium, utm_campaign, creator_code }
   user_id                  UUID NULL REFERENCES users(id),
   customer_name            VARCHAR(150) NOT NULL,
   customer_email           TEXT NULL,                   -- Optional for phone-only shoppers
@@ -228,8 +231,10 @@ Glass jars of ghee, oils, and pickles require a streamlined claim workflow:
 
 ---
 
-## 4. Edge Case: Vendor Suspended Mid-Order
+## 4. Pre-Dispatch Self-Service, Draft Orders & Vendor Suspension
 
-If an admin suspends a vendor (or their FSSAI certificate expires):
-- Immediately hide their catalog from `/(store)` and block new checkouts.
-- Existing `PAID` `vendor_orders` remain accessible to `OPS_STAFF` so they can either complete hub fulfillment or issue clean refunds.
+- **Self-Service Pre-Dispatch Window:** While `fulfillment_status IN ('UNFULFILLED', 'BATCHED_FOR_EXPORT')` (before `PACKING` or weekly export `LOCKED` cutoff), customers can edit street/landmark/phone within the **same state & country** (so GST/export math never shifts) or cancel in one click (atomically releasing stock + refunding via `refunds` waterfall without creating unnecessary GST Credit Notes since statutory GST invoicing occurs at dispatch).
+- **WhatsApp & Corporate Draft Orders:** `SUPPORT`/`OPS_STAFF` can create `orders` with `source = 'WHATSAPP_ASSISTED'` or `'CORPORATE_GIFTING'` and send a Razorpay Payment Link so phone/WhatsApp/bulk orders flow through the exact same FEFO, invoice, and ledger pipeline.
+- **Vendor Suspended Mid-Order:** If an admin suspends a vendor (or their FSSAI certificate expires):
+  - Immediately hide their catalog from `/(store)` and block new checkouts.
+  - Existing `PAID` `vendor_orders` remain accessible to `OPS_STAFF` so they can either complete hub fulfillment or issue clean refunds.

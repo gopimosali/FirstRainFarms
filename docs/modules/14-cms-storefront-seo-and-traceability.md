@@ -36,6 +36,11 @@ Core typed storefront sections (styled per [`docs/BRANDING.md`](../BRANDING.md))
   - `/collections/[slug]` & `/search`: `search_query`, `category_slug`, `min_price`, `max_price`, `is_trial_size`, `shipping_type` (`pan_india` | `local_fresh` | `intl_export`), `packaging_type`, `in_stock_only`, `sort_by`, `page`.
   - `/products/[slug]`: `variant_sku`, `delivery_country`, `delivery_pincode`.
   - Upgrade to Meilisearch/Typesense only if SKU count exceeds ~2,000.
+- **Social Commerce & Organic Reach Feeds:**
+  - `GET /api/feeds/meta-catalog.xml` & `GET /api/feeds/google-merchant.xml` — ISR/CDN-cached XML feeds of all `APPROVED`, in-stock variants from active FSSAI-valid producers for Instagram Shop, WhatsApp Catalog, Google Shopping, and Meta Advantage+ ads.
+  - **R2-Hosted Farm Story Videos:** Serve compressed 15–30s vertical farm videos from Cloudflare R2 (`cdn.firstrainfarms.com/stories/*.mp4`) instead of heavy Instagram iframes to protect Core Web Vitals (LCP).
+  - **Deep-Link Pre-Filled Carts:** Support `/cart?add_sku=...&qty=...&coupon_code=...` for 1-tap Instagram Bio, Reel, and WhatsApp broadcast links.
+  - **Attribution & Server-Side CAPI:** Capture `utm_source`, `utm_medium`, `utm_campaign`, `creator_code` in first-party cookie `frf_attr` (30d), freeze onto `orders.attribution_json`, and fire deduplicated Meta CAPI / Google Enhanced Conversions from Inngest (SHA-256 hashed PII, DPDP-consent gated).
 - **Technical SEO:**
   - **Canonical Filter Hygiene:** Emit `<link rel="canonical">` pointing to the clean base URL on filtered/sorted collection pages (and `noindex, follow` on multi-facet filter combinations) so Googlebot does not waste crawl budget on query-param permutations.
   - Dynamic `sitemap.xml` covering all `APPROVED` products (from active, FSSAI-valid vendors), active categories, seasonal campaigns, and public batch pages.
