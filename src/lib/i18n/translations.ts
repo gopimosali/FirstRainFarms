@@ -20,12 +20,19 @@ export interface StorefrontCopy {
   announcementExportPrefix: string;
   announcementExportSuffix: string;
   nav: {
+    shop: string;
     shopAll: string;
+    ourFarmers: string;
+    traceQr: string;
+    worldShipping: string;
+    policies: string;
+    browseCategories: string;
+    trialPacks: string;
+    exportReady: string;
     gheeOils: string;
     spices: string;
     pickles: string;
     millets: string;
-    traceQr: string;
     basket: string;
     home: string;
     harvests: string;
@@ -70,12 +77,19 @@ export const TRANSLATIONS: Record<SupportedLocale, StorefrontCopy> = {
     announcementExportPrefix: 'Weekly Worldwide Shipping',
     announcementExportSuffix: '· Order by Wednesday 11:59 PM IST for Friday dispatch',
     nav: {
-      shopAll: 'Shop All',
+      shop: 'Shop',
+      shopAll: 'All Products',
+      ourFarmers: 'Our Farmers',
+      traceQr: 'Check QR',
+      worldShipping: 'World Shipping',
+      policies: 'Policies',
+      browseCategories: 'Browse Categories',
+      trialPacks: 'Trial Packs',
+      exportReady: 'Export-Ready',
       gheeOils: 'Ghee & Oils',
       spices: 'Spices',
       pickles: 'Pickles',
-      millets: 'Millets',
-      traceQr: 'Check QR',
+      millets: 'Millets & Grains',
       basket: 'Cart',
       home: 'Home',
       harvests: 'Shop',
@@ -121,15 +135,22 @@ export const TRANSLATIONS: Record<SupportedLocale, StorefrontCopy> = {
     announcementExportPrefix: 'వారాంతపు అంతర్జాతీయ రవాణా',
     announcementExportSuffix: '· శుక్రవారం ఫ్లైట్ కోసం బుధవారం 23:59 IST లోపు ఆర్డర్ చేయండి',
     nav: {
+      shop: 'షాప్',
       shopAll: 'అన్నీ చూడండి',
+      ourFarmers: 'మా రైతులు',
+      traceQr: 'QR తనిఖీ',
+      worldShipping: 'విదేశీ రవాణా',
+      policies: 'నియమాలు',
+      browseCategories: 'విభాగాలు',
+      trialPacks: 'ట్రయల్ ప్యాక్స్',
+      exportReady: 'ఎగుమతి ఉత్పత్తులు',
       gheeOils: 'నెయ్యి & నూనెలు',
       spices: 'మసాలాలు',
       pickles: 'పచ్చళ్లు',
       millets: 'చిరుధాన్యాలు',
-      traceQr: 'QR తనిఖీ',
       basket: 'బుట్ట',
       home: 'హోమ్',
-      harvests: 'పంటలు',
+      harvests: 'షాప్',
     },
     hero: {
       eyebrow: 'డిసెంబర్ గ్రామ పంట బ్యాచ్',
@@ -172,15 +193,22 @@ export const TRANSLATIONS: Record<SupportedLocale, StorefrontCopy> = {
     announcementExportPrefix: 'साप्ताहिक अंतरराष्ट्रीय शिपिंग',
     announcementExportSuffix: '· शुक्रवार की उड़ान के लिए बुधवार 23:59 IST तक ऑर्डर करें',
     nav: {
+      shop: 'खरीदारी',
       shopAll: 'सभी उत्पाद',
+      ourFarmers: 'हमारे किसान',
+      traceQr: 'QR जांचें',
+      worldShipping: 'विदेश शिपिंग',
+      policies: 'नीतियाँ',
+      browseCategories: 'श्रेणियाँ देखें',
+      trialPacks: 'ट्रायल पैक्स',
+      exportReady: 'विदेश के लिए उपलब्ध',
       gheeOils: 'घी और तेल',
       spices: 'मसाले',
       pickles: 'अचार',
       millets: 'मिलेट्स',
-      traceQr: 'QR जांचें',
       basket: 'टोकरी',
       home: 'होम',
-      harvests: 'फ़सलें',
+      harvests: 'खरीदारी',
     },
     hero: {
       eyebrow: 'दिसंबर स्मॉल-बैच फ़सल',
@@ -223,15 +251,22 @@ export const TRANSLATIONS: Record<SupportedLocale, StorefrontCopy> = {
     announcementExportPrefix: 'வாராந்திர சர்வதேச அனுப்புதல்',
     announcementExportSuffix: '· வெள்ளி அனுப்புதலுக்கு புதன் 23:59 IST முன் ஆர்டர் செய்க',
     nav: {
-      shopAll: 'அனைத்தும்',
+      shop: 'கடை',
+      shopAll: 'அனைத்து பொருட்கள்',
+      ourFarmers: 'எங்கள் விவசாயிகள்',
+      traceQr: 'QR சரிபார்',
+      worldShipping: 'வெளிநாட்டு அனுப்புதல்',
+      policies: 'கொள்கைகள்',
+      browseCategories: 'பிரிவுகள்',
+      trialPacks: 'ட்ரையல் பேக்ஸ்',
+      exportReady: 'ஏற்றுமதி பொருட்கள்',
       gheeOils: 'நெய் & எண்ணெய்',
       spices: 'மசாலாக்கள்',
       pickles: 'ஊறுகாய்',
       millets: 'சிறுதானியங்கள்',
-      traceQr: 'QR சரிபார்',
       basket: 'கூடை',
       home: 'முகப்பு',
-      harvests: 'அறுவடை',
+      harvests: 'கடை',
     },
     hero: {
       eyebrow: 'டிசம்பர் கிராம அறுவடை',
@@ -274,15 +309,22 @@ export const TRANSLATIONS: Record<SupportedLocale, StorefrontCopy> = {
     announcementExportPrefix: 'ವಾರಾಂತ್ಯದ ಅಂತರರಾಷ್ಟ್ರೀಯ ಸಾಗಣೆ',
     announcementExportSuffix: '· ಶುಕ್ರವಾರದ ರವಾನೆಗೆ ಬುಧವಾರ 23:59 IST ಒಳಗೆ ಆರ್ಡರ್ ಮಾಡಿ',
     nav: {
+      shop: 'ಅಂಗಡಿ',
       shopAll: 'ಎಲ್ಲಾ ಉತ್ಪನ್ನಗಳು',
+      ourFarmers: 'ನಮ್ಮ ರೈತರು',
+      traceQr: 'QR ಪರಿಶೀಲಿಸಿ',
+      worldShipping: 'ವಿದೇಶಿ ಸಾಗಣೆ',
+      policies: 'ನಿಯಮಗಳು',
+      browseCategories: 'ವಿಭಾಗಗಳು',
+      trialPacks: 'ಟ್ರಯಲ್ ಪ್ಯಾಕ್ಸ್',
+      exportReady: 'ರಫ್ತು ಉತ್ಪನ್ನಗಳು',
       gheeOils: 'ತುಪ್ಪ & ಎಣ್ಣೆ',
       spices: 'ಮಸಾಲೆಗಳು',
       pickles: 'ಉಪ್ಪಿನಕಾಯಿ',
       millets: 'ಸಿರಿಧಾನ್ಯಗಳು',
-      traceQr: 'QR ಪರಿಶೀಲಿಸಿ',
       basket: 'ಬುಟ್ಟಿ',
       home: 'ಮುಖಪುಟ',
-      harvests: 'ಬೆಳೆಗಳು',
+      harvests: 'ಅಂಗಡಿ',
     },
     hero: {
       eyebrow: 'ಡಿಸೆಂಬರ್ ಗ್ರಾಮೀಣ ಬೆಳೆ',

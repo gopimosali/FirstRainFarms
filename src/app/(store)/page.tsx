@@ -168,7 +168,7 @@ export default async function HomePage() {
       <ExportCountdownBand />
 
       {/* 7. VILLAGE STORY + VERIFIED FAMILY REVIEWS */}
-      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
+      <section id="our-story" className="mx-auto max-w-7xl scroll-mt-24 px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
         {/* Village Panoramic Feature */}
         <div className="grid items-center gap-8 lg:grid-cols-12">
           <div className="lg:col-span-7">

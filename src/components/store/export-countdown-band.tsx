@@ -15,7 +15,7 @@ export function ExportCountdownBand() {
   const isExport = destination_country_code !== 'IN';
 
   return (
-    <section className="relative overflow-hidden bg-frf-forest text-frf-cream">
+    <section id="weekly-export" className="relative scroll-mt-24 overflow-hidden bg-frf-forest text-frf-cream">
       {/* Warm ochre decorative glow */}
       <div
         aria-hidden="true"

@@ -12,33 +12,34 @@ export function HomeHero() {
 
   return (
     <section className="relative overflow-hidden bg-frf-forest-deep">
-      {/* Mobile (< lg): Bright, 100% unobstructed full-bleed branded product photo on top */}
-      <div className="relative aspect-[16/10] w-full bg-frf-forest-deep lg:hidden">
+      {/* Mobile (< lg): Natural, unstretched bright hero photo showing all 3 branded packs */}
+      <div className="relative aspect-[4/3] w-full bg-frf-forest-deep sm:aspect-[16/9] lg:hidden">
         <Image
           src="/brand/banners/hero-banner.webp"
-          alt="First Rain Farms Cow Ghee, Turmeric Powder, and Cold-Pressed Groundnut Oil"
+          alt="First Rain Farms Cow Ghee, Cold-Pressed Groundnut Oil, Turmeric Powder, Millets, and Fresh Mangoes on a sunlit village veranda"
           fill
           priority
           quality={95}
           sizes="100vw"
-          className="object-cover object-[72%_center]"
+          className="object-cover object-[78%_56%] sm:object-[center_55%]"
         />
       </div>
 
-      {/* Desktop (lg+): Full-bleed sunlit hero with scrim strictly on the left veranda wall */}
-      <div className="relative hidden min-h-[76vh] items-center lg:flex">
+      {/* Desktop (lg+): Natural 16:9-balanced sunlit hero (never vertically over-stretched) */}
+      <div className="relative hidden h-[540px] items-center lg:flex xl:h-[600px]">
         <Image
           src="/brand/banners/hero-banner.webp"
-          alt="First Rain Farms Cow Ghee, Turmeric Powder, and Cold-Pressed Groundnut Oil"
+          alt="First Rain Farms Cow Ghee, Cold-Pressed Groundnut Oil, Turmeric Powder, Millets, and Fresh Mangoes on a sunlit village veranda"
           fill
           priority
           quality={95}
           sizes="100vw"
-          className="object-cover object-center"
+          className="object-cover object-[center_56%]"
         />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-frf-forest-deep/92 via-frf-forest-deep/55 via-42% to-transparent to-62%" />
+        {/* Scrim stays strictly on the left veranda wall so all 3 products + millets + mangoes stay 100% sunlit */}
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-frf-forest-deep/92 via-frf-forest-deep/65 via-36% to-transparent to-54%" />
 
-        <div className="relative z-10 mx-auto w-full max-w-7xl px-8 py-20">
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-8 py-12">
           <div className="max-w-md">
             <p className="frf-ornament text-[11px] font-semibold uppercase tracking-[0.22em] text-frf-ochre">
               {copy.hero.eyebrow}
