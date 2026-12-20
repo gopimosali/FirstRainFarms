@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { normalizeShippingPhoneE164 } from '@/lib/auth/email-guard';
 import { getDb, schema } from '@/lib/db';
@@ -188,6 +188,40 @@ export async function nextStatutoryDocumentNumber(
     fiscalYear,
     documentNumber: `${prefix}/${fiscalYear}/${String(seq).padStart(6, '0')}`,
   };
+}
+
+export function isLineEligibleForPromotionScope(
+  line: { productId: string; categoryId: string; vendorId: string },
+  scope: string,
+  scopeIdsJson: string[] | null | undefined,
+): boolean {
+  if (scope === 'ALL') return true;
+  const ids = new Set(scopeIdsJson ?? []);
+  if (ids.size === 0) return false;
+  if (scope === 'PRODUCT') return ids.has(line.productId);
+  if (scope === 'CATEGORY') return ids.has(line.categoryId);
+  if (scope === 'VENDOR') return ids.has(line.vendorId);
+  return false;
+}
+
+export function selectExportShippingSlab<
+  T extends { minWeightGrams: number; maxWeightGrams: number },
+>(slabs: T[], totalBillableGrams: number): T {
+  if (slabs.length === 0) {
+    throw new Error('UNSUPPORTED_EXPORT_COUNTRY');
+  }
+  const sorted = [...slabs].sort((a, b) => a.minWeightGrams - b.minWeightGrams);
+  const maxConfiguredGrams = sorted[sorted.length - 1]!.maxWeightGrams;
+  if (totalBillableGrams > maxConfiguredGrams) {
+    throw new Error(`EXPORT_WEIGHT_LIMIT_EXCEEDED:${totalBillableGrams}:max=${maxConfiguredGrams}`);
+  }
+  const exact = sorted.find(
+    (s) => totalBillableGrams >= s.minWeightGrams && totalBillableGrams <= s.maxWeightGrams,
+  );
+  if (!exact) {
+    throw new Error(`EXPORT_WEIGHT_SLAB_UNMATCHED:${totalBillableGrams}`);
+  }
+  return exact;
 }
 
 export async function createPrepaidOrder(
@@ -420,15 +454,16 @@ export async function createPrepaidOrder(
       }
     }
 
-    // 2d. Compute subtotal & optional non-stackable coupon with atomic usage increment
+    // 2d. Compute subtotal & optional non-stackable coupon with row lock, scope enforcement & atomic usage increment
     const subtotalPaise = plannedLines.reduce((sum, l) => sum + l.lineSubtotalPaise, 0);
     let totalDiscountPaise = 0;
     let appliedPromo: typeof schema.promotions.$inferSelect | null = null;
+    let eligibleLineIndices: number[] = plannedLines.map((_, idx) => idx);
 
     if (input.coupon_code && input.coupon_code.trim().length > 0) {
       const codeUpper = input.coupon_code.trim().toUpperCase();
       const now = new Date();
-      const [promo] = await tx
+      const [promoCandidate] = await tx
         .select()
         .from(schema.promotions)
         .where(
@@ -441,19 +476,61 @@ export async function createPrepaidOrder(
         )
         .limit(1);
 
-      if (!promo) throw new Error('INVALID_OR_EXPIRED_COUPON');
-      if (subtotalPaise < promo.minCartPaise) {
+      if (!promoCandidate) throw new Error('INVALID_OR_EXPIRED_COUPON');
+
+      // Lock promotion row FOR UPDATE so concurrent checkouts serialize per-user & global limits cleanly
+      await tx.execute(
+        sql`SELECT id FROM public.promotions WHERE id = ${promoCandidate.id} FOR UPDATE`,
+      );
+      const [promo] = await tx
+        .select()
+        .from(schema.promotions)
+        .where(eq(schema.promotions.id, promoCandidate.id))
+        .limit(1);
+      if (!promo || !promo.isActive) throw new Error('INVALID_OR_EXPIRED_COUPON');
+
+      // Enforce promotion scope (ALL / CATEGORY / PRODUCT / VENDOR) against resolved cart lines
+      eligibleLineIndices = plannedLines
+        .map((line, idx) =>
+          isLineEligibleForPromotionScope(
+            {
+              productId: line.meta.product.id,
+              categoryId: line.meta.product.categoryId,
+              vendorId: line.meta.vendor.id,
+            },
+            promo.scope,
+            promo.scopeIdsJson,
+          )
+            ? idx
+            : -1,
+        )
+        .filter((idx) => idx >= 0);
+
+      const eligibleSubtotalPaise = eligibleLineIndices.reduce(
+        (sum, idx) => sum + plannedLines[idx]!.lineSubtotalPaise,
+        0,
+      );
+      if (eligibleSubtotalPaise === 0) {
+        throw new Error('COUPON_NOT_APPLICABLE_TO_ITEMS');
+      }
+      if (eligibleSubtotalPaise < promo.minCartPaise) {
         throw new Error(`COUPON_MIN_CART_NOT_MET:${promo.minCartPaise}`);
       }
 
       if (promo.usageLimitPerUser) {
+        if (!authenticatedUserId) {
+          throw new Error('COUPON_LOGIN_REQUIRED_FOR_PER_USER_LIMIT');
+        }
         const [usedByUser] = await tx
           .select({ cnt: sql<number>`count(*)::int` })
           .from(schema.promotionRedemptions)
           .where(
             and(
               eq(schema.promotionRedemptions.promotionId, promo.id),
-              eq(schema.promotionRedemptions.customerPhoneE164, phoneE164),
+              or(
+                eq(schema.promotionRedemptions.userId, authenticatedUserId),
+                eq(schema.promotionRedemptions.customerPhoneE164, phoneE164),
+              ),
             ),
           );
         if ((usedByUser?.cnt ?? 0) >= promo.usageLimitPerUser) {
@@ -475,17 +552,18 @@ export async function createPrepaidOrder(
       if (promoLock.length === 0) throw new Error('COUPON_USAGE_LIMIT_EXCEEDED');
 
       if (promo.type === 'PERCENT_OFF') {
-        const raw = Math.floor((subtotalPaise * promo.value) / 10000);
+        const raw = Math.floor((eligibleSubtotalPaise * promo.value) / 10000);
         totalDiscountPaise = promo.maxDiscountPaise ? Math.min(raw, promo.maxDiscountPaise) : raw;
       } else if (promo.type === 'FLAT_OFF') {
-        totalDiscountPaise = Math.min(promo.value, subtotalPaise);
+        totalDiscountPaise = Math.min(promo.value, eligibleSubtotalPaise);
       }
       appliedPromo = promo;
     }
 
-    // 2e. Compute shipping fee & export batch attachment
+    // 2e. Enforce PIN/local-fresh serviceability, weight caps & export batch attachment inside tx
     let totalBillableGrams = 0;
     let maxDomesticBaseFee = 0;
+    let requiresLocalFresh = false;
     const gstRates: number[] = [];
     for (const line of plannedLines) {
       totalBillableGrams +=
@@ -497,6 +575,7 @@ export async function createPrepaidOrder(
           isExport,
         }) * line.quantity;
       gstRates.push(line.meta.variant.gstRateBps);
+      if (line.meta.profile.requiresLocal) requiresLocalFresh = true;
       if (line.meta.profile.baseFeePaise > maxDomesticBaseFee) {
         maxDomesticBaseFee = line.meta.profile.baseFeePaise;
       }
@@ -505,6 +584,20 @@ export async function createPrepaidOrder(
     let shippingFeePaise = 0;
     let exportBatchId: string | null = null;
     if (!isExport) {
+      const normalizedPin = input.shipping_address.pincode.trim();
+      const [pinRow] = await tx
+        .select()
+        .from(schema.serviceablePincodes)
+        .where(eq(schema.serviceablePincodes.pincode, normalizedPin))
+        .limit(1);
+
+      if (!pinRow) {
+        throw new Error(`PINCODE_NOT_SERVICEABLE:${normalizedPin}`);
+      }
+      if (requiresLocalFresh && !pinRow.localFreshOk) {
+        throw new Error(`LOCAL_FRESH_NOT_SERVICEABLE:${normalizedPin}`);
+      }
+
       shippingFeePaise =
         appliedPromo?.type === 'FREE_SHIPPING' || subtotalPaise >= 99900
           ? 0
@@ -518,11 +611,10 @@ export async function createPrepaidOrder(
       const matched = zoneRates.filter((r) =>
         (r.countryCodesJson ?? []).includes(input.destination_country_code),
       );
-      const slab =
-        matched.find(
-          (r) => totalBillableGrams >= r.minWeightGrams && totalBillableGrams <= r.maxWeightGrams,
-        ) ?? matched[matched.length - 1];
-      if (!slab) throw new Error(`UNSUPPORTED_EXPORT_COUNTRY:${input.destination_country_code}`);
+      if (matched.length === 0) {
+        throw new Error(`UNSUPPORTED_EXPORT_COUNTRY:${input.destination_country_code}`);
+      }
+      const slab = selectExportShippingSlab(matched, totalBillableGrams);
       if (subtotalPaise < slab.minOrderPaise) {
         throw new Error(`EXPORT_MIN_ORDER_NOT_MET:${slab.minOrderPaise}`);
       }
@@ -550,11 +642,15 @@ export async function createPrepaidOrder(
       isExport,
     });
 
-    // 2f. Proportional discount & integer GST per line
-    const lineDiscounts = allocateProportionalDiscount(
-      plannedLines.map((l) => l.lineSubtotalPaise),
+    // 2f. Proportional discount ONLY across promotion-eligible lines & integer GST per line
+    const eligibleDiscountShares = allocateProportionalDiscount(
+      eligibleLineIndices.map((idx) => plannedLines[idx]!.lineSubtotalPaise),
       totalDiscountPaise,
     );
+    const lineDiscounts = plannedLines.map(() => 0);
+    eligibleLineIndices.forEach((lineIdx, pos) => {
+      lineDiscounts[lineIdx] = eligibleDiscountShares[pos] ?? 0;
+    });
 
     const computedLines = plannedLines.map((line, idx) => {
       const disc = lineDiscounts[idx] ?? 0;

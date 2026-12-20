@@ -70,6 +70,7 @@ export const sessions = pgTable(
     expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
     ipAddress: varchar('ip_address', { length: 64 }),
     userAgent: text('user_agent'),
+    stepUpVerifiedAt: timestamp('step_up_verified_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
   },

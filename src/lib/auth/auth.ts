@@ -5,7 +5,11 @@ import { getDb, schema } from '@/lib/db';
 import { getEnv, isProdRuntime } from '@/lib/env';
 import { dispatchPhoneOtp } from '@/lib/notifications/otp';
 import { buildBetterAuthSecondaryStorage } from '@/lib/security/rate-limit';
-import { buildSyntheticPhoneEmail, normalizeIndianPhoneE164 } from './email-guard';
+import {
+  buildSyntheticPhoneEmail,
+  isSyntheticPhoneEmail,
+  normalizeIndianPhoneE164,
+} from './email-guard';
 
 let authInstance: ReturnType<typeof createAuth> | undefined;
 
@@ -62,6 +66,24 @@ function createAuth() {
       },
       // S1: input: false ensures /api/auth/update-user & sign-up can NEVER mutate privileged fields
       additionalFields: getAuthUserAdditionalFieldsConfig(),
+    },
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (user) => {
+            if (isSyntheticPhoneEmail(user.email)) {
+              return {
+                data: {
+                  ...user,
+                  emailIsSynthetic: true,
+                  emailVerified: false,
+                },
+              };
+            }
+            return { data: user };
+          },
+        },
+      },
     },
     session: {
       expiresIn: 60 * 60 * 24 * 30, // 30d rolling for customers; staff capped at 8h in requirePermission

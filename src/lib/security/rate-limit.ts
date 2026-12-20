@@ -32,9 +32,14 @@ export function extractSubnet24(ip: string): string {
 
 export interface RateLimitResult {
   allowed: boolean;
+  unavailable?: boolean;
   reason?: string;
   remaining?: number;
   resetMs?: number;
+}
+
+export function resetRedisCacheForTests() {
+  cachedRedis = undefined;
 }
 
 export async function checkSlidingLimit(input: {
@@ -45,6 +50,14 @@ export async function checkSlidingLimit(input: {
 }): Promise<RateLimitResult> {
   const redis = getRedisClient();
   if (!redis) {
+    // Fail-closed in production runtime so missing Upstash credentials never bypass abuse controls
+    if (isProdRuntime()) {
+      return {
+        allowed: false,
+        unavailable: true,
+        reason: 'RATE_LIMITER_UNAVAILABLE',
+      };
+    }
     return { allowed: true };
   }
   const limiter = new Ratelimit({
@@ -82,6 +95,31 @@ export async function enforceOtpSendRateLimits(input: {
       window: '15 m',
     }),
     checkSlidingLimit({ prefix: 'otp:global', identifier: 'all', requests: 500, window: '1 d' }),
+  ]);
+
+  const failed = checks.find((c) => !c.allowed);
+  return failed ?? { allowed: true };
+}
+
+/**
+ * Brute-force guard on OTP verification attempts:
+ * - Per phone: 5 / 15m
+ * - Per IP: 15 / 15m
+ * - Per /24 subnet: 40 / 15m
+ */
+export async function enforceOtpVerifyRateLimits(input: {
+  phoneE164: string;
+  ip: string;
+}): Promise<RateLimitResult> {
+  const checks = await Promise.all([
+    checkSlidingLimit({ prefix: 'otp:verify:phone', identifier: input.phoneE164, requests: 5, window: '15 m' }),
+    checkSlidingLimit({ prefix: 'otp:verify:ip', identifier: input.ip, requests: 15, window: '15 m' }),
+    checkSlidingLimit({
+      prefix: 'otp:verify:subnet',
+      identifier: extractSubnet24(input.ip),
+      requests: 40,
+      window: '15 m',
+    }),
   ]);
 
   const failed = checks.find((c) => !c.allowed);

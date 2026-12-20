@@ -1,5 +1,11 @@
 export const SYNTHETIC_PHONE_EMAIL_DOMAIN = 'phone.firstrainfarms.internal';
 
+export function isSyntheticPhoneEmail(email: string | null | undefined): boolean {
+  if (!email) return false;
+  const trimmed = email.trim().toLowerCase();
+  return trimmed.endsWith(`@${SYNTHETIC_PHONE_EMAIL_DOMAIN}`) || trimmed.endsWith('.internal');
+}
+
 /**
  * Guards Resend transactional email sends so Better Auth phone-only
  * placeholder emails never bounce and damage sender reputation.

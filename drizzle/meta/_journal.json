@@ -15,6 +15,20 @@
       "when": 1797755341371,
       "tag": "0001_enable_default_deny_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797799897025,
+      "tag": "0002_hardening_schema_and_step_up",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797799898043,
+      "tag": "0003_hardening_triggers_constraints_rls_backfill",
+      "breakpoints": true
     }
   ]
 }

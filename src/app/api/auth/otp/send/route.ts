@@ -54,8 +54,13 @@ export async function POST(request: Request) {
   const rl = await enforceOtpSendRateLimits({ phoneE164, ip });
   if (!rl.allowed) {
     return NextResponse.json(
-      { error: 'Too many OTP requests. Please wait 15 minutes and try again.', code: rl.reason },
-      { status: 429 },
+      {
+        error: rl.unavailable
+          ? 'OTP rate-limiting service is temporarily unavailable. Please try again later.'
+          : 'Too many OTP requests. Please wait 15 minutes and try again.',
+        code: rl.reason,
+      },
+      { status: rl.unavailable ? 503 : 429 },
     );
   }
 

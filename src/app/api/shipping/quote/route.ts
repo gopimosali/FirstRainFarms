@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { selectExportShippingSlab } from '@/lib/checkout/engine';
 import { getDb, schema } from '@/lib/db';
 import { calculateBillableWeightGrams, calculateShippingGst } from '@/lib/tax/gst';
 
@@ -155,10 +156,20 @@ export async function POST(request: Request) {
     );
   }
 
-  const slab =
-    countryRates.find(
-      (r) => totalBillableGrams >= r.minWeightGrams && totalBillableGrams <= r.maxWeightGrams,
-    ) ?? countryRates[countryRates.length - 1]!;
+  let slab: (typeof countryRates)[number];
+  try {
+    slab = selectExportShippingSlab(countryRates, totalBillableGrams);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'EXPORT_WEIGHT_LIMIT_EXCEEDED';
+    return NextResponse.json(
+      {
+        serviceable: false,
+        error: `Parcel weight (${totalBillableGrams}g) exceeds our maximum weekly export slab for ${destination_country_code}. Please split into two orders.`,
+        code: message,
+      },
+      { status: 422 },
+    );
+  }
 
   if (subtotalPaise < slab.minOrderPaise) {
     return NextResponse.json(

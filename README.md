@@ -48,23 +48,23 @@ Full brand guidelines, CSS tokens, typography, and asset paths live in [`docs/BR
 
 | # | Module | Status | Notes |
 | :---: | :--- | :---: | :--- |
-| 01 | Architecture & Infra | **Done** | Next.js 15 App Router, Vercel `bom1`, Supabase `ap-south-1`, `env.ts` fail-fast, PG17 `age` backup workflow, hardened CI |
-| 02 | Auth, RBAC & Permissions | **Done** | Better Auth DB sessions (`input: false` on privileged fields), `+91` Phone OTP (WhatsApp/MSG91 + Turnstile + Upstash 4-layer rate limit), Google OAuth, 8h staff cap, step-up auth, invite-only elevation |
-| 03 | Catalog & Batches | **Done** | IST FSSAI gating, FEFO-shippable stock filtering, SQL `tsvector` + `pg_trgm` search, PLP/PDP/Collections, Admin approval action |
+| 01 | Architecture & Infra | **Done** | Next.js 15 App Router, Vercel `bom1`, Supabase `ap-south-1`, `env.ts` fail-fast, PG17 `age` backup workflow, hardened CI (`db:check`, ESLint CLI) |
+| 02 | Auth, RBAC & Permissions | **Done** | Better Auth DB sessions (`input: false` on privileged fields, synthetic email hook), `+91` Phone OTP (Turnstile UI + blocked direct send bypass + fail-closed Upstash limits), Google OAuth, 8h staff cap, persisted `sessions.step_up_verified_at` step-up auth, atomic Google-only invite claim |
+| 03 | Catalog & Batches | **In Progress** | Read path, IST FSSAI gating, FEFO-shippable stock filtering, SQL `tsvector` + `pg_trgm` search, PLP/PDP/Collections, Admin approval action (vendor/admin product CRUD forms next) |
 | 04 | Inventory & Reservations | **Done** | Atomic FEFO multi-batch splits, conditional SQL holds, 15-min Inngest expiry + wallet reversal, append-only `inventory_movements` trigger |
-| 05 | Cart, Checkout & Payments | **Done** | Server-side `/api/cart` (signed rotating `HttpOnly` cookie, DB upsells, stock caps), `/checkout`, outside-tx Razorpay orders, HMAC webhooks, late-payment recovery, `/order-success/[id]` |
-| 06 | Orders, Fulfillment & Claims | **Done** | Decoupled states, `refunds` waterfall + Credit Notes, `claims` schema, chargeback `DISPUTE_HOLD` |
-| 07 | Shipping & Logistics | **Done** | Live `/api/shipping/pincode`, `/api/shipping/quote` (volumetric weight), Shiprocket webhook (48h settlement eligibility, no RTO food restock) |
-| 08 | Vendors & Payout Ledger | **Done** | Sole Seller of Record (`PRINCIPAL_INVENTORY`), append-only `vendor_ledger_entries` trigger, `v_vendor_balances`, 48h domestic & `HUB_QC_PASSED` export Inngest settlement |
-| 09 | Promotions, Bundles & Seasonal | **Done** | Bundle expansion at checkout, atomic coupon usage limits, `/seasonal` & `/gifting` pages, stackable redemptions |
-| 10 | Dashboards & Portals | **Done** | Permission-gated `/admin/*` (Command Center, Orders, Catalog Approvals, Vendors, Staff Invites, Audit Logs) & `vendor_id`-scoped mobile `/vendor` Pack Queue |
-| 11 | Reporting, GST & Analytics | **Done** | 2-digit Indian GST state codes, odd-paisa CGST/SGST split, zero-rated LUT export math, gapless `fiscal_counters` + statutory HTML invoice generator |
-| 12 | Notifications | **Done** | Meta WhatsApp Cloud API + MSG91 OTP fallback, Resend guarded by `isDeliverableEmail()`, `notification_logs`, outbox dispatcher |
+| 05 | Cart, Checkout & Payments | **Done** | Server-side `/api/cart` (signed rotating `HttpOnly` cookie, DB upsells, stock caps), `/checkout`, outside-tx Razorpay orders, atomic `webhook_events` + all-or-nothing late-payment stock & wallet recovery, `/order-success/[id]` |
+| 06 | Orders, Fulfillment & Claims | **In Progress** | Decoupled states, 3-phase recoverable refund engine + `/api/admin/refunds` + Admin Orders refund UI + Credit Notes, chargeback `DISPUTE_HOLD` (customer claim submission UI next) |
+| 07 | Shipping & Logistics | **In Progress** | Live `/api/shipping/pincode`, `/api/shipping/quote`, PIN/local-fresh & export weight-cap enforced inside checkout tx, atomic Shiprocket webhook (automated booking API next) |
+| 08 | Vendors & Payout Ledger | **In Progress** | Sole Seller of Record (`PRINCIPAL_INVENTORY`), append-only `vendor_ledger_entries` trigger, `v_vendor_balances`, 48h domestic & `HUB_QC_PASSED` export Inngest settlement (UTR payout batch execution UI next) |
+| 09 | Promotions, Bundles & Seasonal | **Done** | Bundle expansion at checkout, row-locked promotion scope (`ALL`/`CATEGORY`/`PRODUCT`/`VENDOR`) & per-user/global limits, `/seasonal` & `/gifting` pages, stackable redemptions |
+| 10 | Dashboards & Portals | **In Progress** | Permission-gated `/admin/*` (Command Center, Orders + Refunds, Catalog Approvals, Vendors, Staff Invites, Audit Logs) & `vendor_id`-scoped mobile `/vendor` Pack Queue |
+| 11 | Reporting, GST & Analytics | **In Progress** | 2-digit Indian GST state codes (backfilled per vendor state), odd-paisa CGST/SGST split, zero-rated LUT export math, gapless `fiscal_counters`, statutory HTML invoice rendered & stored via outbox (PDF/CSV GST exports next) |
+| 12 | Notifications | **Done** | Meta WhatsApp Cloud API + MSG91 OTP fallback, Resend guarded by `isDeliverableEmail()`, `notification_logs`, explicit outbox dispatcher (no silent drops) |
 | 13 | Wallet, Reviews & Loyalty | **Done** | Append-only `customer_wallet_entries` (`SUM` across all rows), FIFO expiry Inngest cron, `/account` wallet hub, `PENDING`-moderated reviews |
 | 14 | CMS, SEO & Traceability | **Done** | Branded mobile-first storefront, 5-language switcher, safe-serialized JSON-LD, Merchant/Meta XML feeds (503 on outage, plain text + MRP/sale price), `noindex` `/batch/[batchCode]` |
-| 15 | Jobs, Observability & Security | **Done** | Unified `/api/inngest` crons + `domain_outbox_events`, R2 quarantine uploads + magic-byte verification, default-deny RLS + `REVOKE ALL` from `anon`/`authenticated` |
-| 16 | DB Schema & API Contracts | **Done** | 45 PostgreSQL tables (incl. `uploads` & `domain_outbox_events`), 3 SQL migrations applied live to Supabase |
-| 17 | International Weekly Shipping | **Done** | `/global-shipping`, `/api/shipping/export-batch/next`, corridor weight-slab quotes, weekly cutoff Inngest lock, `BATCHED_FOR_EXPORT` & `HUB_QC_PASSED` settlement |
+| 15 | Jobs, Observability & Security | **Done** | Unified `/api/inngest` crons + `domain_outbox_events`, R2 quarantine presign + `/api/uploads/verify` magic-byte verification & moderation promotion, default-deny RLS + `REVOKE ALL` from `anon`/`authenticated` |
+| 16 | DB Schema & API Contracts | **Done** | 45 PostgreSQL tables (incl. `uploads` & `domain_outbox_events`), 4 registered Drizzle migrations (`0000`–`0003`) verified with `db:check` and applied live to Supabase |
+| 17 | International Weekly Shipping | **Done** | `/global-shipping`, `/api/shipping/export-batch/next`, corridor weight-slab quotes & max-weight enforcement, weekly cutoff Inngest lock, `BATCHED_FOR_EXPORT` & `HUB_QC_PASSED` settlement |
 
 ---
 

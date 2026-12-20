@@ -1,5 +1,6 @@
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
+import { isDeliverableEmail } from '@/lib/auth/email-guard';
 import { getFreshSessionWithPermissions } from '@/lib/auth/guards';
 import { ROLE_TEMPLATES } from '@/lib/auth/permissions';
 import { getDb, schema } from '@/lib/db';
@@ -8,7 +9,10 @@ export const dynamic = 'force-dynamic';
 
 /**
  * Invite-only Staff & Vendor elevation endpoint (AGENTS.md Invariant #2).
- * Strictly requires verified Google OAuth email (NEVER allows Phone OTP elevation).
+ * Strictly verifies:
+ * 1. Authoritative DB `email_verified = true` and non-synthetic deliverable email.
+ * 2. Linked Google OAuth `accounts` record (`provider_id = 'google'`).
+ * 3. Atomic single-use claim via conditional `UPDATE ... WHERE accepted_at IS NULL RETURNING *`.
  */
 export async function POST(request: Request) {
   const session = await getFreshSessionWithPermissions().catch(() => null);
@@ -16,7 +20,10 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Please sign in with Google first.' }, { status: 401 });
   }
 
-  if (session.user.emailIsSynthetic || !session.user.email) {
+  if (
+    !session.user.emailVerified ||
+    !isDeliverableEmail(session.user.email, session.user.emailIsSynthetic)
+  ) {
     return NextResponse.json(
       { error: 'Staff and Vendor accounts require a verified Google email sign-in.' },
       { status: 403 },
@@ -24,6 +31,24 @@ export async function POST(request: Request) {
   }
 
   const db = getDb();
+  const [googleAccount] = await db
+    .select({ id: schema.accounts.id })
+    .from(schema.accounts)
+    .where(
+      and(
+        eq(schema.accounts.userId, session.user.id),
+        eq(schema.accounts.providerId, 'google'),
+      ),
+    )
+    .limit(1);
+
+  if (!googleAccount) {
+    return NextResponse.json(
+      { error: 'Phone OTP accounts cannot accept Staff/Vendor invitations. Sign in with Google.' },
+      { status: 403 },
+    );
+  }
+
   const emailLower = session.user.email.toLowerCase();
   const ipAddress =
     request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
@@ -31,9 +56,10 @@ export async function POST(request: Request) {
     null;
 
   const result = await db.transaction(async (tx) => {
-    const [invite] = await tx
-      .select()
-      .from(schema.invitations)
+    // Atomic conditional UPDATE ... RETURNING guarantees an invitation can NEVER be claimed twice concurrently
+    const [claimedInvite] = await tx
+      .update(schema.invitations)
+      .set({ acceptedAt: new Date() })
       .where(
         and(
           sql`LOWER(${schema.invitations.email}) = ${emailLower}`,
@@ -41,11 +67,11 @@ export async function POST(request: Request) {
           gt(schema.invitations.expiresAt, new Date()),
         ),
       )
-      .limit(1);
+      .returning();
 
-    if (!invite) return null;
+    if (!claimedInvite) return null;
 
-    const template = ROLE_TEMPLATES[invite.templateSlug];
+    const template = ROLE_TEMPLATES[claimedInvite.templateSlug];
     if (!template) throw new Error('INVALID_INVITE_TEMPLATE');
 
     for (const permission of template.permissions) {
@@ -54,22 +80,17 @@ export async function POST(request: Request) {
         .values({
           userId: session.user.id,
           permission,
-          assignedBy: invite.invitedBy,
+          assignedBy: claimedInvite.invitedBy,
         })
         .onConflictDoNothing();
     }
 
-    if (invite.vendorId) {
+    if (claimedInvite.vendorId) {
       await tx
         .update(schema.users)
-        .set({ vendorId: invite.vendorId })
+        .set({ vendorId: claimedInvite.vendorId })
         .where(eq(schema.users.id, session.user.id));
     }
-
-    await tx
-      .update(schema.invitations)
-      .set({ acceptedAt: new Date() })
-      .where(eq(schema.invitations.id, invite.id));
 
     await tx.insert(schema.auditLogs).values({
       actorUserId: session.user.id,
@@ -77,19 +98,22 @@ export async function POST(request: Request) {
       entityType: 'USER',
       entityId: session.user.id,
       afterJson: {
-        invitation_id: invite.id,
-        template_slug: invite.templateSlug,
-        vendor_id: invite.vendorId,
+        invitation_id: claimedInvite.id,
+        template_slug: claimedInvite.templateSlug,
+        vendor_id: claimedInvite.vendorId,
         granted_permissions: template.permissions,
       },
       ipAddress,
     });
 
-    return { template_slug: invite.templateSlug, granted_count: template.permissions.length };
+    return { template_slug: claimedInvite.templateSlug, granted_count: template.permissions.length };
   });
 
   if (!result) {
-    return NextResponse.json({ error: 'No active invitation found for your email.' }, { status: 404 });
+    return NextResponse.json(
+      { error: 'No active or unclaimed invitation found for your Google email.' },
+      { status: 404 },
+    );
   }
 
   return NextResponse.json({ ok: true, ...result });

@@ -19,7 +19,15 @@ export async function POST(request: Request) {
     window: '10 m',
   });
   if (!rl.allowed) {
-    return NextResponse.json({ error: 'Too many checkout attempts. Please wait.' }, { status: 429 });
+    return NextResponse.json(
+      {
+        error: rl.unavailable
+          ? 'Checkout rate-limiting service is temporarily unavailable. Please try again shortly.'
+          : 'Too many checkout attempts. Please wait.',
+        code: rl.reason,
+      },
+      { status: rl.unavailable ? 503 : 429 },
+    );
   }
 
   const body = await request.json().catch(() => null);
@@ -56,7 +64,13 @@ export async function POST(request: Request) {
       message.startsWith('CONCURRENT_OUT_OF_STOCK') ||
       message.startsWith('INVALID_') ||
       message.startsWith('COUPON_') ||
-      message.startsWith('EXPORT_')
+      message.startsWith('EXPORT_') ||
+      message.startsWith('PINCODE_') ||
+      message.startsWith('LOCAL_FRESH_') ||
+      message.startsWith('PRODUCT_UNAVAILABLE') ||
+      message.startsWith('UNSUPPORTED_EXPORT_COUNTRY') ||
+      message.startsWith('NO_OPEN_WEEKLY_EXPORT_BATCH') ||
+      message.startsWith('AUTH_REQUIRED_')
         ? 422
         : 500;
     return NextResponse.json({ error: message }, { status });

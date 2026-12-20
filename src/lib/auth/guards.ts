@@ -3,17 +3,20 @@ import { eq } from 'drizzle-orm';
 import { headers } from 'next/headers';
 import { getDb, schema } from '@/lib/db';
 import { getAuth } from './auth';
+import { isDeliverableEmail } from './email-guard';
 import { type Permission } from './permissions';
 
 export const STAFF_SESSION_MAX_AGE_MS = 8 * 60 * 60 * 1000; // 8 hours (S7)
-export const STEP_UP_MAX_AGE_MS = 30 * 60 * 1000; // 30 minutes fresh auth for high-risk finance/RBAC
+export const STEP_UP_MAX_AGE_MS = 15 * 60 * 1000; // 15 minutes after explicit step-up verification
 
 export interface SessionWithPermissions {
   sessionId: string;
   sessionCreatedAt: Date;
+  stepUpVerifiedAt: Date | null;
   user: {
     id: string;
     email: string | null;
+    emailVerified: boolean;
     emailIsSynthetic: boolean;
     phoneE164: string | null;
     name: string;
@@ -35,22 +38,33 @@ export async function getFreshSessionWithPermissions(): Promise<SessionWithPermi
   if (!session?.user?.id || !session.session?.id) return null;
 
   const db = getDb();
-  const [userRow] = await db
-    .select({
-      id: schema.users.id,
-      email: schema.users.email,
-      emailIsSynthetic: schema.users.emailIsSynthetic,
-      phoneE164: schema.users.phoneE164,
-      name: schema.users.name,
-      vendorId: schema.users.vendorId,
-      status: schema.users.status,
-      twoFactorEnabled: schema.users.twoFactorEnabled,
-    })
-    .from(schema.users)
-    .where(eq(schema.users.id, session.user.id))
-    .limit(1);
+  const [[userRow], [sessionRow]] = await Promise.all([
+    db
+      .select({
+        id: schema.users.id,
+        email: schema.users.email,
+        emailVerified: schema.users.emailVerified,
+        emailIsSynthetic: schema.users.emailIsSynthetic,
+        phoneE164: schema.users.phoneE164,
+        name: schema.users.name,
+        vendorId: schema.users.vendorId,
+        status: schema.users.status,
+        twoFactorEnabled: schema.users.twoFactorEnabled,
+      })
+      .from(schema.users)
+      .where(eq(schema.users.id, session.user.id))
+      .limit(1),
+    db
+      .select({
+        createdAt: schema.sessions.createdAt,
+        stepUpVerifiedAt: schema.sessions.stepUpVerifiedAt,
+      })
+      .from(schema.sessions)
+      .where(eq(schema.sessions.id, session.session.id))
+      .limit(1),
+  ]);
 
-  if (!userRow || userRow.status !== 'ACTIVE') return null;
+  if (!userRow || userRow.status !== 'ACTIVE' || !sessionRow) return null;
 
   const permRows = await db
     .select({ permission: schema.permissionUser.permission })
@@ -58,11 +72,12 @@ export async function getFreshSessionWithPermissions(): Promise<SessionWithPermi
     .where(eq(schema.permissionUser.userId, userRow.id));
 
   const permissions = new Set(permRows.map((r) => r.permission as Permission));
-  const sessionCreatedAt = new Date(session.session.createdAt);
+  const sessionCreatedAt = new Date(sessionRow.createdAt);
+  const stepUpVerifiedAt = sessionRow.stepUpVerifiedAt ? new Date(sessionRow.stepUpVerifiedAt) : null;
 
-  // S7: Staff/Vendor privileged accounts cannot use synthetic phone-only emails or stale >8h sessions
+  // S7: Staff/Vendor privileged accounts require verified non-synthetic email and <=8h sessions
   if (permissions.size > 0) {
-    if (userRow.emailIsSynthetic || !userRow.email) {
+    if (!userRow.emailVerified || !isDeliverableEmail(userRow.email, userRow.emailIsSynthetic)) {
       return null;
     }
     if (Date.now() - sessionCreatedAt.getTime() > STAFF_SESSION_MAX_AGE_MS) {
@@ -73,6 +88,7 @@ export async function getFreshSessionWithPermissions(): Promise<SessionWithPermi
   return {
     sessionId: session.session.id,
     sessionCreatedAt,
+    stepUpVerifiedAt,
     user: userRow,
     permissions,
   };
@@ -86,12 +102,22 @@ export async function requirePermission(required: Permission): Promise<SessionWi
 }
 
 /**
+ * Pure helper to test step-up freshness cleanly.
+ */
+export function isStepUpFresh(stepUpVerifiedAt: Date | null, nowMs = Date.now()): boolean {
+  if (!stepUpVerifiedAt) return false;
+  const ageMs = nowMs - stepUpVerifiedAt.getTime();
+  return ageMs >= 0 && ageMs <= STEP_UP_MAX_AGE_MS;
+}
+
+/**
  * S7: High-risk finance & RBAC actions (payouts:execute, orders:refund, users:manage)
- * require a recently authenticated session (<= 30 min) and 2FA when enrolled.
+ * require an explicit step-up verification timestamp persisted on `sessions.step_up_verified_at`
+ * (stamped via POST /api/auth/step-up after fresh Google OAuth re-authentication) within 15 minutes.
  */
 export async function requireStepUpAuth(required: Permission): Promise<SessionWithPermissions> {
   const session = await requirePermission(required);
-  if (Date.now() - session.sessionCreatedAt.getTime() > STEP_UP_MAX_AGE_MS) {
+  if (!isStepUpFresh(session.stepUpVerifiedAt)) {
     throw new Error('STEP_UP_AUTH_REQUIRED');
   }
   return session;

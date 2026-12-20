@@ -1,7 +1,11 @@
 import { and, asc, eq, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { Inngest } from 'inngest';
 import { getDb, schema } from '@/lib/db';
+import { getEnv } from '@/lib/env';
+import { renderStatutoryInvoiceHtml } from '@/lib/invoices/generator';
 import { sendGuardedTransactionalEmail } from '@/lib/notifications/mailer';
+import { putPrivateDocumentBuffer } from '@/lib/storage/r2';
+import { formatInrFromPaise } from '@/lib/tax/gst';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 
 export const inngest = new Inngest({ id: 'first-rain-farms' });
@@ -317,23 +321,155 @@ export const dispatchOutboxCron = inngest.createFunction(
     if (pending.length === 0) return { dispatched: 0 };
 
     let dispatched = 0;
+    const opsInbox = getEnv().RESEND_FROM_EMAIL ?? 'ops@firstrainfarms.com';
+
     for (const ev of pending) {
       try {
-        if (ev.eventName === 'order/paid') {
-          const [order] = await db
-            .select()
-            .from(schema.orders)
-            .where(eq(schema.orders.id, ev.aggregateId))
-            .limit(1);
-          if (order) {
+        switch (ev.eventName) {
+          case 'order/paid': {
+            const [order] = await db
+              .select()
+              .from(schema.orders)
+              .where(eq(schema.orders.id, ev.aggregateId))
+              .limit(1);
+            if (!order) throw new Error(`ORDER_NOT_FOUND:${ev.aggregateId}`);
+
+            // Generate immutable statutory GST / LUT Export Invoice from order_items snapshots
+            const [invoice] = await db
+              .select()
+              .from(schema.invoicesAndCreditNotes)
+              .where(eq(schema.invoicesAndCreditNotes.orderId, order.id))
+              .limit(1);
+
+            if (invoice) {
+              const items = await db
+                .select()
+                .from(schema.orderItems)
+                .where(eq(schema.orderItems.orderId, order.id));
+              const addr = (order.shippingAddressJson ?? {}) as Record<string, string | undefined>;
+              const customerAddress = [addr.line1, addr.line2, addr.city, addr.state, addr.pincode]
+                .filter(Boolean)
+                .join(', ');
+
+              const htmlDoc = renderStatutoryInvoiceHtml({
+                documentType: invoice.documentType as
+                  | 'TAX_INVOICE'
+                  | 'EXPORT_INVOICE'
+                  | 'CREDIT_NOTE',
+                documentNumber: invoice.documentNumber,
+                issuedAtIso: invoice.issuedAt.toISOString(),
+                orderNumber: order.orderNumber,
+                customerName: order.customerName,
+                customerAddress,
+                destinationCountryCode: invoice.destinationCountryCode,
+                placeOfSupplyState: invoice.placeOfSupplyState,
+                placeOfSupplyStateCode: invoice.placeOfSupplyStateCode,
+                iecCode: invoice.iecCode,
+                lutNumber: invoice.lutNumber,
+                items: items.map((i) => ({
+                  title: i.productTitleSnapshot,
+                  variant: i.variantLabelSnapshot,
+                  sku: i.skuSnapshot,
+                  batchCode: i.batchCodeSnapshot,
+                  hsnCode: i.hsnCode,
+                  quantity: i.quantity,
+                  taxableValuePaise: i.taxableValuePaise,
+                  gstRateBps: i.gstRateBps,
+                  cgstPaise: i.cgstPaise,
+                  sgstPaise: i.sgstPaise,
+                  igstPaise: i.igstPaise,
+                  lineTotalPaise: i.lineTotalPaise,
+                })),
+                taxableTotalPaise: invoice.taxableTotalPaise,
+                cgstTotalPaise: invoice.cgstTotalPaise,
+                sgstTotalPaise: invoice.sgstTotalPaise,
+                igstTotalPaise: invoice.igstTotalPaise,
+                grandTotalPaise: invoice.grandTotalPaise,
+              });
+
+              const htmlKey = invoice.pdfR2Key.replace(/\.pdf$/i, '.html');
+              await putPrivateDocumentBuffer({
+                r2Key: htmlKey,
+                contentType: 'text/html; charset=utf-8',
+                body: htmlDoc,
+              });
+            }
+
             await sendGuardedTransactionalEmail({
               to: order.customerEmail,
               subject: `Order Confirmed (${order.orderNumber}) — First Rain Farms`,
-              html: `<p>Namaste ${order.customerName},</p><p>Thank you for ordering from First Rain Farms! Your order <strong>${order.orderNumber}</strong> is confirmed and being prepared by our village producers.</p>`,
+              html: `<p>Namaste ${order.customerName},</p><p>Thank you for ordering from First Rain Farms! Your order <strong>${order.orderNumber}</strong> (${formatInrFromPaise(order.grandTotalPaise)}) is confirmed${invoice ? ` · Invoice <strong>${invoice.documentNumber}</strong>` : ''}.</p>`,
               templateKey: 'order_confirmed',
               referenceType: 'ORDER',
               referenceId: order.id,
             });
+            break;
+          }
+
+          case 'order/refund_completed': {
+            const [order] = await db
+              .select()
+              .from(schema.orders)
+              .where(eq(schema.orders.id, ev.aggregateId))
+              .limit(1);
+            if (order) {
+              const payload = ev.payloadJson as { credit_note?: string; total_refund_paise?: number };
+              await sendGuardedTransactionalEmail({
+                to: order.customerEmail,
+                subject: `Refund Processed (${order.orderNumber}) — First Rain Farms`,
+                html: `<p>Namaste ${order.customerName},</p><p>Your refund of <strong>${formatInrFromPaise(payload.total_refund_paise ?? 0)}</strong> for order <strong>${order.orderNumber}</strong> has been processed${payload.credit_note ? ` (Credit Note ${payload.credit_note})` : ''}.</p>`,
+                templateKey: 'order_refund_completed',
+                referenceType: 'ORDER',
+                referenceId: order.id,
+              });
+            }
+            break;
+          }
+
+          case 'shipment/delivered': {
+            const [order] = await db
+              .select()
+              .from(schema.orders)
+              .where(eq(schema.orders.id, ev.aggregateId))
+              .limit(1);
+            if (order) {
+              await sendGuardedTransactionalEmail({
+                to: order.customerEmail,
+                subject: `Delivered (${order.orderNumber}) — First Rain Farms`,
+                html: `<p>Namaste ${order.customerName},</p><p>Your First Rain Farms order <strong>${order.orderNumber}</strong> has been delivered. Enjoy pure village harvests!</p>`,
+                templateKey: 'shipment_delivered',
+                referenceType: 'ORDER',
+                referenceId: order.id,
+              });
+            }
+            break;
+          }
+
+          case 'order/amount_mismatch_alert':
+          case 'order/late_payment_refund_required':
+          case 'order/refund_failed_alert': {
+            await sendGuardedTransactionalEmail({
+              to: opsInbox,
+              subject: `[URGENT PAYMENT EXCEPTION] ${ev.eventName} (${ev.aggregateId})`,
+              html: `<p>Event: <strong>${ev.eventName}</strong></p><pre>${JSON.stringify(ev.payloadJson, null, 2)}</pre>`,
+              templateKey: 'ops_payment_exception_alert',
+              referenceType: 'ORDER',
+              referenceId: ev.aggregateId,
+            });
+            break;
+          }
+
+          default: {
+            // NEVER silently mark unhandled outbox events as DISPATCHED
+            await db
+              .update(schema.domainOutboxEvents)
+              .set({
+                status: 'FAILED',
+                attempts: ev.attempts + 1,
+                lastError: `UNHANDLED_OUTBOX_EVENT:${ev.eventName}`,
+              })
+              .where(eq(schema.domainOutboxEvents.id, ev.id));
+            continue;
           }
         }
 

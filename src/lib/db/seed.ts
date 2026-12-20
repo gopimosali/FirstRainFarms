@@ -88,6 +88,7 @@ async function seed() {
       village: 'Tenali',
       district: 'Guntur',
       state: 'Andhra Pradesh',
+      stateCode: '37',
       pickupPincode: '522201',
       pickupAddress: { line1: 'Main Village Road, Tenali', state: 'Andhra Pradesh', pincode: '522201' },
       originStoryMd:

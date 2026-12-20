@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { getDb, schema } from '@/lib/db';
 import { getEnv } from '@/lib/env';
@@ -31,44 +31,52 @@ export async function POST(request: Request) {
   }
 
   const rawBody = await request.text();
-  const payload = JSON.parse(rawBody) as {
+  let payload: {
     awb?: string;
     current_status?: string;
     current_timestamp?: string;
     location?: string;
   };
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+  }
 
   if (!payload.awb || !payload.current_status) {
     return NextResponse.json({ ok: true, ignored: true });
   }
 
   const eventId = crypto.createHash('sha256').update(rawBody).digest('hex');
+  const mappedStatus = STATUS_MAP[payload.current_status.toUpperCase()] ?? 'IN_TRANSIT';
   const db = getDb();
 
-  const inserted = await db
-    .insert(schema.webhookEvents)
-    .values({
-      provider: 'shiprocket',
-      eventId,
-      eventType: payload.current_status,
-      payloadJson: payload as Record<string, unknown>,
-    })
-    .onConflictDoNothing({ target: [schema.webhookEvents.provider, schema.webhookEvents.eventId] })
-    .returning({ id: schema.webhookEvents.id });
+  // Deduplication and shipment state mutation happen atomically in one transaction
+  const outcome = await db.transaction(async (tx) => {
+    const inserted = await tx
+      .insert(schema.webhookEvents)
+      .values({
+        provider: 'shiprocket',
+        eventId,
+        eventType: payload.current_status!,
+        payloadJson: payload as Record<string, unknown>,
+      })
+      .onConflictDoNothing({ target: [schema.webhookEvents.provider, schema.webhookEvents.eventId] })
+      .returning({ id: schema.webhookEvents.id });
 
-  if (inserted.length === 0) {
-    return NextResponse.json({ ok: true, deduplicated: true });
-  }
+    if (inserted.length === 0) {
+      return { deduplicated: true };
+    }
 
-  const mappedStatus = STATUS_MAP[payload.current_status.toUpperCase()] ?? 'IN_TRANSIT';
-
-  await db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT id FROM public.shipments WHERE awb_code = ${payload.awb!} FOR UPDATE`,
+    );
     const [shipment] = await tx
       .select()
       .from(schema.shipments)
       .where(eq(schema.shipments.awbCode, payload.awb!))
       .limit(1);
-    if (!shipment) return;
+    if (!shipment) return { ignored: 'unknown_awb' };
 
     await tx.insert(schema.shipmentEvents).values({
       shipmentId: shipment.id,
@@ -116,7 +124,9 @@ export async function POST(request: Request) {
           .where(eq(schema.vendorOrders.id, shipment.vendorOrderId));
       }
     }
+
+    return { ok: true };
   });
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, ...outcome });
 }

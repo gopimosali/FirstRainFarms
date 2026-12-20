@@ -194,6 +194,59 @@ export async function promoteQuarantineObjectToPublic(input: {
   return { publicKey, publicUrl, sha256Hex };
 }
 
+/**
+ * Verifies magic bytes & computes SHA-256 for private-only uploads (`claim_photo`, `vendor_kyc`)
+ * without copying them to the public bucket.
+ */
+export async function verifyPrivateQuarantineObject(input: {
+  quarantineKey: string;
+  expectedMime: string;
+}): Promise<{ sha256Hex: string; byteLength: number }> {
+  const privateBucket = process.env.R2_PRIVATE_BUCKET;
+  if (!privateBucket) {
+    throw new Error('R2_PRIVATE_BUCKET is required');
+  }
+  const r2 = getR2Client();
+  const obj = await r2.send(
+    new GetObjectCommand({ Bucket: privateBucket, Key: input.quarantineKey }),
+  );
+  const bytes = await obj.Body?.transformToByteArray();
+  if (!bytes || !verifyFileMagicBytes(bytes, input.expectedMime)) {
+    throw new Error('MAGIC_BYTE_VERIFICATION_FAILED');
+  }
+  const sha256Hex = crypto.createHash('sha256').update(bytes).digest('hex');
+  return { sha256Hex, byteLength: bytes.byteLength };
+}
+
+/**
+ * Persists a generated statutory invoice/credit-note document directly into the private R2 bucket.
+ */
+export async function putPrivateDocumentBuffer(input: {
+  r2Key: string;
+  contentType: string;
+  body: Buffer | Uint8Array | string;
+}): Promise<boolean> {
+  const privateBucket = process.env.R2_PRIVATE_BUCKET;
+  if (
+    !privateBucket ||
+    !process.env.R2_ACCOUNT_ID ||
+    !process.env.R2_ACCESS_KEY_ID ||
+    !process.env.R2_SECRET_ACCESS_KEY
+  ) {
+    return false;
+  }
+  const r2 = getR2Client();
+  await r2.send(
+    new PutObjectCommand({
+      Bucket: privateBucket,
+      Key: input.r2Key,
+      Body: input.body,
+      ContentType: input.contentType,
+    }),
+  );
+  return true;
+}
+
 export async function createPresignedReadUrl(
   r2Key: string,
   options?: { asAttachmentFilename?: string },

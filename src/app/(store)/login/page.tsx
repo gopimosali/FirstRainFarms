@@ -2,8 +2,30 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import Script from 'next/script';
 import { ArrowRight, Lock, Phone, ShieldCheck } from 'lucide-react';
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+declare global {
+  interface Window {
+    turnstile?: {
+      render: (
+        container: HTMLElement,
+        options: {
+          sitekey: string;
+          theme?: 'light' | 'dark' | 'auto';
+          callback: (token: string) => void;
+          'expired-callback'?: () => void;
+          'error-callback'?: () => void;
+        },
+      ) => string;
+      reset: (widgetId: string) => void;
+      remove: (widgetId: string) => void;
+    };
+  }
+}
+
+const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -11,22 +33,62 @@ export default function LoginPage() {
   const [otp, setOtp] = useState('');
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [phoneE164, setPhoneE164] = useState('');
+  const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [turnstileReady, setTurnstileReady] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
+  const turnstileWidgetIdRef = useRef<string | null>(null);
+
+  const mountTurnstile = useCallback(() => {
+    if (!TURNSTILE_SITE_KEY || step !== 'phone') return;
+    if (!window.turnstile || !turnstileContainerRef.current) return;
+    if (turnstileWidgetIdRef.current) return;
+
+    turnstileWidgetIdRef.current = window.turnstile.render(turnstileContainerRef.current, {
+      sitekey: TURNSTILE_SITE_KEY,
+      theme: 'light',
+      callback: (token) => setTurnstileToken(token),
+      'expired-callback': () => setTurnstileToken(null),
+      'error-callback': () => setTurnstileToken(null),
+    });
+  }, [step]);
+
+  useEffect(() => {
+    if (turnstileReady) mountTurnstile();
+    return () => {
+      if (turnstileWidgetIdRef.current && window.turnstile) {
+        window.turnstile.remove(turnstileWidgetIdRef.current);
+        turnstileWidgetIdRef.current = null;
+      }
+    };
+  }, [turnstileReady, mountTurnstile]);
 
   async function handleSendOtp(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (TURNSTILE_SITE_KEY && !turnstileToken) {
+      setError('Please complete the human verification check first.');
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch('/api/auth/otp/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone }),
+        body: JSON.stringify({
+          phone,
+          turnstile_token: turnstileToken,
+        }),
       });
       const data = (await res.json()) as { ok?: boolean; phone_e164?: string; error?: string };
       if (!res.ok || !data.ok) {
         setError(data.error ?? 'Could not send OTP.');
+        setTurnstileToken(null);
+        if (turnstileWidgetIdRef.current && window.turnstile) {
+          window.turnstile.reset(turnstileWidgetIdRef.current);
+        }
         return;
       }
       setPhoneE164(data.phone_e164 ?? phone);
@@ -50,7 +112,8 @@ export default function LoginPage() {
         body: JSON.stringify({ phoneNumber: phoneE164, code: otp }),
       });
       if (!res.ok) {
-        setError('Invalid or expired OTP code. Please try again.');
+        const errData = (await res.json().catch(() => ({}))) as { error?: string };
+        setError(errData.error ?? 'Invalid or expired OTP code. Please try again.');
         return;
       }
       router.push('/account');
@@ -64,6 +127,14 @@ export default function LoginPage() {
 
   return (
     <div className="mx-auto max-w-md px-4 py-12 sm:px-6 lg:py-16">
+      {TURNSTILE_SITE_KEY && (
+        <Script
+          src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
+          strategy="afterInteractive"
+          onLoad={() => setTurnstileReady(true)}
+        />
+      )}
+
       <div className="frf-paper-card rounded-3xl p-6 sm:p-8">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-frf-terracotta">
           First Rain Farms Account
@@ -101,9 +172,15 @@ export default function LoginPage() {
               </div>
             </label>
 
+            {TURNSTILE_SITE_KEY && (
+              <div className="flex justify-center pt-1">
+                <div ref={turnstileContainerRef} />
+              </div>
+            )}
+
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || (Boolean(TURNSTILE_SITE_KEY) && !turnstileToken)}
               className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-frf-forest px-6 text-sm font-semibold text-frf-cream transition-colors hover:bg-frf-terracotta disabled:opacity-50"
             >
               {loading ? 'Sending OTP…' : 'Send WhatsApp / SMS OTP'}
@@ -135,7 +212,10 @@ export default function LoginPage() {
             </button>
             <button
               type="button"
-              onClick={() => setStep('phone')}
+              onClick={() => {
+                setStep('phone');
+                setTurnstileToken(null);
+              }}
               className="w-full text-xs font-semibold text-frf-forest/70 underline"
             >
               Change mobile number

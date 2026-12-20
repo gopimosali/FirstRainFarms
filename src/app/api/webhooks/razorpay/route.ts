@@ -28,7 +28,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Invalid webhook signature' }, { status: 401 });
   }
 
-  const payload = JSON.parse(rawBody) as {
+  let payload: {
     event?: string;
     payload?: {
       payment?: {
@@ -59,6 +59,12 @@ export async function POST(request: Request) {
     };
   };
 
+  try {
+    payload = JSON.parse(rawBody);
+  } catch {
+    return NextResponse.json({ error: 'Invalid JSON payload' }, { status: 400 });
+  }
+
   const eventType = payload.event ?? 'unknown';
   const eventId =
     request.headers.get('x-razorpay-event-id') ??
@@ -66,38 +72,42 @@ export async function POST(request: Request) {
 
   const db = getDb();
 
-  // Deduplicate idempotently via webhook_events
-  const inserted = await db
-    .insert(schema.webhookEvents)
-    .values({
-      provider: 'razorpay',
-      eventId,
-      eventType,
-      payloadJson: payload as Record<string, unknown>,
-    })
-    .onConflictDoNothing({ target: [schema.webhookEvents.provider, schema.webhookEvents.eventId] })
-    .returning({ id: schema.webhookEvents.id });
+  // Deduplication AND state transitions run inside ONE atomic PostgreSQL transaction.
+  // If any write fails, PostgreSQL rolls back webhook_events too so Razorpay's retry succeeds.
+  const outcome = await db.transaction(async (tx) => {
+    const inserted = await tx
+      .insert(schema.webhookEvents)
+      .values({
+        provider: 'razorpay',
+        eventId,
+        eventType,
+        payloadJson: payload as Record<string, unknown>,
+      })
+      .onConflictDoNothing({ target: [schema.webhookEvents.provider, schema.webhookEvents.eventId] })
+      .returning({ id: schema.webhookEvents.id });
 
-  if (inserted.length === 0) {
-    return NextResponse.json({ ok: true, deduplicated: true });
-  }
-
-  // 1. payment.captured
-  if (eventType === 'payment.captured') {
-    const payment = payload.payload?.payment?.entity;
-    if (!payment?.order_id || !payment.id || typeof payment.amount !== 'number') {
-      return NextResponse.json({ ok: true, ignored: 'malformed_payment' });
+    if (inserted.length === 0) {
+      return { deduplicated: true };
     }
 
-    await db.transaction(async (tx) => {
+    // 1. payment.captured
+    if (eventType === 'payment.captured') {
+      const payment = payload.payload?.payment?.entity;
+      if (!payment?.order_id || !payment.id || typeof payment.amount !== 'number') {
+        return { ignored: 'malformed_payment' };
+      }
+
+      // Lock target order row FOR UPDATE to serialize concurrent webhooks & expiry sweeps
+      await tx.execute(
+        sql`SELECT id FROM public.orders WHERE razorpay_order_id = ${payment.order_id} FOR UPDATE`,
+      );
       const [order] = await tx
         .select()
         .from(schema.orders)
-        .where(eq(schema.orders.razorpayOrderId, payment.order_id!))
+        .where(eq(schema.orders.razorpayOrderId, payment.order_id))
         .limit(1);
 
-      if (!order) return;
-      if (order.paymentStatus === 'PAID') return;
+      if (!order || order.paymentStatus === 'PAID') return { ok: true };
 
       // Mandatory exact amount & currency assertion (AGENTS.md Invariant #6)
       if (
@@ -121,7 +131,7 @@ export async function POST(request: Request) {
             razorpay_payment_id: payment.id,
           },
         });
-        return;
+        return { ok: true };
       }
 
       const items = await tx
@@ -129,30 +139,54 @@ export async function POST(request: Request) {
         .from(schema.orderItems)
         .where(eq(schema.orderItems.orderId, order.id));
 
-      // Handle late payment after 15-min reservation expiry
+      // Handle late payment arriving AFTER the 15-min reservation expiry / failure
       if (order.paymentStatus === 'EXPIRED' || order.paymentStatus === 'FAILED') {
-        const sortedItems = [...items].sort((a, b) => a.batchId.localeCompare(b.batchId));
-        let canRecover = true;
-        for (const item of sortedItems) {
-          const updated = await tx
-            .update(schema.productBatches)
-            .set({ onHand: sql`${schema.productBatches.onHand} - ${item.quantity}` })
-            .where(
-              and(
-                eq(schema.productBatches.id, item.batchId),
-                eq(schema.productBatches.status, 'ACTIVE'),
-                sql`(${schema.productBatches.onHand} - ${schema.productBatches.reserved}) >= ${item.quantity}`,
-              ),
-            )
-            .returning({ id: schema.productBatches.id });
-          if (updated.length === 0) {
-            canRecover = false;
+        // Aggregate quantities per batch & sort deterministically to prevent deadlocks
+        const requiredByBatch = new Map<string, number>();
+        for (const item of items) {
+          requiredByBatch.set(item.batchId, (requiredByBatch.get(item.batchId) ?? 0) + item.quantity);
+        }
+        const sortedBatches = Array.from(requiredByBatch.entries()).sort(([a], [b]) =>
+          a.localeCompare(b),
+        );
+
+        // PHASE A: Lock and verify ALL batches BEFORE mutating ANY batch (prevents partial stock deductions)
+        let stockAvailable = true;
+        for (const [batchId, requiredQty] of sortedBatches) {
+          const rows = await tx.execute(sql`
+            SELECT status, on_hand, reserved
+            FROM public.product_batches
+            WHERE id = ${batchId}
+            FOR UPDATE
+          `);
+          const row = rows[0] as { status: string; on_hand: number; reserved: number } | undefined;
+          if (!row || row.status !== 'ACTIVE' || Number(row.on_hand) - Number(row.reserved) < requiredQty) {
+            stockAvailable = false;
             break;
           }
         }
 
-        if (!canRecover) {
-          // Stock is gone: flag for automatic/immediate refund
+        // PHASE B: Reconcile restored wallet funding under a user-row lock BEFORE mutating anything
+        let walletFundingOk = true;
+        if (stockAvailable && order.walletUsedPaise > 0) {
+          if (!order.userId) {
+            walletFundingOk = false;
+          } else {
+            await tx.execute(sql`SELECT id FROM public.users WHERE id = ${order.userId} FOR UPDATE`);
+            const [bal] = await tx
+              .select({
+                total: sql<number>`COALESCE(SUM(${schema.customerWalletEntries.amountPaise}), 0)::bigint`,
+              })
+              .from(schema.customerWalletEntries)
+              .where(eq(schema.customerWalletEntries.userId, order.userId));
+            if (Number(bal?.total ?? 0) < order.walletUsedPaise) {
+              walletFundingOk = false;
+            }
+          }
+        }
+
+        if (!stockAvailable || !walletFundingOk) {
+          // ZERO stock or wallet mutations occurred; route cleanly to refund-required
           await tx
             .update(schema.orders)
             .set({
@@ -165,9 +199,41 @@ export async function POST(request: Request) {
             eventName: 'order/late_payment_refund_required',
             aggregateType: 'ORDER',
             aggregateId: order.id,
-            payloadJson: { order_id: order.id, razorpay_payment_id: payment.id },
+            payloadJson: {
+              order_id: order.id,
+              razorpay_payment_id: payment.id,
+              reason: !stockAvailable ? 'INSUFFICIENT_STOCK' : 'INSUFFICIENT_WALLET_BALANCE',
+            },
           });
-          return;
+          return { ok: true };
+        }
+
+        // PHASE C: Both all-or-nothing stock AND wallet funding verified — apply every deduction atomically
+        for (const [batchId, requiredQty] of sortedBatches) {
+          await tx
+            .update(schema.productBatches)
+            .set({ onHand: sql`${schema.productBatches.onHand} - ${requiredQty}` })
+            .where(eq(schema.productBatches.id, batchId));
+
+          await tx.insert(schema.inventoryMovements).values({
+            batchId,
+            deltaOnHand: -requiredQty,
+            deltaReserved: 0,
+            reasonCode: 'SALE_COMMIT',
+            referenceType: 'ORDER_LATE_RECOVERY',
+            referenceId: order.id,
+            note: `Late Razorpay capture ${payment.id} recovered atomically`,
+          });
+        }
+
+        if (order.walletUsedPaise > 0 && order.userId) {
+          await tx.insert(schema.customerWalletEntries).values({
+            userId: order.userId,
+            entryType: 'ORDER_REDEMPTION',
+            amountPaise: -order.walletUsedPaise,
+            referenceType: 'ORDER_LATE_RECOVERY',
+            referenceId: order.id,
+          });
         }
       } else {
         // Normal path: commit HELD reservations
@@ -270,22 +336,23 @@ export async function POST(request: Request) {
           is_export: order.isExport,
         },
       });
-    });
 
-    return NextResponse.json({ ok: true });
-  }
+      return { ok: true };
+    }
 
-  // 2. payment.dispute.created -> freeze unsettled vendor payouts with DISPUTE_HOLD
-  if (eventType === 'payment.dispute.created') {
-    const dispute = payload.payload?.dispute?.entity;
-    if (dispute?.payment_id) {
-      await db.transaction(async (tx) => {
+    // 2. payment.dispute.created -> freeze unsettled vendor payouts with DISPUTE_HOLD
+    if (eventType === 'payment.dispute.created') {
+      const dispute = payload.payload?.dispute?.entity;
+      if (dispute?.payment_id) {
+        await tx.execute(
+          sql`SELECT id FROM public.orders WHERE razorpay_payment_id = ${dispute.payment_id} FOR UPDATE`,
+        );
         const [order] = await tx
           .select()
           .from(schema.orders)
-          .where(eq(schema.orders.razorpayPaymentId, dispute.payment_id!))
+          .where(eq(schema.orders.razorpayPaymentId, dispute.payment_id))
           .limit(1);
-        if (!order) return;
+        if (!order) return { ok: true };
 
         await tx
           .update(schema.orders)
@@ -306,25 +373,75 @@ export async function POST(request: Request) {
             note: `Chargeback dispute ${dispute.id ?? 'unknown'} opened`,
           });
         }
-      });
+      }
+      return { ok: true };
     }
-    return NextResponse.json({ ok: true });
-  }
 
-  // 3. refund.processed / refund.failed
-  if (eventType === 'refund.processed' || eventType === 'refund.failed') {
-    const refund = payload.payload?.refund?.entity;
-    if (refund?.id) {
-      await db
-        .update(schema.refunds)
-        .set({
-          status: eventType === 'refund.processed' ? 'PROCESSED' : 'FAILED',
-          processedAt: eventType === 'refund.processed' ? new Date() : null,
-        })
-        .where(eq(schema.refunds.razorpayRefundId, refund.id));
+    // 3. refund.processed / refund.failed
+    if (eventType === 'refund.processed' || eventType === 'refund.failed') {
+      const refund = payload.payload?.refund?.entity;
+      if (refund?.id) {
+        await tx.execute(
+          sql`SELECT id FROM public.refunds WHERE razorpay_refund_id = ${refund.id} FOR UPDATE`,
+        );
+        const [row] = await tx
+          .select()
+          .from(schema.refunds)
+          .where(eq(schema.refunds.razorpayRefundId, refund.id))
+          .limit(1);
+
+        if (row) {
+          if (eventType === 'refund.processed') {
+            await tx
+              .update(schema.refunds)
+              .set({ status: 'PROCESSED', processedAt: row.processedAt ?? new Date() })
+              .where(eq(schema.refunds.id, row.id));
+          } else {
+            await tx
+              .update(schema.refunds)
+              .set({ status: 'FAILED' })
+              .where(eq(schema.refunds.id, row.id));
+
+            // Compensate order refunded_total_paise if this refund had already been finalized
+            await tx.execute(sql`SELECT id FROM public.orders WHERE id = ${row.orderId} FOR UPDATE`);
+            const [order] = await tx
+              .select()
+              .from(schema.orders)
+              .where(eq(schema.orders.id, row.orderId))
+              .limit(1);
+
+            if (order && row.processedAt) {
+              const reversedRefundedTotal = Math.max(
+                0,
+                order.refundedTotalPaise - row.razorpayAmountPaise,
+              );
+              await tx
+                .update(schema.orders)
+                .set({
+                  refundedTotalPaise: reversedRefundedTotal,
+                  paymentStatus: reversedRefundedTotal === 0 ? 'PAID' : 'PARTIALLY_REFUNDED',
+                })
+                .where(eq(schema.orders.id, order.id));
+            }
+
+            await tx.insert(schema.domainOutboxEvents).values({
+              eventName: 'order/refund_failed_alert',
+              aggregateType: 'ORDER',
+              aggregateId: row.orderId,
+              payloadJson: {
+                refund_id: row.id,
+                razorpay_refund_id: refund.id,
+                razorpay_amount_paise: row.razorpayAmountPaise,
+              },
+            });
+          }
+        }
+      }
+      return { ok: true };
     }
-    return NextResponse.json({ ok: true });
-  }
 
-  return NextResponse.json({ ok: true });
+    return { ok: true };
+  });
+
+  return NextResponse.json({ ok: true, ...outcome });
 }

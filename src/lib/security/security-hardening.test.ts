@@ -1,7 +1,24 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { getAuthUserAdditionalFieldsConfig, PROTECTED_USER_FIELDS } from '@/lib/auth/auth';
-import { normalizeIndianPhoneE164, normalizeShippingPhoneE164 } from '@/lib/auth/email-guard';
-import { signGuestCookieValue, verifyGuestCookieValue } from '@/lib/auth/guards';
+import {
+  buildSyntheticPhoneEmail,
+  isDeliverableEmail,
+  isSyntheticPhoneEmail,
+  normalizeIndianPhoneE164,
+  normalizeShippingPhoneE164,
+} from '@/lib/auth/email-guard';
+import {
+  isStepUpFresh,
+  signGuestCookieValue,
+  STEP_UP_MAX_AGE_MS,
+  verifyGuestCookieValue,
+} from '@/lib/auth/guards';
+import {
+  isLineEligibleForPromotionScope,
+  selectExportShippingSlab,
+} from '@/lib/checkout/engine';
+import { resetEnvCacheForTests } from '@/lib/env';
+import { checkSlidingLimit, resetRedisCacheForTests } from '@/lib/security/rate-limit';
 import { serializeJsonLd, stripMarkdownToPlainText } from '@/lib/security/safe-json';
 import { verifyFileMagicBytes } from '@/lib/storage/r2';
 import {
@@ -120,5 +137,70 @@ describe('Principal Security Review Regression Suite', () => {
     expect(stripMarkdownToPlainText('**Pure** _Bilona_ [Ghee](https://example.com)')).toBe(
       'Pure Bilona Ghee',
     );
+  });
+
+  describe('Re-analysis P0/P1/P2 Security & Correctness Guards', () => {
+    const origEnv = { ...process.env };
+    afterEach(() => {
+      process.env = { ...origEnv };
+      resetEnvCacheForTests();
+      resetRedisCacheForTests();
+    });
+
+    it('detects synthetic phone-only emails so staff invites & email sends always reject them', () => {
+      const synth = buildSyntheticPhoneEmail('+919876543210');
+      expect(isSyntheticPhoneEmail(synth)).toBe(true);
+      expect(isDeliverableEmail(synth, false)).toBe(false);
+      expect(isSyntheticPhoneEmail('farmer@firstrainfarms.com')).toBe(false);
+      expect(isDeliverableEmail('farmer@firstrainfarms.com', false)).toBe(true);
+    });
+
+    it('fails closed in production when Upstash Redis rate limiter is not configured', async () => {
+      (process.env as Record<string, string | undefined>).NODE_ENV = 'production';
+      delete process.env.NEXT_PHASE;
+      process.env.DATABASE_URL = 'postgres://user:pass@localhost:5432/db';
+      process.env.BETTER_AUTH_SECRET = 'a'.repeat(36);
+      process.env.GUEST_COOKIE_SECRET = 'b'.repeat(36);
+      delete process.env.UPSTASH_REDIS_REST_URL;
+      delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      resetEnvCacheForTests();
+      resetRedisCacheForTests();
+
+      const res = await checkSlidingLimit({
+        prefix: 'otp:phone',
+        identifier: '+919876543210',
+        requests: 3,
+        window: '15 m',
+      });
+      expect(res.allowed).toBe(false);
+      expect(res.unavailable).toBe(true);
+      expect(res.reason).toBe('RATE_LIMITER_UNAVAILABLE');
+    });
+
+    it('requires an explicit fresh stepUpVerifiedAt timestamp rather than session age alone', () => {
+      const now = 1_750_000_000_000;
+      expect(isStepUpFresh(null, now)).toBe(false);
+      expect(isStepUpFresh(new Date(now - 5 * 60 * 1000), now)).toBe(true);
+      expect(isStepUpFresh(new Date(now - STEP_UP_MAX_AGE_MS - 1000), now)).toBe(false);
+    });
+
+    it('rejects export parcels exceeding the highest configured weight slab instead of falling back', () => {
+      const slabs = [
+        { minWeightGrams: 1, maxWeightGrams: 2000, baseRatePaise: 249900 },
+        { minWeightGrams: 2001, maxWeightGrams: 5000, baseRatePaise: 399900 },
+      ];
+      expect(selectExportShippingSlab(slabs, 1800).baseRatePaise).toBe(249900);
+      expect(selectExportShippingSlab(slabs, 4500).baseRatePaise).toBe(399900);
+      expect(() => selectExportShippingSlab(slabs, 8500)).toThrow('EXPORT_WEIGHT_LIMIT_EXCEEDED');
+    });
+
+    it('enforces promotion scope (ALL / CATEGORY / PRODUCT / VENDOR) per cart line', () => {
+      const line = { productId: 'p1', categoryId: 'c1', vendorId: 'v1' };
+      expect(isLineEligibleForPromotionScope(line, 'ALL', null)).toBe(true);
+      expect(isLineEligibleForPromotionScope(line, 'PRODUCT', ['p1', 'p2'])).toBe(true);
+      expect(isLineEligibleForPromotionScope(line, 'PRODUCT', ['p2'])).toBe(false);
+      expect(isLineEligibleForPromotionScope(line, 'CATEGORY', ['c1'])).toBe(true);
+      expect(isLineEligibleForPromotionScope(line, 'VENDOR', ['v2'])).toBe(false);
+    });
   });
 });

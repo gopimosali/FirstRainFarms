@@ -21,6 +21,7 @@ jobs:
       - run: npm ci
       - name: Production dependency security audit
         run: npm audit --omit=dev --audit-level=critical && (npm audit --omit=dev --audit-level=high || true)
+      - run: npm run db:check
       - run: npm run typecheck
       - run: npm run lint
       - run: npm test
