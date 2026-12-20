@@ -54,7 +54,7 @@ export function MobileBottomNav() {
           }`}
         >
           <QrCode className="h-5 w-5" />
-          <span>{copy.nav.traceQr}</span>
+          <span>{copy.nav.tracePack}</span>
         </Link>
 
         <button
