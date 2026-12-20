@@ -2,20 +2,23 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { Globe, MapPin, Menu, ShoppingBag, X } from 'lucide-react';
+import { Globe, MapPin, Menu, QrCode, Search, ShoppingBag, Sparkles, X } from 'lucide-react';
+import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
 import { useDeliveryContextStore } from '@/stores/delivery-context-store';
 
 const NAV_LINKS = [
+  { href: '/collections/all', label: 'Shop All' },
   { href: '/collections/ghee-and-oils', label: 'Ghee & Oils' },
   { href: '/collections/spices-and-masalas', label: 'Spices' },
   { href: '/collections/pickles-and-homemade', label: 'Pickles' },
   { href: '/collections/grains-and-millets', label: 'Millets' },
-  { href: '/design-system', label: 'Brand Kit' },
+  { href: '/batch/FRF-GHE-2612A', label: 'Trace QR' },
 ];
 
 export function StoreHeader() {
+  const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const { destination_country_code, delivery_pincode, setDeliveryLocation } =
     useDeliveryContextStore();
@@ -25,32 +28,35 @@ export function StoreHeader() {
   const isExport = destination_country_code !== 'IN';
 
   return (
-    <header className="sticky top-0 z-40 border-b border-frf-forest/15 bg-frf-cream/95 backdrop-blur-sm">
-      {/* Dynamic Announcement Bar */}
-      <div className="bg-frf-forest px-4 py-2 text-center text-xs font-medium tracking-wide text-frf-cream">
-        {isExport ? (
-          <span>
-            Weekly International Dispatch ({destination_country_code}) · Order before Wednesday
-            23:59 IST to join Friday&apos;s consolidated hub shipment
-          </span>
-        ) : (
-          <span>
-            Free eco-safe shipping across India above ₹999 · Small-batch village harvests with QR
-            origin traceability
-          </span>
-        )}
+    <header className="sticky top-0 z-40 border-b border-frf-forest/12 bg-frf-cream/92 backdrop-blur-md">
+      {/* Slim Heritage Announcement Bar */}
+      <div className="bg-frf-forest px-3 py-1.5 text-center text-[11px] font-medium tracking-wide text-frf-cream sm:text-xs">
+        <div className="mx-auto flex max-w-7xl items-center justify-center gap-2">
+          <Sparkles className="hidden h-3 w-3 text-frf-ochre sm:inline" />
+          {isExport ? (
+            <span>
+              <strong className="text-frf-ochre">Weekly Global Dispatch ({destination_country_code})</strong>{' '}
+              · Order before Wed 23:59 IST for Friday&apos;s hub flight
+            </span>
+          ) : (
+            <span>
+              Free eco-safe delivery across India above <strong className="text-frf-ochre">₹999</strong>{' '}
+              <span className="hidden sm:inline">· Every jar QR batch traceable</span>
+            </span>
+          )}
+        </div>
       </div>
 
-      {/* Main Sticky Nav */}
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-3">
+      {/* Compact Mobile-First Nav (56px mobile, 68px desktop) */}
+      <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:h-[68px] sm:px-6 lg:px-8">
+        <div className="flex items-center gap-1.5 sm:gap-3">
           <button
             type="button"
-            aria-label="Toggle navigation menu"
-            onClick={() => setMobileMenuOpen((v) => !v)}
-            className="rounded-md p-2 text-frf-forest hover:bg-frf-forest/10 lg:hidden"
+            aria-label="Open menu"
+            onClick={() => setMobileMenuOpen(true)}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-frf-forest transition-colors hover:bg-frf-forest/8 lg:hidden"
           >
-            {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+            <Menu className="h-5 w-5" />
           </button>
 
           <Link href="/" className="flex items-center">
@@ -60,25 +66,44 @@ export function StoreHeader() {
               width={200}
               height={50}
               priority
-              className="h-10 w-auto sm:h-11"
+              className="h-9 w-auto sm:h-11"
             />
           </Link>
         </div>
 
+        {/* Desktop Nav Links */}
         <nav className="hidden items-center gap-7 lg:flex">
-          {NAV_LINKS.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="text-sm font-medium text-frf-forest/85 transition-colors hover:text-frf-terracotta"
-            >
-              {item.label}
-            </Link>
-          ))}
+          {NAV_LINKS.map((item) => {
+            const active = pathname === item.href;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`relative py-1 text-sm font-medium transition-colors ${
+                  active
+                    ? 'text-frf-terracotta'
+                    : 'text-frf-forest/80 hover:text-frf-terracotta'
+                }`}
+              >
+                {item.label}
+                {active && (
+                  <span className="absolute inset-x-0 -bottom-1 h-0.5 rounded-full bg-frf-terracotta" />
+                )}
+              </Link>
+            );
+          })}
         </nav>
 
-        <div className="flex items-center gap-2 sm:gap-3">
-          {/* Quick India / International Toggle Pill */}
+        {/* Right Utility Actions */}
+        <div className="flex items-center gap-1.5 sm:gap-2.5">
+          <Link
+            href="/collections/all"
+            aria-label="Search harvests"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-full text-frf-forest/80 transition-colors hover:bg-frf-forest/8 hover:text-frf-terracotta"
+          >
+            <Search className="h-4.5 w-4.5" />
+          </Link>
+
           <button
             type="button"
             onClick={() =>
@@ -87,13 +112,13 @@ export function StoreHeader() {
                 delivery_pincode: isExport ? '500081' : null,
               })
             }
-            title="Switch delivery region (India / International Weekly Export)"
-            className="inline-flex items-center gap-1.5 rounded-full border border-frf-forest/20 bg-white/60 px-3 py-1.5 text-xs font-medium text-frf-forest transition-colors hover:border-frf-terracotta"
+            title="Switch between India Domestic & Weekly International Export"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-frf-forest/20 bg-frf-cream-light px-3 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-terracotta"
           >
             {isExport ? (
               <>
                 <Globe className="h-3.5 w-3.5 text-frf-terracotta" />
-                <span>{destination_country_code} · Export</span>
+                <span>{destination_country_code}</span>
               </>
             ) : (
               <>
@@ -106,35 +131,87 @@ export function StoreHeader() {
           <button
             type="button"
             onClick={openDrawer}
-            aria-label="Open shopping cart"
-            className="relative inline-flex items-center gap-1.5 rounded-full bg-frf-forest px-3.5 py-2 text-xs font-medium text-frf-cream transition-colors hover:bg-frf-terracotta"
+            aria-label="Open farm basket"
+            className="inline-flex h-10 items-center gap-2 rounded-full bg-frf-forest px-3.5 text-xs font-semibold text-frf-cream shadow-sm transition-colors hover:bg-frf-terracotta"
           >
             <ShoppingBag className="h-4 w-4" />
-            <span className="hidden sm:inline">Cart</span>
-            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-frf-ochre px-1 text-[11px] font-bold text-frf-forest">
+            <span className="hidden sm:inline">Basket</span>
+            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-frf-ochre px-1 text-[11px] font-bold tabular-nums text-frf-forest">
               {totalQuantity}
             </span>
           </button>
         </div>
       </div>
 
-      {/* Mobile Nav Drawer */}
+      {/* Full-Height Mobile Drawer Menu */}
       {mobileMenuOpen && (
-        <nav className="border-t border-frf-forest/15 bg-frf-cream px-4 py-3 lg:hidden">
-          <ul className="flex flex-col gap-2">
-            {NAV_LINKS.map((item) => (
-              <li key={item.href}>
+        <div className="fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-frf-forest/50 backdrop-blur-[2px]"
+            onClick={() => setMobileMenuOpen(false)}
+          />
+          <aside className="relative z-10 flex h-full w-[85vw] max-w-xs flex-col bg-frf-cream shadow-2xl">
+            <div className="flex items-center justify-between border-b border-frf-forest/15 px-5 py-4">
+              <Image
+                src="/brand/logos/logo-horizontal-light.webp"
+                alt="First Rain Farms"
+                width={160}
+                height={40}
+                className="h-8 w-auto"
+              />
+              <button
+                type="button"
+                aria-label="Close menu"
+                onClick={() => setMobileMenuOpen(false)}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full text-frf-forest hover:bg-frf-forest/10"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <nav className="flex-1 overflow-y-auto px-4 py-5">
+              <p className="px-3 text-[11px] font-semibold uppercase tracking-widest text-frf-terracotta">
+                Village Pantry
+              </p>
+              <ul className="mt-2 space-y-1">
+                {NAV_LINKS.map((item) => (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex min-h-11 items-center justify-between rounded-xl px-3 text-base font-medium text-frf-forest transition-colors hover:bg-frf-forest/8"
+                    >
+                      <span>{item.label}</span>
+                      <span className="text-frf-forest/35">→</span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="mt-6 rounded-2xl border border-frf-forest/15 bg-frf-cream-dark/55 p-4">
+                <p className="inline-flex items-center gap-1.5 text-xs font-bold text-frf-forest">
+                  <QrCode className="h-4 w-4 text-frf-terracotta" />
+                  Already Have a Jar?
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-frf-forest/75">
+                  Inspect harvest dates, village origin &amp; FSSAI purity certificates.
+                </p>
                 <Link
-                  href={item.href}
+                  href="/batch/FRF-GHE-2612A"
                   onClick={() => setMobileMenuOpen(false)}
-                  className="block rounded-md px-3 py-2 text-sm font-medium text-frf-forest hover:bg-frf-forest/10"
+                  className="mt-3 inline-flex rounded-full bg-frf-forest px-4 py-2 text-xs font-semibold text-frf-cream"
                 >
-                  {item.label}
+                  Open Sample Batch
                 </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
+              </div>
+            </nav>
+
+            <div className="border-t border-frf-forest/15 px-5 py-4 text-xs text-frf-forest/70">
+              <p className="font-accent italic text-frf-terracotta">Life Grows Here, Naturally.</p>
+              <p className="mt-1">Prepaid-only · Direct from Indian Villages</p>
+            </div>
+          </aside>
+        </div>
       )}
     </header>
   );

@@ -79,18 +79,20 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
       <div className="grid gap-10 lg:grid-cols-12">
         {/* Left: Product Visual & Farm Story */}
         <div className="space-y-6 lg:col-span-6">
-          <div className="overflow-hidden rounded-2xl border border-frf-forest/15 bg-white shadow-sm">
-            <Image
-              src={product.imageUrls[0] ?? '/brand/banners/category-ghee-oils-spices.webp'}
-              alt={product.title}
-              width={1200}
-              height={800}
-              priority
-              className="aspect-[4/3] w-full object-cover"
-            />
+          <div className="frf-paper-card overflow-hidden rounded-3xl">
+            <div className="relative aspect-[4/5] w-full bg-frf-cream-dark">
+              <Image
+                src={product.imageUrls[0] ?? '/brand/banners/category-ghee-oils-spices.webp'}
+                alt={product.title}
+                fill
+                priority
+                sizes="(max-width: 1024px) 100vw, 48vw"
+                className="object-cover"
+              />
+            </div>
           </div>
 
-          <div className="rounded-2xl border border-frf-forest/15 bg-white/70 p-5">
+          <div className="frf-paper-card rounded-3xl p-5 sm:p-6">
             <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-frf-terracotta">
               <MapPin className="h-3.5 w-3.5" />
               Origin · {product.villageOrigin}, {product.stateOrigin}

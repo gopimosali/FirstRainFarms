@@ -2,52 +2,59 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { Globe, MapPin, ShoppingBag } from 'lucide-react';
+import { Globe, MapPin, QrCode, ShoppingBag } from 'lucide-react';
+import { useState } from 'react';
 import { type StorefrontProduct } from '@/lib/catalog/sample-catalog';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
 import { useDeliveryContextStore } from '@/stores/delivery-context-store';
 
 export function ProductCard({ product }: { product: StorefrontProduct }) {
+  const [selectedVariantId, setSelectedVariantId] = useState(product.variants[0]?.id ?? '');
   const destinationCountry = useDeliveryContextStore((s) => s.destination_country_code);
   const { items, setItems, openDrawer } = useCartDrawerStore();
 
-  const defaultVariant = product.variants[0];
-  if (!defaultVariant) return null;
+  const selectedVariant =
+    product.variants.find((v) => v.id === selectedVariantId) ?? product.variants[0];
+  if (!selectedVariant) return null;
 
-  const hasTrial = product.variants.some((v) => v.isTrialSize);
   const isExport = destinationCountry !== 'IN';
   const isBlockedInCountry =
     isExport &&
     (!product.isExportEligible ||
       product.restrictedCountryCodes.includes(destinationCountry));
 
-  const lowestPrice = Math.min(...product.variants.map((v) => v.salePricePaise));
-  const totalAvailable = product.variants.reduce(
-    (sum, v) => sum + v.batches.reduce((bs, b) => bs + b.available, 0),
-    0,
-  );
+  const availableQty = selectedVariant.batches.reduce((sum, b) => sum + b.available, 0);
+  const activeBatch = selectedVariant.batches[0];
+  const savingsPct =
+    selectedVariant.mrpPaise > selectedVariant.salePricePaise
+      ? Math.round(
+          ((selectedVariant.mrpPaise - selectedVariant.salePricePaise) /
+            selectedVariant.mrpPaise) *
+            100,
+        )
+      : 0;
 
   function handleQuickAdd() {
-    if (!defaultVariant || isBlockedInCountry || totalAvailable <= 0) return;
-    const existing = items.find((i) => i.variant_id === defaultVariant.id);
+    if (!selectedVariant || isBlockedInCountry || availableQty <= 0) return;
+    const existing = items.find((i) => i.variant_id === selectedVariant.id);
     if (existing) {
       setItems(
         items.map((i) =>
-          i.variant_id === defaultVariant.id ? { ...i, quantity: i.quantity + 1 } : i,
+          i.variant_id === selectedVariant.id ? { ...i, quantity: i.quantity + 1 } : i,
         ),
       );
     } else {
       setItems([
         ...items,
         {
-          variant_id: defaultVariant.id,
+          variant_id: selectedVariant.id,
           product_slug: product.slug,
           title: product.title,
-          variant_label: defaultVariant.label,
-          sku: defaultVariant.sku,
-          image_url: defaultVariant.imageUrl ?? product.imageUrls[0] ?? null,
-          unit_price_paise: defaultVariant.salePricePaise,
+          variant_label: selectedVariant.label,
+          sku: selectedVariant.sku,
+          image_url: selectedVariant.imageUrl ?? product.imageUrls[0] ?? null,
+          unit_price_paise: selectedVariant.salePricePaise,
           quantity: 1,
           is_export_eligible: product.isExportEligible,
         },
@@ -57,70 +64,127 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
   }
 
   return (
-    <article className="group flex flex-col overflow-hidden rounded-2xl border border-frf-forest/15 bg-white/75 shadow-sm transition-shadow hover:shadow-md">
+    <article className="frf-paper-card group flex flex-col overflow-hidden rounded-3xl transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl">
+      {/* 4:5 Editorial Portrait Image */}
       <Link
-        href={`/products/${product.slug}?variant_sku=${encodeURIComponent(defaultVariant.sku)}`}
-        className="relative block overflow-hidden"
+        href={`/products/${product.slug}?variant_sku=${encodeURIComponent(selectedVariant.sku)}`}
+        className="relative block aspect-[4/5] overflow-hidden bg-frf-cream-dark"
       >
         <Image
-          src={product.imageUrls[0] ?? '/brand/banners/category-ghee-oils-spices.webp'}
+          src={selectedVariant.imageUrl ?? product.imageUrls[0] ?? '/brand/banners/hero-banner.webp'}
           alt={product.title}
-          width={640}
-          height={400}
-          className="aspect-[16/10] w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+          fill
+          sizes="(max-width: 640px) 85vw, (max-width: 1024px) 45vw, 30vw"
+          className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
         />
-        <div className="absolute left-3 top-3 flex flex-wrap gap-1.5">
-          {hasTrial && (
-            <span className="rounded-full bg-frf-terracotta px-2.5 py-0.5 text-[11px] font-semibold text-frf-cream">
+
+        {/* Subtle editorial gradient at top & bottom */}
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-frf-forest-deep/65 via-transparent to-frf-forest-deep/15" />
+
+        {/* Top Badges */}
+        <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
+          <span className="inline-flex items-center gap-1 rounded-full bg-frf-cream/92 px-2.5 py-1 text-[11px] font-semibold text-frf-forest backdrop-blur-sm">
+            <MapPin className="h-3 w-3 text-frf-terracotta" />
+            {product.villageOrigin}
+          </span>
+          {selectedVariant.isTrialSize ? (
+            <span className="rounded-full bg-frf-terracotta px-2.5 py-1 text-[11px] font-bold text-frf-cream shadow-sm">
               Trial Pack
+            </span>
+          ) : savingsPct > 0 ? (
+            <span className="rounded-full bg-frf-forest/90 px-2.5 py-1 text-[11px] font-bold text-frf-ochre">
+              Save {savingsPct}%
+            </span>
+          ) : null}
+        </div>
+
+        {/* Bottom Overlay: QR Batch + Export Ready */}
+        <div className="absolute inset-x-3 bottom-3 flex items-center justify-between gap-2 text-[11px] text-frf-cream">
+          {activeBatch && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-frf-forest-deep/80 px-2.5 py-1 font-mono font-medium backdrop-blur-sm">
+              <QrCode className="h-3 w-3 text-frf-ochre" />
+              {activeBatch.batchCode}
             </span>
           )}
           {product.isExportEligible && !isBlockedInCountry && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-frf-forest/90 px-2.5 py-0.5 text-[11px] font-medium text-frf-cream">
+            <span className="inline-flex items-center gap-1 rounded-full bg-frf-forest-deep/80 px-2.5 py-1 font-medium backdrop-blur-sm">
               <Globe className="h-3 w-3 text-frf-ochre" />
-              Export Ready
+              Export
             </span>
           )}
         </div>
       </Link>
 
-      <div className="flex flex-1 flex-col p-4">
-        <p className="inline-flex items-center gap-1 text-[11px] font-medium text-frf-sage">
-          <MapPin className="h-3 w-3" />
-          {product.villageOrigin}, {product.stateOrigin}
+      {/* Card Body */}
+      <div className="flex flex-1 flex-col p-4 sm:p-5">
+        <p className="text-[11px] font-semibold uppercase tracking-wider text-frf-terracotta">
+          {product.categoryName}
         </p>
 
         <Link
-          href={`/products/${product.slug}?variant_sku=${encodeURIComponent(defaultVariant.sku)}`}
-          className="mt-1 font-heading text-base font-bold leading-snug text-frf-forest hover:text-frf-terracotta"
+          href={`/products/${product.slug}?variant_sku=${encodeURIComponent(selectedVariant.sku)}`}
+          className="mt-1 font-heading text-lg font-bold leading-snug text-frf-forest transition-colors hover:text-frf-terracotta"
         >
           {product.title}
         </Link>
 
-        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-frf-forest/70">
+        <p className="mt-1.5 line-clamp-2 font-accent text-xs leading-relaxed text-frf-forest/75">
           {product.subtitle}
         </p>
 
-        <div className="mt-auto flex items-end justify-between gap-2 pt-4">
+        {/* Inline Variant Chips (Mobile-First 1-Tap Switcher) */}
+        {product.variants.length > 1 ? (
+          <div className="mt-3.5 flex flex-wrap gap-1.5">
+            {product.variants.map((v) => {
+              const active = v.id === selectedVariant.id;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => setSelectedVariantId(v.id)}
+                  className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    active
+                      ? 'border-frf-forest bg-frf-forest text-frf-cream'
+                      : 'border-frf-forest/20 bg-white/70 text-frf-forest/80 hover:border-frf-terracotta'
+                  }`}
+                >
+                  {v.label.replace(' (Leak-Proof)', '').replace(' Glass Jar', '').replace(' Trial', ' Trial')}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="mt-3.5 text-xs font-medium text-frf-sage">{selectedVariant.label}</p>
+        )}
+
+        {/* Price + 44px Thumb-Friendly CTA */}
+        <div className="mt-auto flex items-center justify-between gap-3 border-t border-frf-forest/10 pt-4">
           <div>
-            <p className="text-[11px] text-frf-forest/60">
-              {product.variants.length > 1 ? 'From' : defaultVariant.label}
-            </p>
-            <p className="font-heading text-lg font-bold text-frf-forest">
-              {formatInrFromPaise(lowestPrice)}
+            <div className="flex items-baseline gap-1.5">
+              <span className="font-heading text-xl font-bold tabular-nums text-frf-forest">
+                {formatInrFromPaise(selectedVariant.salePricePaise)}
+              </span>
+              {savingsPct > 0 && (
+                <span className="text-xs tabular-nums text-frf-forest/45 line-through">
+                  {formatInrFromPaise(selectedVariant.mrpPaise)}
+                </span>
+              )}
+            </div>
+            <p className="text-[10px] text-frf-forest/60">
+              {isExport ? '0% GST · Weekly Flight' : 'Incl. GST · FEFO Fresh'}
             </p>
           </div>
 
           <button
             type="button"
-            disabled={isBlockedInCountry || totalAvailable <= 0}
+            disabled={isBlockedInCountry || availableQty <= 0}
             onClick={handleQuickAdd}
-            className="inline-flex items-center gap-1.5 rounded-full bg-frf-forest px-3.5 py-2 text-xs font-semibold text-frf-cream transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/30"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-frf-forest px-4 text-xs font-semibold text-frf-cream shadow-sm transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/30"
           >
             <ShoppingBag className="h-3.5 w-3.5" />
             {isBlockedInCountry
-              ? `Restricted in ${destinationCountry}`
-              : totalAvailable <= 0
+              ? `No ${destinationCountry}`
+              : availableQty <= 0
                 ? 'Sold Out'
                 : 'Add'}
           </button>

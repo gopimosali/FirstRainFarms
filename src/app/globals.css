@@ -2,11 +2,13 @@
 
 @theme inline {
   --color-frf-cream: #F4EEE1;
-  --color-frf-cream-dark: #E9E0CE;
+  --color-frf-cream-light: #FAF7F0;
+  --color-frf-cream-dark: #E8DFCC;
   --color-frf-forest: #1E3F32;
+  --color-frf-forest-deep: #152D23;
   --color-frf-forest-light: #2B5544;
   --color-frf-terracotta: #A65A38;
-  --color-frf-terracotta-dark: #8C482B;
+  --color-frf-terracotta-dark: #8A4729;
   --color-frf-sage: #6E8473;
   --color-frf-ochre: #C98A4B;
 
@@ -17,10 +19,15 @@
 
 :root {
   --frf-cream: #F4EEE1;
+  --frf-cream-light: #FAF7F0;
   --frf-forest: #1E3F32;
   --frf-terracotta: #A65A38;
   --frf-sage: #6E8473;
   --frf-ochre: #C98A4B;
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
@@ -28,8 +35,65 @@ body {
   color: var(--frf-forest);
   font-family: var(--font-dm-sans), -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
+  background-image:
+    radial-gradient(rgba(30, 63, 50, 0.035) 1px, transparent 0),
+    radial-gradient(rgba(166, 90, 56, 0.025) 1px, transparent 0);
+  background-size: 28px 28px;
+  background-position: 0 0, 14px 14px;
 }
 
 h1, h2, h3, h4 {
   font-family: var(--font-libre-baskerville), Georgia, serif;
+}
+
+/* Artisanal cotton-paper card surface */
+.frf-paper-card {
+  background: linear-gradient(180deg, rgba(250, 247, 240, 0.94) 0%, rgba(244, 238, 225, 0.98) 100%);
+  border: 1px solid rgba(30, 63, 50, 0.14);
+  box-shadow: 0 1px 2px rgba(30, 63, 50, 0.04), 0 8px 24px -14px rgba(30, 63, 50, 0.12);
+}
+
+/* Heritage editorial eyebrow ornament inspired by the "— FARMS —" emblem */
+.frf-ornament {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.frf-ornament::before,
+.frf-ornament::after {
+  content: "";
+  display: inline-block;
+  width: 2rem;
+  height: 1px;
+  background-color: currentColor;
+  opacity: 0.45;
+}
+
+/* Smooth horizontal marquee */
+@keyframes frf-marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.frf-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: frf-marquee 34s linear infinite;
+}
+
+.frf-marquee-track:hover {
+  animation-play-state: paused;
+}
+
+/* Hide scrollbars cleanly for mobile horizontal carousels */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

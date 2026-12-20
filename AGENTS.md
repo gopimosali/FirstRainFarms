@@ -48,6 +48,7 @@ You are working on **First Rain Farms (`FirstRainFarms.com`)**, a multi-vendor I
 
 Before implementing a feature, load the relevant skill in `.agents/skills/`:
 - `first-rain-architecture` — Next.js App Router layout, Supabase Postgres/Drizzle pooling, Cloudflare R2 uploads, ISR caching, brand UI
+- `mobile-first-storefront` — 360–412px Android-first storefront & Vendor Portal UX, 44px touch targets, sticky mobile buy bars, 4G LCP/WebP budgets, WhatsApp-first mobile patterns
 - `rbac-and-security` — Better Auth DB sessions, Phone OTP + Google + future social logins, `permission_user`, invites, row scoping, audit logs
 - `checkout-and-payments` — Cart validation, FEFO atomic reservations, Razorpay orders & webhooks, late-payment recovery, wallet holds, refunds
 - `shipping-and-fulfillment` — Hybrid fulfillment, PIN checks, volumetric weight, Shiprocket, NDR/RTO, perishable cutoffs, weekly international export batches

@@ -1,48 +1,76 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { Globe, QrCode, ShieldCheck, Sprout } from 'lucide-react';
+import { ArrowRight, QrCode, ShieldCheck, Sprout, Star } from 'lucide-react';
+import { ExportCountdownBand } from '@/components/store/export-countdown-band';
+import { HarvestTracePreview } from '@/components/store/harvest-trace-preview';
 import { ProductCard } from '@/components/store/product-card';
 import { getAllApprovedProducts } from '@/lib/catalog/queries';
 
 export const revalidate = 300; // ISR storefront refresh
 
-const TRUST_PILLARS = [
-  {
-    icon: Sprout,
-    title: 'Verified Village Producers',
-    body: 'Small-batch staples crafted by vetted village farmers under the First Rain Farms quality seal.',
-  },
-  {
-    icon: QrCode,
-    title: 'QR Harvest Traceability',
-    body: 'Scan any jar to inspect village origin, harvest date, FEFO best-before, and lab purity PDFs.',
-  },
-  {
-    icon: ShieldCheck,
-    title: 'Glass-Jar Safe Packing',
-    body: 'Hub-consolidated foam protection for fragile jars with a 48-hour photo-claim promise.',
-  },
-  {
-    icon: Globe,
-    title: 'Weekly Global Exports',
-    body: 'Consolidated every Friday to the US, UK, UAE, Canada & beyond with zero-rated LUT customs docs.',
-  },
+const MARQUEE_ITEMS = [
+  'Hand-Churned A2 Bilona Ghee',
+  '100% QR Batch Traceable',
+  'Wood-Pressed Under 42°C',
+  'Direct From Verified Indian Villages',
+  'Weekly Friday Global Dispatch',
+  '48-Hour Glass-Jar Breakage Promise',
 ];
 
-const FEATURED_CATEGORIES = [
+const QUICK_CATEGORIES = [
   {
     slug: 'ghee-and-oils',
-    title: 'Pure Ghee, Cold-Pressed Oils & Spices',
-    subtitle: 'A2 Bilona Cow Ghee · Wood-Pressed Groundnut Oil · Salem Heirloom Turmeric',
-    banner: '/brand/banners/category-ghee-oils-spices.webp',
-    badge: 'Trial Packs Available',
+    name: 'A2 Ghee & Oils',
+    tag: 'Bilona & Ghani',
+    image: '/brand/products/a2-cow-ghee.webp',
+  },
+  {
+    slug: 'spices-and-masalas',
+    name: 'Heirloom Spices',
+    tag: 'High-Curcumin',
+    image: '/brand/products/salem-turmeric.webp',
   },
   {
     slug: 'pickles-and-homemade',
-    title: 'Millets, Village Pickles & Fresh Produce',
-    subtitle: 'Foxtail Millets · Sun-Cured Avakaya Mango Pickle · Local Scheduled Harvests',
-    banner: '/brand/banners/category-millets-produce-pickles.webp',
-    badge: 'Small-Batch Seasonal',
+    name: 'Village Pickles',
+    tag: 'Sun-Cured',
+    image: '/brand/products/avakaya-pickle.webp',
+  },
+  {
+    slug: 'grains-and-millets',
+    name: 'Rain-Fed Millets',
+    tag: 'Unpolished',
+    image: '/brand/products/foxtail-millets.webp',
+  },
+  {
+    slug: 'ghee-and-oils',
+    name: 'Cold-Pressed Oils',
+    tag: 'Marachekku',
+    image: '/brand/products/groundnut-oil.webp',
+  },
+];
+
+const FAMILY_REVIEWS = [
+  {
+    quote:
+      'The aroma of the Tenali A2 Bilona ghee took me straight back to my grandmother’s kitchen. Scanning the QR code on the lid and seeing the exact harvest date gave me complete trust.',
+    author: 'Ananya Reddy',
+    city: 'Hyderabad · Verified Purchase',
+    item: 'A2 Bilona Cow Ghee (500ml)',
+  },
+  {
+    quote:
+      'Ordered the Friday consolidated box to New Jersey — export tins arrived completely leak-free in 8 days with customs already cleared smoothly.',
+    author: 'Karthik Subramanian',
+    city: 'Edison, NJ · Weekly Export Buyer',
+    item: 'Ghee Tin + Salem Turmeric',
+  },
+  {
+    quote:
+      'The Duggirala turmeric stains a deep warm gold with just a pinch. You can immediately smell the difference compared to supermarket packs.',
+    author: 'Meera Nair',
+    city: 'Bengaluru · Verified Purchase',
+    item: 'Salem Heirloom Turmeric (250g)',
   },
 ];
 
@@ -50,168 +78,263 @@ export default async function HomePage() {
   const products = await getAllApprovedProducts();
 
   return (
-    <div>
-      {/* Hero Section */}
-      <section className="relative overflow-hidden border-b border-frf-forest/15">
-        <div className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:px-8 lg:py-16">
-          <div className="lg:col-span-6">
-            <span className="inline-flex items-center rounded-full border border-frf-terracotta/30 bg-frf-terracotta/10 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-frf-terracotta">
-              Direct From Indian Villages
-            </span>
-            <h1 className="mt-4 font-heading text-4xl font-bold leading-tight text-frf-forest sm:text-5xl">
-              Life Grows Here, Naturally.
-            </h1>
-            <p className="mt-4 max-w-xl font-accent text-base leading-relaxed text-frf-forest/80 sm:text-lg">
-              Pure cultured cow ghee, wood-pressed oils, sun-dried spices, heirloom millets, and
-              homemade pickles—harvested in small village batches and traceable right down to the
-              jar.
+    <div className="overflow-x-clip">
+      {/* 1. FULL-BLEED CINEMATIC MOBILE-FIRST HERO */}
+      <section className="relative flex min-h-[76svh] items-end overflow-hidden bg-frf-forest-deep sm:min-h-[80vh] lg:items-center">
+        <Image
+          src="/brand/banners/hero-banner.webp"
+          alt="First Rain Farms village harvest on sunlit teakwood veranda"
+          fill
+          priority
+          sizes="100vw"
+          className="object-cover object-[68%_center] sm:object-center"
+        />
+        {/* Layered warm forest scrim for crisp readability on mobile & desktop */}
+        <div className="absolute inset-0 bg-gradient-to-t from-frf-forest-deep/95 via-frf-forest-deep/55 to-frf-forest-deep/20 lg:bg-gradient-to-r lg:from-frf-forest-deep/92 lg:via-frf-forest-deep/60 lg:to-transparent" />
+
+        <div className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-10 pt-24 sm:px-6 lg:px-8 lg:py-20">
+          <div className="max-w-xl">
+            <p className="frf-ornament text-[11px] font-semibold uppercase tracking-[0.22em] text-frf-ochre">
+              December Small-Batch Harvest
             </p>
-            <div className="mt-7 flex flex-wrap gap-3">
+            <h1 className="mt-3 font-heading text-4xl font-bold leading-[1.12] tracking-tight text-frf-cream sm:text-5xl lg:text-6xl">
+              Life Grows Here,{' '}
+              <span className="font-accent font-normal italic text-frf-ochre">Naturally.</span>
+            </h1>
+            <p className="mt-4 text-sm leading-relaxed text-frf-cream/85 sm:text-base">
+              Hand-churned A2 Bilona cow ghee, wood-pressed village oils, sun-dried heirloom
+              spices, and sun-cured pickles—sourced directly from vetted Indian farmers with a
+              scannable QR harvest certificate on every jar.
+            </p>
+
+            {/* Thumb-Zone Mobile CTAs */}
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link
                 href="/collections/all"
-                className="rounded-full bg-frf-forest px-6 py-3 text-sm font-semibold text-frf-cream shadow-sm transition-colors hover:bg-frf-terracotta"
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-frf-ochre px-7 text-sm font-bold text-frf-forest shadow-lg transition-colors hover:bg-frf-cream"
               >
-                Shop Pure Staples
+                Explore This Harvest
+                <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 href="/batch/FRF-GHE-2612A"
-                className="rounded-full border border-frf-forest/30 bg-white/60 px-6 py-3 text-sm font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
+                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-frf-cream/35 bg-frf-forest-deep/45 px-6 text-sm font-semibold text-frf-cream backdrop-blur-sm transition-colors hover:border-frf-ochre hover:text-frf-ochre"
               >
-                Inspect Sample QR Batch
+                <QrCode className="h-4 w-4 text-frf-ochre" />
+                Trace a Live Jar QR
               </Link>
             </div>
-          </div>
 
-          <div className="lg:col-span-6">
-            <div className="relative overflow-hidden rounded-2xl border border-frf-forest/15 shadow-lg">
-              <Image
-                src="/brand/banners/hero-banner.webp"
-                alt="First Rain Farms village harvest"
-                width={1344}
-                height={756}
-                priority
-                className="aspect-video w-full object-cover"
-              />
+            {/* Compact Craft Metrics */}
+            <div className="mt-8 grid grid-cols-3 gap-4 border-t border-frf-cream/20 pt-5 text-frf-cream">
+              <div>
+                <p className="font-heading text-lg font-bold text-frf-ochre sm:text-xl">100%</p>
+                <p className="text-[11px] text-frf-cream/75">QR Batch Traceable</p>
+              </div>
+              <div>
+                <p className="font-heading text-lg font-bold text-frf-ochre sm:text-xl">FEFO</p>
+                <p className="text-[11px] text-frf-cream/75">Freshness Guaranteed</p>
+              </div>
+              <div>
+                <p className="font-heading text-lg font-bold text-frf-ochre sm:text-xl">Friday</p>
+                <p className="text-[11px] text-frf-cream/75">Weekly Global Flight</p>
+              </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Trust Strip */}
-      <section className="border-b border-frf-forest/10 bg-frf-cream-dark/50">
-        <div className="mx-auto grid max-w-7xl gap-6 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-4 lg:px-8">
-          {TRUST_PILLARS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <div
-                key={item.title}
-                className="rounded-xl border border-frf-forest/10 bg-frf-cream/90 p-5"
-              >
-                <Icon className="h-6 w-6 text-frf-terracotta" />
-                <h2 className="mt-3 font-heading text-base font-bold text-frf-forest">
-                  {item.title}
-                </h2>
-                <p className="mt-1.5 text-sm leading-relaxed text-frf-forest/75">{item.body}</p>
-              </div>
-            );
-          })}
+      {/* 2. SCROLLING HERITAGE MARQUEE RIBBON */}
+      <div className="overflow-hidden border-b border-frf-ochre/25 bg-frf-forest py-3 text-xs font-medium tracking-widest text-frf-cream/90 uppercase">
+        <div className="frf-marquee-track gap-8 pr-8">
+          {[...MARQUEE_ITEMS, ...MARQUEE_ITEMS].map((text, idx) => (
+            <span key={`${text}-${idx}`} className="inline-flex items-center gap-8 whitespace-nowrap">
+              <span>{text}</span>
+              <span className="h-1.5 w-1.5 rounded-full bg-frf-ochre" />
+            </span>
+          ))}
         </div>
-      </section>
+      </div>
 
-      {/* Live Best Sellers / Current Harvests Grid */}
-      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
-        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+      {/* 3. MOBILE-FIRST HORIZONTAL SWIPE CATEGORY STRIP */}
+      <section className="mx-auto max-w-7xl px-4 pb-6 pt-12 sm:px-6 lg:px-8">
+        <div className="flex items-end justify-between gap-4">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-frf-terracotta">
-              Fresh Village Harvests
+            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-frf-terracotta">
+              Shop By Craft
             </p>
             <h2 className="mt-1 font-heading text-2xl font-bold text-frf-forest sm:text-3xl">
-              Best-Selling Pantry Staples
+              From Five Heritage Village Pantries
             </h2>
           </div>
           <Link
             href="/collections/all"
-            className="text-sm font-semibold text-frf-terracotta hover:text-frf-forest"
+            className="hidden text-xs font-bold uppercase tracking-wider text-frf-terracotta hover:text-frf-forest sm:inline-flex sm:items-center sm:gap-1"
           >
-            View all harvests →
+            All Categories <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
 
-        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="no-scrollbar -mx-4 mt-6 flex snap-x snap-mandatory gap-3.5 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-5 sm:overflow-visible sm:px-0">
+          {QUICK_CATEGORIES.map((cat) => (
+            <Link
+              key={cat.name}
+              href={`/collections/${cat.slug}`}
+              className="group relative w-[42vw] shrink-0 snap-start overflow-hidden rounded-2xl border border-frf-forest/15 bg-frf-forest-deep sm:w-auto"
+            >
+              <div className="relative aspect-[3/4]">
+                <Image
+                  src={cat.image}
+                  alt={cat.name}
+                  fill
+                  sizes="(max-width: 640px) 42vw, 19vw"
+                  className="object-cover transition-transform duration-500 group-hover:scale-105"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-frf-forest-deep/90 via-frf-forest-deep/20 to-transparent" />
+                <div className="absolute inset-x-3 bottom-3 text-frf-cream">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-frf-ochre">
+                    {cat.tag}
+                  </p>
+                  <p className="mt-0.5 font-heading text-sm font-bold leading-tight">{cat.name}</p>
+                </div>
+              </div>
+            </Link>
+          ))}
+        </div>
+      </section>
+
+      {/* 4. BEST-SELLING ARTISAN HARVESTS (4:5 PORTRAIT CARDS WITH INLINE VARIANT PILLS) */}
+      <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-frf-terracotta">
+              Small-Batch Flagships
+            </p>
+            <h2 className="mt-1 font-heading text-2xl font-bold text-frf-forest sm:text-3xl">
+              Freshly Packed This Month
+            </h2>
+          </div>
+          <Link
+            href="/collections/all?is_trial_size=true"
+            className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-frf-terracotta hover:text-frf-forest"
+          >
+            Start with Trial Packs <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
+
+        <div className="mt-7 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {products.map((product) => (
             <ProductCard key={product.id} product={product} />
           ))}
         </div>
       </section>
 
-      {/* Featured Categories */}
-      <section className="mx-auto max-w-7xl px-4 pb-14 sm:px-6 lg:px-8">
-        <div className="grid gap-6 md:grid-cols-2">
-          {FEATURED_CATEGORIES.map((cat) => (
-            <Link
-              key={cat.title}
-              href={`/collections/${cat.slug}`}
-              className="group overflow-hidden rounded-2xl border border-frf-forest/15 bg-white/70 shadow-sm"
-            >
-              <div className="relative overflow-hidden">
-                <Image
-                  src={cat.banner}
-                  alt={cat.title}
-                  width={1344}
-                  height={756}
-                  className="aspect-video w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-                />
-                <span className="absolute left-4 top-4 rounded-full bg-frf-forest/90 px-3 py-1 text-xs font-medium text-frf-cream">
-                  {cat.badge}
-                </span>
+      {/* 5. INTERACTIVE QR BATCH TRACEABILITY SECTION */}
+      <section className="border-y border-frf-forest/12 bg-frf-cream-dark/45 py-14 sm:py-20">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+          <div className="grid items-center gap-10 lg:grid-cols-12">
+            <div className="lg:col-span-5">
+              <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-frf-terracotta">
+                Radical Village Transparency
+              </p>
+              <h2 className="mt-2 font-heading text-2xl font-bold leading-snug text-frf-forest sm:text-4xl">
+                Every Single Jar Carries Its Own Harvest Ledger.
+              </h2>
+              <p className="mt-3 text-sm leading-relaxed text-frf-forest/80 sm:text-base">
+                No anonymous warehouse blends. Scan the printed QR seal on any First Rain Farms
+                lid to see the exact village, harvest date, packing date, FSSAI license, and FEFO
+                expiry before you open the first spoon.
+              </p>
+              <div className="mt-6 space-y-3 text-sm text-frf-forest/85">
+                <p className="flex items-center gap-2.5">
+                  <Sprout className="h-4.5 w-4.5 shrink-0 text-frf-terracotta" />
+                  Verified village producers operating under First Rain quality standards
+                </p>
+                <p className="flex items-center gap-2.5">
+                  <ShieldCheck className="h-4.5 w-4.5 shrink-0 text-frf-terracotta" />
+                  Zero auto-restock on returned food · 48h glass-jar breakage replacement
+                </p>
               </div>
-              <div className="p-6">
-                <h3 className="font-heading text-xl font-bold text-frf-forest group-hover:text-frf-terracotta">
-                  {cat.title}
-                </h3>
-                <p className="mt-2 text-sm text-frf-forest/75">{cat.subtitle}</p>
-              </div>
-            </Link>
-          ))}
+            </div>
+
+            <div className="lg:col-span-7">
+              <HarvestTracePreview />
+            </div>
+          </div>
         </div>
       </section>
 
-      {/* Village Origin & QR Traceability Banner */}
-      <section id="our-villages" className="border-t border-frf-forest/15 bg-frf-cream-dark/40">
-        <div className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-14 sm:px-6 lg:grid-cols-12 lg:px-8">
+      {/* 6. DEEP FOREST WEEKLY CONSOLIDATED GLOBAL EXPORT BAND */}
+      <ExportCountdownBand />
+
+      {/* 7. VILLAGE STORY + VERIFIED FAMILY REVIEWS */}
+      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 lg:py-20">
+        {/* Village Panoramic Feature */}
+        <div className="grid items-center gap-8 lg:grid-cols-12">
           <div className="lg:col-span-7">
-            <div className="overflow-hidden rounded-2xl border border-frf-forest/15 shadow-md">
+            <div className="relative overflow-hidden rounded-3xl border border-frf-forest/15 shadow-md">
               <Image
                 src="/brand/banners/about-us-banner.webp"
-                alt="Village farmland origin story"
+                alt="Sunlit Indian village farmland where First Rain Farms harvests grow"
                 width={1344}
                 height={756}
-                className="aspect-video w-full object-cover"
+                className="aspect-[16/10] w-full object-cover"
               />
             </div>
           </div>
           <div className="lg:col-span-5">
             <Image
-              src="/brand/logos/logo-circular-icon.webp"
+              src="/brand/logos/logo-primary-stacked.webp"
               alt="First Rain Farms emblem"
-              width={72}
-              height={72}
-              className="h-16 w-16"
+              width={180}
+              height={180}
+              className="h-28 w-auto"
             />
             <h2 className="mt-4 font-heading text-2xl font-bold text-frf-forest sm:text-3xl">
-              Every Jar Tells Its Village Story
+              Pure Harvests, Fair Village Livelihoods
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-frf-forest/80">
-              Each batch receives a unique QR code (e.g. <code>FRF-TUR-2612A</code>) linking
-              directly to harvest date, village producer story, FSSAI registration, and lab purity
-              certificates.
+              We partner directly with small village cooperatives across Andhra Pradesh, Tamil
+              Nadu, and Karnataka—eliminating multi-layer mandi middlemen so farmers earn fairly
+              and your family eats food as honest as the first monsoon rain.
             </p>
-            <Link
-              href="/batch/FRF-TUR-2612A"
-              className="mt-5 inline-flex rounded-full bg-frf-forest px-5 py-2.5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
-            >
-              Open Live QR Batch Page →
-            </Link>
+          </div>
+        </div>
+
+        {/* Verified Reviews */}
+        <div className="mt-14">
+          <div className="text-center">
+            <p className="frf-ornament text-[11px] font-bold uppercase tracking-[0.2em] text-frf-terracotta">
+              Verified Family Kitchens
+            </p>
+            <h2 className="mt-2 font-heading text-2xl font-bold text-frf-forest sm:text-3xl">
+              Trusted Across India &amp; Abroad
+            </h2>
+          </div>
+
+          <div className="no-scrollbar -mx-4 mt-8 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0">
+            {FAMILY_REVIEWS.map((r) => (
+              <figure
+                key={r.author}
+                className="frf-paper-card flex w-[82vw] shrink-0 snap-center flex-col justify-between rounded-3xl p-6 md:w-auto"
+              >
+                <div>
+                  <div className="flex gap-1 text-frf-ochre">
+                    {[0, 1, 2, 3, 4].map((n) => (
+                      <Star key={n} className="h-4 w-4 fill-current" />
+                    ))}
+                  </div>
+                  <blockquote className="mt-4 font-accent text-sm leading-relaxed text-frf-forest/90">
+                    &ldquo;{r.quote}&rdquo;
+                  </blockquote>
+                </div>
+                <figcaption className="mt-5 border-t border-frf-forest/10 pt-3.5">
+                  <p className="text-sm font-bold text-frf-forest">{r.author}</p>
+                  <p className="text-[11px] text-frf-sage">{r.city}</p>
+                  <p className="mt-0.5 text-[11px] font-medium text-frf-terracotta">{r.item}</p>
+                </figcaption>
+              </figure>
+            ))}
           </div>
         </div>
       </section>
