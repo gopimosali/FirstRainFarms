@@ -1,0 +1,169 @@
+import { Ratelimit } from '@upstash/ratelimit';
+import { Redis } from '@upstash/redis';
+import { getEnv, isProdRuntime } from '@/lib/env';
+
+let cachedRedis: Redis | null | undefined;
+
+export function getRedisClient(): Redis | null {
+  if (cachedRedis !== undefined) return cachedRedis;
+  const env = getEnv();
+  if (!env.UPSTASH_REDIS_REST_URL || !env.UPSTASH_REDIS_REST_TOKEN) {
+    cachedRedis = null;
+    return null;
+  }
+  cachedRedis = new Redis({
+    url: env.UPSTASH_REDIS_REST_URL,
+    token: env.UPSTASH_REDIS_REST_TOKEN,
+  });
+  return cachedRedis;
+}
+
+export function extractSubnet24(ip: string): string {
+  const clean = ip.trim();
+  if (clean.includes('.')) {
+    const parts = clean.split('.');
+    if (parts.length === 4) return `${parts[0]}.${parts[1]}.${parts[2]}.0/24`;
+  }
+  if (clean.includes(':')) {
+    return `${clean.split(':').slice(0, 4).join(':')}::/64`;
+  }
+  return 'unknown-subnet';
+}
+
+export interface RateLimitResult {
+  allowed: boolean;
+  reason?: string;
+  remaining?: number;
+  resetMs?: number;
+}
+
+export async function checkSlidingLimit(input: {
+  prefix: string;
+  identifier: string;
+  requests: number;
+  window: `${number} s` | `${number} m` | `${number} h` | `${number} d`;
+}): Promise<RateLimitResult> {
+  const redis = getRedisClient();
+  if (!redis) {
+    return { allowed: true };
+  }
+  const limiter = new Ratelimit({
+    redis,
+    limiter: Ratelimit.slidingWindow(input.requests, input.window),
+    prefix: `frf:rl:${input.prefix}`,
+  });
+  const res = await limiter.limit(input.identifier);
+  return {
+    allowed: res.success,
+    remaining: res.remaining,
+    resetMs: res.reset,
+    reason: res.success ? undefined : `RATE_LIMITED:${input.prefix}`,
+  };
+}
+
+/**
+ * Multi-layer OTP pumping & SMS-toll fraud guard:
+ * - Per phone: 3 / 15m
+ * - Per IP: 10 / 15m
+ * - Per /24 subnet: 25 / 15m
+ * - Global daily cap: 500 / 24h
+ */
+export async function enforceOtpSendRateLimits(input: {
+  phoneE164: string;
+  ip: string;
+}): Promise<RateLimitResult> {
+  const checks = await Promise.all([
+    checkSlidingLimit({ prefix: 'otp:phone', identifier: input.phoneE164, requests: 3, window: '15 m' }),
+    checkSlidingLimit({ prefix: 'otp:ip', identifier: input.ip, requests: 10, window: '15 m' }),
+    checkSlidingLimit({
+      prefix: 'otp:subnet',
+      identifier: extractSubnet24(input.ip),
+      requests: 25,
+      window: '15 m',
+    }),
+    checkSlidingLimit({ prefix: 'otp:global', identifier: 'all', requests: 500, window: '1 d' }),
+  ]);
+
+  const failed = checks.find((c) => !c.allowed);
+  return failed ?? { allowed: true };
+}
+
+/**
+ * Verifies a Cloudflare Turnstile response token server-side.
+ * Required in production on OTP send and public form abuse surfaces.
+ */
+export async function verifyTurnstileToken(input: {
+  token: string | null | undefined;
+  remoteIp?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const env = getEnv();
+  if (!env.TURNSTILE_SECRET_KEY) {
+    if (isProdRuntime()) {
+      return { ok: false, error: 'TURNSTILE_NOT_CONFIGURED' };
+    }
+    return { ok: true };
+  }
+
+  if (!input.token || input.token.trim().length < 10) {
+    return { ok: false, error: 'TURNSTILE_TOKEN_REQUIRED' };
+  }
+
+  const form = new URLSearchParams({
+    secret: env.TURNSTILE_SECRET_KEY,
+    response: input.token,
+  });
+  if (input.remoteIp) form.set('remoteip', input.remoteIp);
+
+  const res = await fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+    method: 'POST',
+    body: form,
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) return { ok: false, error: 'TURNSTILE_VERIFY_HTTP_ERROR' };
+
+  const json = (await res.json()) as { success?: boolean; 'error-codes'?: string[] };
+  if (!json.success) {
+    return { ok: false, error: json['error-codes']?.join(',') || 'TURNSTILE_REJECTED' };
+  }
+  return { ok: true };
+}
+
+/**
+ * Better Auth secondaryStorage adapter backed by Upstash Redis
+ * so serverless rate-limiting & short-lived verification caches persist across Vercel invocations.
+ */
+export function buildBetterAuthSecondaryStorage() {
+  const redis = getRedisClient();
+  if (!redis) return undefined;
+  return {
+    get: async (key: string) => {
+      const val = await redis.get<string>(`frf:ba:${key}`);
+      return val ?? null;
+    },
+    set: async (key: string, value: string, ttl?: number) => {
+      if (ttl && ttl > 0) {
+        await redis.set(`frf:ba:${key}`, value, { ex: ttl });
+      } else {
+        await redis.set(`frf:ba:${key}`, value);
+      }
+    },
+    delete: async (key: string) => {
+      await redis.del(`frf:ba:${key}`);
+    },
+    getAndDelete: async (key: string) => {
+      const val = await redis.get<string>(`frf:ba:${key}`);
+      if (val !== null && val !== undefined) {
+        await redis.del(`frf:ba:${key}`);
+        return val;
+      }
+      return null;
+    },
+    increment: async (key: string, ttl?: number) => {
+      const count = await redis.incr(`frf:ba:${key}`);
+      if (count === 1 && ttl && ttl > 0) {
+        await redis.expire(`frf:ba:${key}`, ttl);
+      }
+      return count;
+    },
+  };
+}

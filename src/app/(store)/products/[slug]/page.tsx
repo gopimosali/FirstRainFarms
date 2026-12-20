@@ -5,6 +5,7 @@ import { notFound } from 'next/navigation';
 import { MapPin, ShieldCheck } from 'lucide-react';
 import { PdpInteractive } from '@/components/store/pdp-interactive';
 import { getProductBySlug } from '@/lib/catalog/queries';
+import { serializeJsonLd } from '@/lib/security/safe-json';
 
 interface ProductPageProps {
   params: Promise<{ slug: string }>;
@@ -60,7 +61,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
 
       {/* Breadcrumbs */}

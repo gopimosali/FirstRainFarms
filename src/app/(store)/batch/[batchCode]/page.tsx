@@ -19,6 +19,8 @@ export async function generateMetadata({ params }: BatchPageProps): Promise<Meta
   return {
     title: `Batch ${record.batch.batchCode} — ${record.product.title}`,
     description: `Verified origin certificate for ${record.product.title} (${record.variant.label}) harvested in ${record.product.villageOrigin}, ${record.product.stateOrigin}.`,
+    // F19: Keep high-churn QR traceability pages out of search index
+    robots: { index: false, follow: true },
   };
 }
 

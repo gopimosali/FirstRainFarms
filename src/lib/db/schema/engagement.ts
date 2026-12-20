@@ -82,7 +82,7 @@ export const productReviews = pgTable(
     title: varchar('title', { length: 150 }),
     body: text('body'),
     photoUrlsJson: jsonb('photo_urls_json').$type<string[]>(),
-    status: text('status').notNull().default('PUBLISHED'),
+    status: text('status').notNull().default('PENDING'),
     vendorReply: text('vendor_reply'),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },

@@ -9,6 +9,7 @@ import {
   primaryKey,
   text,
   timestamp,
+  unique,
   uuid,
   varchar,
   type AnyPgColumn,
@@ -71,14 +72,16 @@ export const promotionRedemptions = pgTable(
       .references(() => promotions.id),
     orderId: uuid('order_id')
       .notNull()
-      .unique()
       .references((): AnyPgColumn => orders.id),
     userId: uuid('user_id').references(() => users.id),
     customerPhoneE164: varchar('customer_phone_e164', { length: 20 }).notNull(),
     discountPaise: integer('discount_paise').notNull(),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index('idx_promo_redemptions_lookup').on(t.promotionId, t.customerPhoneE164)],
+  (t) => [
+    unique('uq_promo_redemptions_order_promo').on(t.orderId, t.promotionId),
+    index('idx_promo_redemptions_lookup').on(t.promotionId, t.customerPhoneE164),
+  ],
 );
 
 export const bundles = pgTable('bundles', {

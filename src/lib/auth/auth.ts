@@ -2,16 +2,46 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { phoneNumber } from 'better-auth/plugins';
 import { getDb, schema } from '@/lib/db';
+import { getEnv, isProdRuntime } from '@/lib/env';
+import { dispatchPhoneOtp } from '@/lib/notifications/otp';
+import { buildBetterAuthSecondaryStorage } from '@/lib/security/rate-limit';
 import { buildSyntheticPhoneEmail, normalizeIndianPhoneE164 } from './email-guard';
 
 let authInstance: ReturnType<typeof createAuth> | undefined;
 
+export const PROTECTED_USER_FIELDS = [
+  'emailIsSynthetic',
+  'vendorId',
+  'status',
+  'marketingOptIn',
+  'twoFactorEnabled',
+] as const;
+
+export function getAuthUserAdditionalFieldsConfig() {
+  return {
+    emailIsSynthetic: { type: 'boolean' as const, defaultValue: false, input: false },
+    vendorId: { type: 'string' as const, required: false, input: false },
+    status: { type: 'string' as const, defaultValue: 'ACTIVE', input: false },
+    marketingOptIn: { type: 'boolean' as const, defaultValue: false, input: false },
+    twoFactorEnabled: { type: 'boolean' as const, defaultValue: false, input: false },
+  };
+}
+
 function createAuth() {
+  const env = getEnv();
   const db = getDb();
+  const secondaryStorage = buildBetterAuthSecondaryStorage();
 
   return betterAuth({
-    baseURL: process.env.BETTER_AUTH_URL ?? process.env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000',
-    secret: process.env.BETTER_AUTH_SECRET,
+    baseURL: env.BETTER_AUTH_URL ?? env.NEXT_PUBLIC_APP_URL,
+    secret: env.BETTER_AUTH_SECRET,
+    ...(secondaryStorage ? { secondaryStorage } : {}),
+    rateLimit: {
+      enabled: true,
+      window: 60,
+      max: 60,
+      storage: secondaryStorage ? 'secondary-storage' : 'memory',
+    },
     database: drizzleAdapter(db, {
       provider: 'pg',
       schema: {
@@ -30,26 +60,22 @@ function createAuth() {
         createdAt: 'createdAt',
         updatedAt: 'updatedAt',
       },
-      additionalFields: {
-        emailIsSynthetic: { type: 'boolean', defaultValue: false },
-        vendorId: { type: 'string', required: false },
-        status: { type: 'string', defaultValue: 'ACTIVE' },
-        marketingOptIn: { type: 'boolean', defaultValue: false },
-      },
+      // S1: input: false ensures /api/auth/update-user & sign-up can NEVER mutate privileged fields
+      additionalFields: getAuthUserAdditionalFieldsConfig(),
     },
     session: {
-      expiresIn: 60 * 60 * 24 * 30, // 30 days rolling for CUSTOMER (Admin/Vendor checked fresh in DB)
+      expiresIn: 60 * 60 * 24 * 30, // 30d rolling for customers; staff capped at 8h in requirePermission
       updateAge: 60 * 60 * 24,
       cookieCache: {
         enabled: false, // Always validate live DB session so revocations cut access immediately
       },
     },
     socialProviders:
-      process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET
+      env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
         ? {
             google: {
-              clientId: process.env.GOOGLE_CLIENT_ID,
-              clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+              clientId: env.GOOGLE_CLIENT_ID,
+              clientSecret: env.GOOGLE_CLIENT_SECRET,
             },
           }
         : {},
@@ -58,15 +84,18 @@ function createAuth() {
         otpLength: 6,
         expiresIn: 300, // 5-minute OTP TTL
         allowedAttempts: 5,
+        // F1: Map Better Auth phoneNumber plugin columns cleanly onto Drizzle users.phoneE164
+        schema: {
+          user: {
+            fields: {
+              phoneNumber: 'phoneE164',
+              phoneNumberVerified: 'phoneNumberVerified',
+            },
+          },
+        },
         sendOTP: async ({ phoneNumber: rawPhone, code }) => {
           const phoneE164 = normalizeIndianPhoneE164(rawPhone);
-          // Phase 1: Dispatch via Meta WhatsApp Cloud API (Authentication template) with MSG91 SMS fallback
-          if (process.env.NODE_ENV !== 'production') {
-            console.info(`[DEV OTP] ${phoneE164}: ${code}`);
-            return;
-          }
-          // Production Meta WhatsApp Cloud API call wired in src/lib/notifications/whatsapp.ts
-          throw new Error('WHATSAPP_OTP_PROVIDER_NOT_CONFIGURED');
+          await dispatchPhoneOtp({ phoneE164, code });
         },
         signUpOnVerification: {
           getTempEmail: (phone) => buildSyntheticPhoneEmail(normalizeIndianPhoneE164(phone)),
@@ -81,7 +110,7 @@ function createAuth() {
       defaultCookieAttributes: {
         httpOnly: true,
         sameSite: 'lax',
-        secure: process.env.NODE_ENV === 'production',
+        secure: isProdRuntime(),
       },
     },
   });

@@ -1,0 +1,208 @@
+import { and, asc, eq, inArray } from 'drizzle-orm';
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
+import { getDb, schema } from '@/lib/db';
+import { calculateBillableWeightGrams, calculateShippingGst } from '@/lib/tax/gst';
+
+export const dynamic = 'force-dynamic';
+
+const quoteSchema = z.object({
+  destination_country_code: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).default('IN'),
+  pincode: z.string().regex(/^\d{6}$/).optional().nullable(),
+  items: z
+    .array(
+      z.object({
+        variant_id: z.string().uuid(),
+        quantity: z.number().int().min(1).max(50),
+      }),
+    )
+    .min(1),
+});
+
+export async function POST(request: Request) {
+  const body = await request.json().catch(() => null);
+  const parsed = quoteSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues.map((i) => i.message).join('; ') },
+      { status: 400 },
+    );
+  }
+
+  const { destination_country_code, pincode, items } = parsed.data;
+  const isExport = destination_country_code !== 'IN';
+  const db = getDb();
+
+  const variantIds = items.map((i) => i.variant_id);
+  const rows = await db
+    .select({
+      variant: schema.productVariants,
+      product: schema.products,
+      profile: schema.shippingProfiles,
+    })
+    .from(schema.productVariants)
+    .innerJoin(schema.products, eq(schema.productVariants.productId, schema.products.id))
+    .innerJoin(
+      schema.shippingProfiles,
+      eq(schema.productVariants.shippingProfileId, schema.shippingProfiles.id),
+    )
+    .where(and(inArray(schema.productVariants.id, variantIds), eq(schema.productVariants.isActive, true)));
+
+  const byId = new Map(rows.map((r) => [r.variant.id, r]));
+  let subtotalPaise = 0;
+  let totalBillableGrams = 0;
+  let maxDomesticBaseFee = 0;
+  let minFreeAbove: number | null = null;
+  let requiresLocal = false;
+  const gstRates: number[] = [];
+
+  for (const item of items) {
+    const rec = byId.get(item.variant_id);
+    if (!rec) {
+      return NextResponse.json({ error: `Unknown variant ${item.variant_id}` }, { status: 400 });
+    }
+    if (isExport) {
+      const restricted = rec.product.restrictedCountryCodes ?? [];
+      if (!rec.product.isExportEligible || restricted.includes(destination_country_code)) {
+        return NextResponse.json(
+          { error: `${rec.product.title} is not eligible for export to ${destination_country_code}.` },
+          { status: 422 },
+        );
+      }
+    }
+    subtotalPaise += rec.variant.salePricePaise * item.quantity;
+    const unitWeight = calculateBillableWeightGrams({
+      deadWeightGrams: rec.variant.grossWeightGrams,
+      lengthCm: rec.variant.lengthCm,
+      widthCm: rec.variant.widthCm,
+      heightCm: rec.variant.heightCm,
+      isExport,
+    });
+    totalBillableGrams += unitWeight * item.quantity;
+    gstRates.push(rec.variant.gstRateBps);
+
+    if (rec.profile.requiresLocal) requiresLocal = true;
+    if (rec.profile.baseFeePaise > maxDomesticBaseFee) maxDomesticBaseFee = rec.profile.baseFeePaise;
+    if (rec.profile.freeAbovePaise != null) {
+      minFreeAbove =
+        minFreeAbove === null
+          ? rec.profile.freeAbovePaise
+          : Math.max(minFreeAbove, rec.profile.freeAbovePaise);
+    }
+  }
+
+  if (!isExport) {
+    let pincodeInfo: { city: string; state: string; localFreshOk: boolean } | null = null;
+    if (pincode) {
+      const [pin] = await db
+        .select()
+        .from(schema.serviceablePincodes)
+        .where(eq(schema.serviceablePincodes.pincode, pincode))
+        .limit(1);
+      if (!pin) {
+        return NextResponse.json(
+          { serviceable: false, error: `PIN ${pincode} is not currently serviceable.` },
+          { status: 422 },
+        );
+      }
+      if (requiresLocal && !pin.localFreshOk) {
+        return NextResponse.json(
+          {
+            serviceable: false,
+            error: `Fresh local produce cannot be delivered to PIN ${pincode}.`,
+          },
+          { status: 422 },
+        );
+      }
+      pincodeInfo = { city: pin.city, state: pin.state, localFreshOk: pin.localFreshOk };
+    }
+
+    const freeThreshold = minFreeAbove ?? 99900;
+    const shippingFeePaise = subtotalPaise >= freeThreshold ? 0 : maxDomesticBaseFee || 6900;
+    const { shippingGstRateBps, shippingTaxPaise } = calculateShippingGst({
+      shippingFeePaise,
+      itemGstRatesBps: gstRates,
+      isExport: false,
+    });
+
+    return NextResponse.json({
+      serviceable: true,
+      is_export: false,
+      billable_weight_grams: totalBillableGrams,
+      subtotal_paise: subtotalPaise,
+      shipping_fee_paise: shippingFeePaise,
+      shipping_gst_rate_bps: shippingGstRateBps,
+      shipping_tax_paise: shippingTaxPaise,
+      free_shipping_threshold_paise: freeThreshold,
+      pincode_info: pincodeInfo,
+    });
+  }
+
+  // International weekly export slab rate lookup
+  const allRates = await db
+    .select()
+    .from(schema.shippingZoneRates)
+    .where(eq(schema.shippingZoneRates.isActive, true))
+    .orderBy(asc(schema.shippingZoneRates.minWeightGrams));
+
+  const countryRates = allRates.filter((r) =>
+    (r.countryCodesJson ?? []).includes(destination_country_code),
+  );
+  if (countryRates.length === 0) {
+    return NextResponse.json(
+      { serviceable: false, error: `We do not currently ship to ${destination_country_code}.` },
+      { status: 422 },
+    );
+  }
+
+  const slab =
+    countryRates.find(
+      (r) => totalBillableGrams >= r.minWeightGrams && totalBillableGrams <= r.maxWeightGrams,
+    ) ?? countryRates[countryRates.length - 1]!;
+
+  if (subtotalPaise < slab.minOrderPaise) {
+    return NextResponse.json(
+      {
+        serviceable: false,
+        error: `Minimum order for weekly export to ${destination_country_code} is ₹${Math.ceil(slab.minOrderPaise / 100)}.`,
+        min_order_paise: slab.minOrderPaise,
+      },
+      { status: 422 },
+    );
+  }
+
+  const shippingFeePaise =
+    slab.freeAbovePaise && subtotalPaise >= slab.freeAbovePaise ? 0 : slab.baseRatePaise;
+
+  const [openBatch] = await db
+    .select()
+    .from(schema.exportDispatchBatches)
+    .where(
+      and(
+        eq(schema.exportDispatchBatches.corridor, slab.corridor),
+        eq(schema.exportDispatchBatches.status, 'OPEN'),
+      ),
+    )
+    .orderBy(asc(schema.exportDispatchBatches.cutoffAt))
+    .limit(1);
+
+  return NextResponse.json({
+    serviceable: true,
+    is_export: true,
+    corridor: slab.corridor,
+    billable_weight_grams: totalBillableGrams,
+    subtotal_paise: subtotalPaise,
+    shipping_fee_paise: shippingFeePaise,
+    shipping_gst_rate_bps: 0,
+    shipping_tax_paise: 0,
+    estimated_transit_days: slab.estimatedTransitDays,
+    export_batch: openBatch
+      ? {
+          id: openBatch.id,
+          batch_code: openBatch.batchCode,
+          cutoff_at: openBatch.cutoffAt.toISOString(),
+          scheduled_dispatch_date: openBatch.scheduledDispatchDate,
+        }
+      : null,
+  });
+}

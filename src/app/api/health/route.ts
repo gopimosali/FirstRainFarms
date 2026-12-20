@@ -1,10 +1,26 @@
-import { eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
-import { getDb, schema } from '@/lib/db';
+import { getDb } from '@/lib/db';
+import { checkSlidingLimit } from '@/lib/security/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(request: Request) {
+  const ip =
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
+    request.headers.get('x-real-ip') ??
+    'unknown';
+
+  const rl = await checkSlidingLimit({
+    prefix: 'health',
+    identifier: ip,
+    requests: 60,
+    window: '1 m',
+  });
+  if (!rl.allowed) {
+    return NextResponse.json({ status: 'rate_limited' }, { status: 429 });
+  }
+
   const base = {
     service: 'first-rain-farms',
     region: process.env.VERCEL_REGION ?? 'local',
@@ -12,34 +28,24 @@ export async function GET() {
   };
 
   if (!process.env.DATABASE_URL) {
-    return NextResponse.json({
-      status: 'ok',
-      ...base,
-      database: 'fallback',
-    });
+    return NextResponse.json(
+      { status: 'ok', ...base, database: 'unconfigured' },
+      { headers: { 'Cache-Control': 'private, max-age=5' } },
+    );
   }
 
   try {
     const db = getDb();
-    const [row] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(schema.products)
-      .where(eq(schema.products.approvalStatus, 'APPROVED'));
+    await db.execute(sql`SELECT 1`);
 
-    return NextResponse.json({
-      status: 'ok',
-      ...base,
-      database: 'connected',
-      approved_products: row?.count ?? 0,
-    });
+    return NextResponse.json(
+      { status: 'ok', ...base, database: 'connected' },
+      { headers: { 'Cache-Control': 'private, max-age=5' } },
+    );
   } catch {
     return NextResponse.json(
-      {
-        status: 'degraded',
-        ...base,
-        database: 'error',
-      },
-      { status: 503 },
+      { status: 'degraded', ...base, database: 'error' },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } },
     );
   }
 }

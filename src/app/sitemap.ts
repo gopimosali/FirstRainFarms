@@ -7,7 +7,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     /\/$/,
     '',
   );
-  const products = await getAllApprovedProducts();
   const now = new Date();
 
   const entries: MetadataRoute.Sitemap = [
@@ -28,25 +27,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     });
   }
 
-  for (const product of products) {
-    entries.push({
-      url: `${baseUrl}/products/${product.slug}`,
-      lastModified: now,
-      changeFrequency: 'daily',
-      priority: 0.8,
-    });
-    for (const variant of product.variants) {
-      for (const batch of variant.batches) {
-        entries.push({
-          url: `${baseUrl}/batch/${batch.batchCode}`,
-          lastModified: now,
-          changeFrequency: 'weekly',
-          priority: 0.6,
-        });
-      }
+  try {
+    const products = await getAllApprovedProducts();
+    for (const product of products) {
+      entries.push({
+        url: `${baseUrl}/products/${product.slug}`,
+        lastModified: now,
+        changeFrequency: 'daily',
+        priority: 0.8,
+      });
     }
+  } catch {
+    // Do not publish fake sample URLs on DB outage (S4); keep static/category URLs only
   }
 
+  // F19: Thin, high-churn /batch/[batchCode] QR pages are intentionally excluded from sitemap & marked noindex
   for (const policy of ['terms', 'privacy', 'shipping', 'refunds']) {
     entries.push({
       url: `${baseUrl}/policies/${policy}`,

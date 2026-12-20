@@ -23,10 +23,12 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
   const [variantSku, setVariantSku] = useQueryState('variant_sku', parseAsString);
   const [pincodeInput, setPincodeInput] = useState('');
   const [pinMessage, setPinMessage] = useState<string | null>(null);
+  const [pinServiceable, setPinServiceable] = useState<boolean | null>(null);
+  const [checkingPin, setCheckingPin] = useState(false);
 
   const { destination_country_code, delivery_pincode, setDeliveryLocation } =
     useDeliveryContextStore();
-  const { items, setItems, openDrawer } = useCartDrawerStore();
+  const { addItemToServer, openDrawer } = useCartDrawerStore();
 
   const selectedVariant =
     product.variants.find((v) => v.sku === variantSku) ?? product.variants[0];
@@ -43,43 +45,47 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
   const savingsPaise = Math.max(0, selectedVariant.mrpPaise - selectedVariant.salePricePaise);
   const availableQty = selectedVariant.batches.reduce((sum, b) => sum + b.available, 0);
 
-  function handleAddToCart() {
+  async function handleAddToCart() {
     if (!selectedVariant || isBlockedInCountry || availableQty <= 0) return;
-    const existing = items.find((i) => i.variant_id === selectedVariant.id);
-    if (existing) {
-      setItems(
-        items.map((i) =>
-          i.variant_id === selectedVariant.id ? { ...i, quantity: i.quantity + 1 } : i,
-        ),
-      );
-    } else {
-      setItems([
-        ...items,
-        {
-          variant_id: selectedVariant.id,
-          product_slug: product.slug,
-          title: product.title,
-          variant_label: selectedVariant.label,
-          sku: selectedVariant.sku,
-          image_url: selectedVariant.imageUrl ?? product.imageUrls[0] ?? null,
-          unit_price_paise: selectedVariant.salePricePaise,
-          quantity: 1,
-          is_export_eligible: product.isExportEligible,
-        },
-      ]);
-    }
+    await addItemToServer({ variant_id: selectedVariant.id, sku: selectedVariant.sku, quantity: 1 });
     openDrawer();
   }
 
-  function handlePinCheck(e: React.FormEvent) {
+  async function handlePinCheck(e: React.FormEvent) {
     e.preventDefault();
     const cleaned = pincodeInput.trim();
     if (!/^[1-9][0-9]{5}$/.test(cleaned)) {
+      setPinServiceable(false);
       setPinMessage('Enter a valid 6-digit Indian PIN code.');
       return;
     }
-    setDeliveryLocation({ destination_country_code: 'IN', delivery_pincode: cleaned });
-    setPinMessage(`Serviceable to ${cleaned} · Eco-safe pan-India dispatch in 2–5 days.`);
+    setCheckingPin(true);
+    try {
+      const res = await fetch(`/api/shipping/pincode?pincode=${encodeURIComponent(cleaned)}`);
+      const data = (await res.json()) as {
+        serviceable: boolean;
+        city?: string;
+        state?: string;
+        eta_days?: string;
+        local_fresh_ok?: boolean;
+        error?: string;
+      };
+      if (data.serviceable) {
+        setDeliveryLocation({ destination_country_code: 'IN', delivery_pincode: cleaned });
+        setPinServiceable(true);
+        setPinMessage(
+          `Serviceable to ${data.city}, ${data.state} (${cleaned}) · Delivery in ${data.eta_days}${data.local_fresh_ok ? ' · Local Fresh slots available' : ''}.`,
+        );
+      } else {
+        setPinServiceable(false);
+        setPinMessage(data.error ?? `PIN ${cleaned} is not yet serviceable.`);
+      }
+    } catch {
+      setPinServiceable(false);
+      setPinMessage('Unable to check PIN code right now. Please try again.');
+    } finally {
+      setCheckingPin(false);
+    }
   }
 
   const shareText = encodeURIComponent(
@@ -207,15 +213,24 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
             />
             <button
               type="submit"
-              className="rounded-full bg-frf-forest/10 px-4 py-1.5 text-xs font-semibold text-frf-forest hover:bg-frf-forest hover:text-frf-cream"
+              disabled={checkingPin}
+              className="rounded-full bg-frf-forest/10 px-4 py-1.5 text-xs font-semibold text-frf-forest hover:bg-frf-forest hover:text-frf-cream disabled:opacity-50"
             >
-              Check PIN
+              {checkingPin ? 'Checking…' : 'Check PIN'}
             </button>
           </form>
         )}
         {pinMessage && !isExport && (
-          <p className="mt-2 flex items-center gap-1.5 text-xs text-frf-forest/80">
-            <CheckCircle2 className="h-3.5 w-3.5 text-frf-sage" />
+          <p
+            className={`mt-2 flex items-center gap-1.5 text-xs ${
+              pinServiceable ? 'text-frf-forest/85' : 'text-frf-terracotta'
+            }`}
+          >
+            {pinServiceable ? (
+              <CheckCircle2 className="h-3.5 w-3.5 text-frf-sage" />
+            ) : (
+              <AlertTriangle className="h-3.5 w-3.5 text-frf-terracotta" />
+            )}
             {pinMessage}
           </p>
         )}

@@ -1,5 +1,10 @@
 import crypto from 'node:crypto';
-import { GetObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+import {
+  CopyObjectCommand,
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 // NEVER allow image/svg+xml from vendors or customers (XSS risk on CDN domain)
@@ -43,13 +48,55 @@ function getR2Client(): S3Client {
   return cachedR2;
 }
 
+/**
+ * S8: Sniffs actual file magic bytes so client-supplied Content-Type headers are never trusted.
+ */
+export function verifyFileMagicBytes(bytes: Uint8Array, expectedMime: string): boolean {
+  if (bytes.length < 12) return false;
+  switch (expectedMime.toLowerCase().trim()) {
+    case 'image/jpeg':
+      return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    case 'image/png':
+      return (
+        bytes[0] === 0x89 &&
+        bytes[1] === 0x50 &&
+        bytes[2] === 0x4e &&
+        bytes[3] === 0x47 &&
+        bytes[4] === 0x0d &&
+        bytes[5] === 0x0a &&
+        bytes[6] === 0x1a &&
+        bytes[7] === 0x0a
+      );
+    case 'image/webp':
+      return (
+        bytes[0] === 0x52 &&
+        bytes[1] === 0x49 &&
+        bytes[2] === 0x46 &&
+        bytes[3] === 0x46 &&
+        bytes[8] === 0x57 &&
+        bytes[9] === 0x45 &&
+        bytes[10] === 0x42 &&
+        bytes[11] === 0x50
+      );
+    case 'application/pdf':
+      return (
+        bytes[0] === 0x25 &&
+        bytes[1] === 0x50 &&
+        bytes[2] === 0x44 &&
+        bytes[3] === 0x46 &&
+        bytes[4] === 0x2d
+      );
+    default:
+      return false;
+  }
+}
+
 export function validateUploadRequest(input: {
   purpose: UploadPurpose;
   contentType: string;
   contentLength: number;
-}): { bucket: 'public' | 'private'; extension: string } {
+}): { bucket: 'private'; targetBucketAfterApproval: 'public' | 'private'; extension: string } {
   const mime = input.contentType.toLowerCase().trim();
-  const isPublic = input.purpose === 'product_photo' || input.purpose === 'lab_report';
   const allowedMimes =
     input.purpose === 'product_photo' || input.purpose === 'claim_photo'
       ? ALLOWED_IMAGE_MIMES
@@ -60,44 +107,91 @@ export function validateUploadRequest(input: {
   }
 
   const maxBytes = mime === 'application/pdf' ? MAX_PDF_BYTES : MAX_IMAGE_BYTES;
-  if (!Number.isInteger(input.contentLength) || input.contentLength <= 0 || input.contentLength > maxBytes) {
+  if (
+    !Number.isInteger(input.contentLength) ||
+    input.contentLength <= 0 ||
+    input.contentLength > maxBytes
+  ) {
     throw new Error(`INVALID_CONTENT_LENGTH:max=${maxBytes}`);
   }
 
   const extension = MIME_TO_EXT[mime];
   if (!extension) throw new Error('UNSUPPORTED_EXTENSION');
 
+  // S8: ALL user & vendor uploads enter private quarantine first; public assets are promoted only after verification/approval
+  const targetBucketAfterApproval =
+    input.purpose === 'product_photo' || input.purpose === 'lab_report' ? 'public' : 'private';
+
   return {
-    bucket: isPublic ? 'public' : 'private',
+    bucket: 'private',
+    targetBucketAfterApproval,
     extension,
   };
 }
 
-export async function createPresignedUploadUrl(input: {
+export async function createQuarantinePresignedUploadUrl(input: {
   purpose: UploadPurpose;
   contentType: string;
   contentLength: number;
-}): Promise<{ uploadUrl: string; key: string; publicUrl: string | null }> {
-  const { bucket, extension } = validateUploadRequest(input);
-  const bucketName =
-    bucket === 'public' ? process.env.R2_PUBLIC_BUCKET : process.env.R2_PRIVATE_BUCKET;
-  if (!bucketName) throw new Error(`R2_${bucket.toUpperCase()}_BUCKET is not configured`);
+}): Promise<{ uploadUrl: string; quarantineKey: string }> {
+  const { extension } = validateUploadRequest(input);
+  const privateBucket = process.env.R2_PRIVATE_BUCKET;
+  if (!privateBucket) throw new Error('R2_PRIVATE_BUCKET is not configured');
 
-  const key = `${input.purpose}/${crypto.randomUUID()}.${extension}`;
+  const quarantineKey = `quarantine/${input.purpose}/${crypto.randomUUID()}.${extension}`;
   const command = new PutObjectCommand({
-    Bucket: bucketName,
-    Key: key,
+    Bucket: privateBucket,
+    Key: quarantineKey,
     ContentType: input.contentType,
     ContentLength: input.contentLength,
   });
 
   const uploadUrl = await getSignedUrl(getR2Client(), command, { expiresIn: 300 });
-  const publicUrl =
-    bucket === 'public' && process.env.R2_PUBLIC_CDN_URL
-      ? `${process.env.R2_PUBLIC_CDN_URL.replace(/\/$/, '')}/${key}`
-      : null;
+  return { uploadUrl, quarantineKey };
+}
 
-  return { uploadUrl, key, publicUrl };
+/**
+ * Promotes an approved & magic-byte-verified quarantine object to the public CDN bucket (S8).
+ */
+export async function promoteQuarantineObjectToPublic(input: {
+  quarantineKey: string;
+  purpose: 'product_photo' | 'lab_report';
+  expectedMime: string;
+}): Promise<{ publicKey: string; publicUrl: string | null; sha256Hex: string }> {
+  const privateBucket = process.env.R2_PRIVATE_BUCKET;
+  const publicBucket = process.env.R2_PUBLIC_BUCKET;
+  if (!privateBucket || !publicBucket) {
+    throw new Error('R2_PRIVATE_BUCKET and R2_PUBLIC_BUCKET are required');
+  }
+
+  const r2 = getR2Client();
+  const obj = await r2.send(
+    new GetObjectCommand({ Bucket: privateBucket, Key: input.quarantineKey }),
+  );
+  const bytes = await obj.Body?.transformToByteArray();
+  if (!bytes || !verifyFileMagicBytes(bytes, input.expectedMime)) {
+    throw new Error('MAGIC_BYTE_VERIFICATION_FAILED');
+  }
+
+  const sha256Hex = crypto.createHash('sha256').update(bytes).digest('hex');
+  const ext = MIME_TO_EXT[input.expectedMime.toLowerCase()] ?? 'bin';
+  const publicKey = `${input.purpose}/${crypto.randomUUID()}.${ext}`;
+
+  await r2.send(
+    new CopyObjectCommand({
+      Bucket: publicBucket,
+      CopySource: `${privateBucket}/${input.quarantineKey}`,
+      Key: publicKey,
+      ContentType: input.expectedMime,
+      MetadataDirective: 'REPLACE',
+    }),
+  );
+
+  const publicUrl = process.env.R2_PUBLIC_CDN_URL
+    ? `${process.env.R2_PUBLIC_CDN_URL.replace(/\/$/, '')}/${publicKey}`
+    : null;
+
+  return { publicKey, publicUrl, sha256Hex };
 }
 
 export async function createPresignedReadUrl(

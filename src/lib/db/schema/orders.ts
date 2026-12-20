@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   boolean,
+  char,
   check,
   date,
   index,
@@ -296,7 +297,9 @@ export const invoicesAndCreditNotes = pgTable(
       .notNull()
       .default('IN'),
     placeOfSupplyState: varchar('place_of_supply_state', { length: 100 }).notNull(),
+    placeOfSupplyStateCode: char('place_of_supply_state_code', { length: 2 }),
     originState: varchar('origin_state', { length: 100 }).notNull(),
+    originStateCode: char('origin_state_code', { length: 2 }).notNull().default('37'),
     iecCode: varchar('iec_code', { length: 30 }),
     lutNumber: varchar('lut_number', { length: 60 }),
     taxableTotalPaise: integer('taxable_total_paise').notNull(),

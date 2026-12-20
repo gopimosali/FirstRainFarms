@@ -1,8 +1,62 @@
 /**
- * Pure integer-paise financial, Indian GST, proportional discount,
+ * Pure integer-paise financial, Indian GST (2-digit state codes), proportional discount,
  * refund waterfall, and volumetric shipping weight calculations.
  * NEVER uses floating-point currency math.
  */
+
+export const GST_STATE_CODES: Record<string, string> = {
+  '01': '01', 'jammu and kashmir': '01', jk: '01',
+  '02': '02', 'himachal pradesh': '02', hp: '02',
+  '03': '03', punjab: '03', pb: '03',
+  '04': '04', chandigarh: '04', ch: '04',
+  '05': '05', uttarakhand: '05', uk: '05',
+  '06': '06', haryana: '06', hr: '06',
+  '07': '07', delhi: '07', dl: '07', 'new delhi': '07',
+  '08': '08', rajasthan: '08', rj: '08',
+  '09': '09', 'uttar pradesh': '09', up: '09',
+  '10': '10', bihar: '10', br: '10',
+  '11': '11', sikkim: '11', sk: '11',
+  '12': '12', 'arunachal pradesh': '12', ar: '12',
+  '13': '13', nagaland: '13', nl: '13',
+  '14': '14', manipur: '14', mn: '14',
+  '15': '15', mizoram: '15', mz: '15',
+  '16': '16', tripura: '16', tr: '16',
+  '17': '17', meghalaya: '17', ml: '17',
+  '18': '18', assam: '18', as: '18',
+  '19': '19', 'west bengal': '19', wb: '19',
+  '20': '20', jharkhand: '20', jh: '20',
+  '21': '21', odisha: '21', orissa: '21', od: '21',
+  '22': '22', chhattisgarh: '22', cg: '22',
+  '23': '23', 'madhya pradesh': '23', mp: '23',
+  '24': '24', gujarat: '24', gj: '24',
+  '26': '26', 'dadra and nagar haveli and daman and diu': '26', dn: '26',
+  '27': '27', maharashtra: '27', mh: '27',
+  '29': '29', karnataka: '29', ka: '29',
+  '30': '30', goa: '30', ga: '30',
+  '31': '31', lakshadweep: '31', ld: '31',
+  '32': '32', kerala: '32', kl: '32',
+  '33': '33', 'tamil nadu': '33', tn: '33',
+  '34': '34', puducherry: '34', pondicherry: '34', py: '34',
+  '35': '35', 'andaman and nicobar islands': '35', an: '35',
+  '36': '36', telangana: '36', ts: '36', tg: '36',
+  '37': '37', 'andhra pradesh': '37', ap: '37',
+  '38': '38', ladakh: '38', la: '38',
+};
+
+/**
+ * Normalizes a state name, abbreviation ("AP", "TS", "KA"), or 2-digit GST code ("37", "36")
+ * into its canonical 2-digit Indian GST state code (F9).
+ */
+export function resolveGstStateCode(stateOrCode: string): string | null {
+  const key = stateOrCode.trim().toLowerCase().replace(/\s+/g, ' ');
+  return GST_STATE_CODES[key] ?? null;
+}
+
+function assertNonNegativeInt(value: number, name: string) {
+  if (!Number.isInteger(value) || value < 0) {
+    throw new Error(`${name} must be a non-negative integer`);
+  }
+}
 
 export interface LineGstResult {
   taxableValuePaise: number;
@@ -11,6 +65,8 @@ export interface LineGstResult {
   sgstPaise: number;
   igstPaise: number;
   lineTotalPaise: number;
+  originStateCode: string | null;
+  destinationStateCode: string | null;
 }
 
 export function calculateLineGst(input: {
@@ -21,9 +77,11 @@ export function calculateLineGst(input: {
   isExport: boolean;
 }): LineGstResult {
   const { lineTotalPaise, gstRateBps, originState, destinationState, isExport } = input;
-  if (!Number.isInteger(lineTotalPaise) || lineTotalPaise < 0) {
-    throw new Error('lineTotalPaise must be a non-negative integer');
-  }
+  assertNonNegativeInt(lineTotalPaise, 'lineTotalPaise');
+  assertNonNegativeInt(gstRateBps, 'gstRateBps');
+
+  const originStateCode = resolveGstStateCode(originState);
+  const destinationStateCode = isExport ? null : resolveGstStateCode(destinationState);
 
   // Zero-Rated Exports under LUT attract 0% GST
   if (isExport || gstRateBps === 0) {
@@ -34,14 +92,20 @@ export function calculateLineGst(input: {
       sgstPaise: 0,
       igstPaise: 0,
       lineTotalPaise,
+      originStateCode,
+      destinationStateCode,
     };
+  }
+
+  if (!originStateCode || !destinationStateCode) {
+    throw new Error(
+      `UNRECOGNIZED_GST_STATE: origin="${originState}" destination="${destinationState}"`,
+    );
   }
 
   const taxableValuePaise = Math.round((lineTotalPaise * 10000) / (10000 + gstRateBps));
   const gstAmountPaise = lineTotalPaise - taxableValuePaise;
-
-  const isIntraState =
-    originState.trim().toLowerCase() === destinationState.trim().toLowerCase();
+  const isIntraState = originStateCode === destinationStateCode;
 
   if (isIntraState) {
     // Exact integer odd-paisa split: cgst + sgst === gstAmountPaise always
@@ -54,6 +118,8 @@ export function calculateLineGst(input: {
       sgstPaise,
       igstPaise: 0,
       lineTotalPaise,
+      originStateCode,
+      destinationStateCode,
     };
   }
 
@@ -64,6 +130,8 @@ export function calculateLineGst(input: {
     sgstPaise: 0,
     igstPaise: gstAmountPaise,
     lineTotalPaise,
+    originStateCode,
+    destinationStateCode,
   };
 }
 
@@ -77,6 +145,9 @@ export function calculateShippingGst(input: {
   itemGstRatesBps: number[];
   isExport: boolean;
 }): { shippingGstRateBps: number; shippingTaxPaise: number } {
+  assertNonNegativeInt(input.shippingFeePaise, 'shippingFeePaise');
+  for (const r of input.itemGstRatesBps) assertNonNegativeInt(r, 'itemGstRateBps');
+
   if (input.isExport || input.shippingFeePaise === 0) {
     return { shippingGstRateBps: 0, shippingTaxPaise: 0 };
   }
@@ -100,6 +171,9 @@ export function allocateProportionalDiscount(
   lineSubtotalsPaise: number[],
   totalDiscountPaise: number,
 ): number[] {
+  assertNonNegativeInt(totalDiscountPaise, 'totalDiscountPaise');
+  for (const sub of lineSubtotalsPaise) assertNonNegativeInt(sub, 'lineSubtotalPaise');
+
   if (lineSubtotalsPaise.length === 0 || totalDiscountPaise <= 0) {
     return lineSubtotalsPaise.map(() => 0);
   }
@@ -113,7 +187,6 @@ export function allocateProportionalDiscount(
 
   let remainder = cappedDiscount - allocations.reduce((sum, v) => sum + v, 0);
   if (remainder > 0) {
-    // Assign remainder to the largest line item (first index on tie)
     let largestIdx = 0;
     for (let i = 1; i < lineSubtotalsPaise.length; i++) {
       if ((lineSubtotalsPaise[i] ?? 0) > (lineSubtotalsPaise[largestIdx] ?? 0)) {
@@ -128,7 +201,7 @@ export function allocateProportionalDiscount(
 }
 
 /**
- * Deterministic Refund Waterfall:
+ * Deterministic Refund Waterfall (F10 validated):
  * Refunds captured Razorpay balance first, then credits any remainder to First Rain Wallet.
  */
 export function calculateRefundWaterfall(input: {
@@ -138,6 +211,12 @@ export function calculateRefundWaterfall(input: {
   walletUsedPaise: number;
   alreadyRefundedWalletPaise: number;
 }): { razorpayRefundPaise: number; walletRefundPaise: number } {
+  assertNonNegativeInt(input.requestedRefundPaise, 'requestedRefundPaise');
+  assertNonNegativeInt(input.capturedRazorpayPaise, 'capturedRazorpayPaise');
+  assertNonNegativeInt(input.alreadyRefundedRazorpayPaise, 'alreadyRefundedRazorpayPaise');
+  assertNonNegativeInt(input.walletUsedPaise, 'walletUsedPaise');
+  assertNonNegativeInt(input.alreadyRefundedWalletPaise, 'alreadyRefundedWalletPaise');
+
   const remainingRazorpay = Math.max(
     0,
     input.capturedRazorpayPaise - input.alreadyRefundedRazorpayPaise,
@@ -156,7 +235,7 @@ export function calculateRefundWaterfall(input: {
 }
 
 /**
- * Computes billable weight in grams: max(deadWeight, volumetricWeight).
+ * Computes billable weight in grams (F10 validated): max(deadWeight, volumetricWeight).
  * Applies an outer-carton dunnage multiplier (default 1.18 = +18%) for international export cartons.
  */
 export function calculateBillableWeightGrams(input: {
@@ -167,10 +246,25 @@ export function calculateBillableWeightGrams(input: {
   isExport?: boolean;
   exportDunnageMultiplier?: number;
 }): number {
+  assertNonNegativeInt(input.deadWeightGrams, 'deadWeightGrams');
+  if (
+    !Number.isFinite(input.lengthCm) ||
+    !Number.isFinite(input.widthCm) ||
+    !Number.isFinite(input.heightCm) ||
+    input.lengthCm <= 0 ||
+    input.widthCm <= 0 ||
+    input.heightCm <= 0 ||
+    input.deadWeightGrams <= 0
+  ) {
+    throw new Error('INVALID_PARCEL_DIMENSIONS_OR_WEIGHT');
+  }
   const rawVolumetricGrams = Math.ceil(((input.lengthCm * input.widthCm * input.heightCm) / 5000) * 1000);
   const baseBillable = Math.max(input.deadWeightGrams, rawVolumetricGrams);
   if (!input.isExport) return baseBillable;
   const multiplier = input.exportDunnageMultiplier ?? 1.18;
+  if (!Number.isFinite(multiplier) || multiplier < 1 || multiplier > 3) {
+    throw new Error('INVALID_DUNNAGE_MULTIPLIER');
+  }
   return Math.ceil(baseBillable * multiplier);
 }
 

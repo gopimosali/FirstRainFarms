@@ -18,7 +18,8 @@ export function isDeliverableEmail(
 }
 
 /**
- * Normalizes a 10-digit Indian mobile number or E.164 phone string into strict +91XXXXXXXXXX.
+ * Strict Indian mobile E.164 normalization (+91[6-9]XXXXXXXXX) for OTP dispatch.
+ * Rejects non-+91 numbers to eliminate international SMS-toll pumping fraud (S3).
  */
 export function normalizeIndianPhoneE164(raw: string): string {
   const digits = raw.replace(/[^\d]/g, '');
@@ -28,10 +29,21 @@ export function normalizeIndianPhoneE164(raw: string): string {
   if (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.slice(2))) {
     return `+${digits}`;
   }
-  if (raw.startsWith('+') && digits.length >= 10 && digits.length <= 15) {
+  throw new Error('INVALID_INDIAN_MOBILE_NUMBER');
+}
+
+/**
+ * International E.164 normalization strictly for export shipping addresses (NOT OTP login).
+ */
+export function normalizeShippingPhoneE164(raw: string, countryCode: string): string {
+  if (countryCode.toUpperCase() === 'IN') {
+    return normalizeIndianPhoneE164(raw);
+  }
+  const digits = raw.replace(/[^\d]/g, '');
+  if (digits.length >= 8 && digits.length <= 15) {
     return `+${digits}`;
   }
-  throw new Error('INVALID_PHONE_NUMBER');
+  throw new Error('INVALID_SHIPPING_PHONE_NUMBER');
 }
 
 export function buildSyntheticPhoneEmail(phoneE164: string): string {

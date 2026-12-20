@@ -1,4 +1,4 @@
-name: Nightly Encrypted PostgreSQL Backup to Cloudflare R2
+name: Nightly Authenticated Encrypted PostgreSQL 17 Backup to Cloudflare R2
 
 on:
   schedule:
@@ -6,19 +6,28 @@ on:
     - cron: '0 22 * * *'
   workflow_dispatch:
 
+permissions: {}
+
 jobs:
   backup:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
-      - name: Install PostgreSQL 17 client & AWS CLI
+      - name: Install PostgreSQL 17 client (PGDG), age authenticated encryption & AWS CLI
         run: |
+          set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq postgresql-client openssl awscli
+          sudo apt-get install -y -qq curl ca-certificates gnupg lsb-release age awscli
+          curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /usr/share/keyrings/pgdg.gpg
+          echo "deb [signed-by=/usr/share/keyrings/pgdg.gpg] http://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          /usr/lib/postgresql/17/bin/pg_dump --version
 
-      - name: Dump, encrypt (AES-256-CBC PBKDF2), and upload to private Cloudflare R2
+      - name: Dump PG17, encrypt with age public recipient key (authenticated), upload to private Cloudflare R2
         env:
           DIRECT_URL: ${{ secrets.DIRECT_URL }}
-          BACKUP_ENCRYPTION_KEY: ${{ secrets.BACKUP_ENCRYPTION_KEY }}
+          BACKUP_AGE_RECIPIENT: ${{ secrets.BACKUP_AGE_RECIPIENT }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_PRIVATE_BUCKET: ${{ secrets.R2_PRIVATE_BUCKET }}
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -28,14 +37,17 @@ jobs:
           set -euo pipefail
           DATE_TAG=$(date -u +"%Y-%m-%d")
           DUMP_FILE="/tmp/frf-${DATE_TAG}.dump"
-          ENC_FILE="${DUMP_FILE}.enc"
+          AGE_FILE="${DUMP_FILE}.age"
 
-          pg_dump "$DIRECT_URL" --format=custom --no-owner --no-acl -f "$DUMP_FILE"
-          openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -salt \
-            -in "$DUMP_FILE" -out "$ENC_FILE" -pass env:BACKUP_ENCRYPTION_KEY
+          # CI only ever holds the public age recipient key; decrypt private key stays offline
+          /usr/lib/postgresql/17/bin/pg_dump "$DIRECT_URL" --format=custom --no-owner --no-acl -f "$DUMP_FILE"
+          age -r "$BACKUP_AGE_RECIPIENT" -o "$AGE_FILE" "$DUMP_FILE"
+          sha256sum "$AGE_FILE" > "${AGE_FILE}.sha256"
 
-          aws s3 cp "$ENC_FILE" "s3://${R2_PRIVATE_BUCKET}/backups/pg/${DATE_TAG}.dump.enc" \
+          aws s3 cp "$AGE_FILE" "s3://${R2_PRIVATE_BUCKET}/backups/pg/${DATE_TAG}.dump.age" \
+            --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          aws s3 cp "${AGE_FILE}.sha256" "s3://${R2_PRIVATE_BUCKET}/backups/pg/${DATE_TAG}.dump.age.sha256" \
             --endpoint-url "https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
 
-          rm -f "$DUMP_FILE" "$ENC_FILE"
-          echo "Encrypted backup uploaded cleanly: backups/pg/${DATE_TAG}.dump.enc"
+          rm -f "$DUMP_FILE" "$AGE_FILE" "${AGE_FILE}.sha256"
+          echo "Authenticated PG17 backup uploaded: backups/pg/${DATE_TAG}.dump.age"

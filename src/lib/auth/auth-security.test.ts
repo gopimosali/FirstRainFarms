@@ -21,7 +21,7 @@ describe('Auth, Phone-Only Email Guard, RBAC & R2 Upload Security', () => {
   it('normalizes Indian mobile numbers to strict E.164', () => {
     expect(normalizeIndianPhoneE164('98765 43210')).toBe('+919876543210');
     expect(normalizeIndianPhoneE164('+91-9876543210')).toBe('+919876543210');
-    expect(() => normalizeIndianPhoneE164('12345')).toThrow('INVALID_PHONE_NUMBER');
+    expect(() => normalizeIndianPhoneE164('12345')).toThrow('INVALID_INDIAN_MOBILE_NUMBER');
   });
 
   it('rejects unknown permission keys outside ALL_PERMISSIONS', () => {
@@ -65,6 +65,6 @@ describe('Auth, Phone-Only Email Guard, RBAC & R2 Upload Security', () => {
         contentType: 'application/pdf',
         contentLength: 2 * 1024 * 1024,
       }),
-    ).toEqual({ bucket: 'private', extension: 'pdf' });
+    ).toEqual({ bucket: 'private', targetBucketAfterApproval: 'private', extension: 'pdf' });
   });
 });

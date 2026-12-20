@@ -1,0 +1,228 @@
+import { eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { nextStatutoryDocumentNumber } from '@/lib/checkout/engine';
+import { getDb, schema } from '@/lib/db';
+import { getEnv } from '@/lib/env';
+import { executeGuardedMutation } from '@/lib/server/action-wrapper';
+import { calculateRefundWaterfall } from '@/lib/tax/gst';
+
+export const issueRefundSchema = z.object({
+  idempotency_key: z.string().trim().min(8).max(80),
+  order_id: z.string().uuid(),
+  claim_id: z.string().uuid().optional().nullable(),
+  requested_refund_paise: z.number().int().positive(),
+  reason: z.string().trim().min(4).max(200),
+});
+
+async function callRazorpayRefundOutsideTx(input: {
+  razorpayPaymentId: string;
+  amountPaise: number;
+  notes: Record<string, string>;
+}): Promise<string> {
+  const env = getEnv();
+  if (!env.NEXT_PUBLIC_RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) {
+    throw new Error('RAZORPAY_NOT_CONFIGURED');
+  }
+  const auth = Buffer.from(
+    `${env.NEXT_PUBLIC_RAZORPAY_KEY_ID}:${env.RAZORPAY_KEY_SECRET}`,
+  ).toString('base64');
+
+  const res = await fetch(
+    `https://api.razorpay.com/v1/payments/${encodeURIComponent(input.razorpayPaymentId)}/refund`,
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${auth}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        amount: input.amountPaise,
+        speed: 'normal',
+        notes: input.notes,
+      }),
+      signal: AbortSignal.timeout(10000),
+    },
+  );
+  if (!res.ok) {
+    throw new Error(`RAZORPAY_REFUND_HTTP_${res.status}`);
+  }
+  const json = (await res.json()) as { id?: string };
+  if (!json.id) throw new Error('RAZORPAY_REFUND_MISSING_ID');
+  return json.id;
+}
+
+export async function issueOrderRefund(rawInput: unknown) {
+  const step1 = await executeGuardedMutation({
+    permission: 'orders:refund',
+    schema: issueRefundSchema,
+    rawInput,
+    handler: async ({ tx, input, session }) => {
+      const [existing] = await tx
+        .select()
+        .from(schema.refunds)
+        .where(eq(schema.refunds.idempotencyKey, input.idempotency_key))
+        .limit(1);
+      if (existing) {
+        return {
+          data: {
+            refund_id: existing.id,
+            razorpay_amount_paise: existing.razorpayAmountPaise,
+            wallet_amount_paise: existing.walletAmountPaise,
+            razorpay_payment_id: null as string | null,
+            already_existed: true,
+          },
+        };
+      }
+
+      // Lock order row FOR UPDATE to prevent double-refund races
+      await tx.execute(sql`SELECT id FROM public.orders WHERE id = ${input.order_id} FOR UPDATE`);
+      const [order] = await tx
+        .select()
+        .from(schema.orders)
+        .where(eq(schema.orders.id, input.order_id))
+        .limit(1);
+      if (!order) throw new Error('ORDER_NOT_FOUND');
+
+      const priorRefunds = await tx
+        .select()
+        .from(schema.refunds)
+        .where(eq(schema.refunds.orderId, order.id));
+      const alreadyRzp = priorRefunds
+        .filter((r) => r.status !== 'FAILED')
+        .reduce((s, r) => s + r.razorpayAmountPaise, 0);
+      const alreadyWallet = priorRefunds
+        .filter((r) => r.status !== 'FAILED')
+        .reduce((s, r) => s + r.walletAmountPaise, 0);
+
+      const waterfall = calculateRefundWaterfall({
+        requestedRefundPaise: input.requested_refund_paise,
+        capturedRazorpayPaise: order.amountDuePaise,
+        alreadyRefundedRazorpayPaise: alreadyRzp,
+        walletUsedPaise: order.walletUsedPaise,
+        alreadyRefundedWalletPaise: alreadyWallet,
+      });
+
+      // Issue statutory GST Credit Note
+      const { fiscalYear, documentNumber } = await nextStatutoryDocumentNumber(tx, 'CREDIT_NOTE');
+      const [origInvoice] = await tx
+        .select()
+        .from(schema.invoicesAndCreditNotes)
+        .where(eq(schema.invoicesAndCreditNotes.orderId, order.id))
+        .limit(1);
+
+      const [creditNote] = await tx
+        .insert(schema.invoicesAndCreditNotes)
+        .values({
+          documentType: 'CREDIT_NOTE',
+          documentNumber,
+          fiscalYear,
+          orderId: order.id,
+          originalInvoiceId: origInvoice?.id ?? null,
+          destinationCountryCode: order.destinationCountryCode,
+          placeOfSupplyState: origInvoice?.placeOfSupplyState ?? order.destinationCountryCode,
+          placeOfSupplyStateCode: origInvoice?.placeOfSupplyStateCode ?? null,
+          originState: origInvoice?.originState ?? 'Andhra Pradesh',
+          originStateCode: origInvoice?.originStateCode ?? '37',
+          taxableTotalPaise: input.requested_refund_paise,
+          cgstTotalPaise: 0,
+          sgstTotalPaise: 0,
+          igstTotalPaise: 0,
+          grandTotalPaise: input.requested_refund_paise,
+          pdfR2Key: `credit_notes/${fiscalYear}/${documentNumber.replace(/\//g, '-')}.pdf`,
+        })
+        .returning();
+
+      const [refundRow] = await tx
+        .insert(schema.refunds)
+        .values({
+          idempotencyKey: input.idempotency_key,
+          orderId: order.id,
+          claimId: input.claim_id ?? null,
+          creditNoteId: creditNote?.id ?? null,
+          razorpayAmountPaise: waterfall.razorpayRefundPaise,
+          walletAmountPaise: waterfall.walletRefundPaise,
+          status: waterfall.razorpayRefundPaise > 0 ? 'INITIATED' : 'PROCESSED',
+          reason: input.reason,
+          createdBy: session.user.id,
+          processedAt: waterfall.razorpayRefundPaise === 0 ? new Date() : null,
+        })
+        .returning();
+
+      // Credit customer wallet immediately for wallet waterfall portion
+      if (waterfall.walletRefundPaise > 0 && order.userId) {
+        await tx.insert(schema.customerWalletEntries).values({
+          userId: order.userId,
+          entryType: 'CLAIM_CREDIT',
+          amountPaise: waterfall.walletRefundPaise,
+          referenceType: 'REFUND',
+          referenceId: refundRow!.id,
+          createdBy: session.user.id,
+        });
+      }
+
+      const nextRefundedTotal = order.refundedTotalPaise + input.requested_refund_paise;
+      const nextPayStatus =
+        nextRefundedTotal >= order.grandTotalPaise ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
+
+      await tx
+        .update(schema.orders)
+        .set({
+          refundedTotalPaise: nextRefundedTotal,
+          paymentStatus: nextPayStatus,
+        })
+        .where(eq(schema.orders.id, order.id));
+
+      return {
+        data: {
+          refund_id: refundRow!.id,
+          razorpay_amount_paise: waterfall.razorpayRefundPaise,
+          wallet_amount_paise: waterfall.walletRefundPaise,
+          razorpay_payment_id: order.razorpayPaymentId,
+          already_existed: false,
+        },
+        audit: {
+          action: 'ORDER_REFUND_ISSUED',
+          entityType: 'ORDER',
+          entityId: order.id,
+          after: {
+            refund_id: refundRow!.id,
+            credit_note: documentNumber,
+            razorpay_amount_paise: waterfall.razorpayRefundPaise,
+            wallet_amount_paise: waterfall.walletRefundPaise,
+            reason: input.reason,
+          },
+        },
+      };
+    },
+  });
+
+  if (!step1.ok) return step1;
+
+  // Call Razorpay Refund API strictly OUTSIDE the DB transaction
+  if (
+    !step1.data.already_existed &&
+    step1.data.razorpay_amount_paise > 0 &&
+    step1.data.razorpay_payment_id
+  ) {
+    const db = getDb();
+    try {
+      const rzpRefundId = await callRazorpayRefundOutsideTx({
+        razorpayPaymentId: step1.data.razorpay_payment_id,
+        amountPaise: step1.data.razorpay_amount_paise,
+        notes: { refund_id: step1.data.refund_id },
+      });
+      await db
+        .update(schema.refunds)
+        .set({ razorpayRefundId: rzpRefundId })
+        .where(eq(schema.refunds.id, step1.data.refund_id));
+    } catch {
+      await db
+        .update(schema.refunds)
+        .set({ status: 'FAILED' })
+        .where(eq(schema.refunds.id, step1.data.refund_id));
+      return { ok: false, code: 'RAZORPAY_REFUND_FAILED', error: 'Razorpay refund API call failed' };
+    }
+  }
+
+  return step1;
+}

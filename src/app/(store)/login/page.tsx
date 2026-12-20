@@ -1,0 +1,166 @@
+'use client';
+
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { ArrowRight, Lock, Phone, ShieldCheck } from 'lucide-react';
+import { useState } from 'react';
+
+export default function LoginPage() {
+  const router = useRouter();
+  const [phone, setPhone] = useState('');
+  const [otp, setOtp] = useState('');
+  const [step, setStep] = useState<'phone' | 'otp'>('phone');
+  const [phoneE164, setPhoneE164] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSendOtp(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await fetch('/api/auth/otp/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone }),
+      });
+      const data = (await res.json()) as { ok?: boolean; phone_e164?: string; error?: string };
+      if (!res.ok || !data.ok) {
+        setError(data.error ?? 'Could not send OTP.');
+        return;
+      }
+      setPhoneE164(data.phone_e164 ?? phone);
+      setStep('otp');
+    } catch {
+      setError('Network error sending OTP.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleVerifyOtp(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      const res = await fetch('/api/auth/phone-number/verify', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phoneNumber: phoneE164, code: otp }),
+      });
+      if (!res.ok) {
+        setError('Invalid or expired OTP code. Please try again.');
+        return;
+      }
+      router.push('/account');
+      router.refresh();
+    } catch {
+      setError('Network error verifying OTP.');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-md px-4 py-12 sm:px-6 lg:py-16">
+      <div className="frf-paper-card rounded-3xl p-6 sm:p-8">
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-frf-terracotta">
+          First Rain Farms Account
+        </p>
+        <h1 className="mt-2 font-heading text-2xl font-bold text-frf-forest sm:text-3xl">
+          Sign In to Your Pantry
+        </h1>
+        <p className="mt-2 text-sm text-frf-forest/75">
+          Track orders, view GST invoices, and use your First Rain Wallet credits.
+        </p>
+
+        {error && (
+          <div className="mt-4 rounded-2xl border border-frf-terracotta/40 bg-frf-terracotta/10 px-4 py-3 text-xs font-medium text-frf-terracotta">
+            {error}
+          </div>
+        )}
+
+        {step === 'phone' ? (
+          <form onSubmit={handleSendOtp} className="mt-6 space-y-4">
+            <label className="block">
+              <span className="text-xs font-semibold text-frf-forest">
+                Indian Mobile Number (WhatsApp / SMS OTP)
+              </span>
+              <div className="relative mt-1.5">
+                <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-frf-forest/50" />
+                <input
+                  required
+                  type="tel"
+                  inputMode="numeric"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="10-digit mobile (e.g. 9876543210)"
+                  className="h-12 w-full rounded-xl border border-frf-forest/20 bg-white pl-10 pr-4 text-sm text-frf-forest focus:border-frf-terracotta focus:outline-none"
+                />
+              </div>
+            </label>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-frf-forest px-6 text-sm font-semibold text-frf-cream transition-colors hover:bg-frf-terracotta disabled:opacity-50"
+            >
+              {loading ? 'Sending OTP…' : 'Send WhatsApp / SMS OTP'}
+              <ArrowRight className="h-4 w-4" />
+            </button>
+          </form>
+        ) : (
+          <form onSubmit={handleVerifyOtp} className="mt-6 space-y-4">
+            <p className="text-xs text-frf-forest/75">
+              Enter the 6-digit code sent to <strong>{phoneE164}</strong>.
+            </p>
+            <input
+              required
+              type="text"
+              inputMode="numeric"
+              maxLength={6}
+              value={otp}
+              onChange={(e) => setOtp(e.target.value)}
+              placeholder="6-digit OTP"
+              className="h-12 w-full rounded-xl border border-frf-forest/20 bg-white px-4 text-center font-mono text-lg tracking-[0.35em] text-frf-forest focus:border-frf-terracotta focus:outline-none"
+            />
+            <button
+              type="submit"
+              disabled={loading}
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-frf-forest px-6 text-sm font-semibold text-frf-cream hover:bg-frf-terracotta disabled:opacity-50"
+            >
+              <Lock className="h-4 w-4" />
+              {loading ? 'Verifying…' : 'Verify & Sign In'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setStep('phone')}
+              className="w-full text-xs font-semibold text-frf-forest/70 underline"
+            >
+              Change mobile number
+            </button>
+          </form>
+        )}
+
+        <div className="my-6 flex items-center gap-3 text-xs text-frf-forest/45">
+          <span className="h-px flex-1 bg-frf-forest/15" />
+          <span>or</span>
+          <span className="h-px flex-1 bg-frf-forest/15" />
+        </div>
+
+        <Link
+          href="/api/auth/sign-in/social?provider=google&callbackURL=/account"
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-frf-forest/25 bg-white px-6 text-sm font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
+        >
+          Continue with Google (Customers, Staff &amp; Farmers)
+        </Link>
+
+        <p className="mt-5 flex items-center justify-center gap-1.5 text-[11px] text-frf-forest/65">
+          <ShieldCheck className="h-3.5 w-3.5 text-frf-sage" />
+          Database-backed sessions · Protected by Turnstile
+        </p>
+      </div>
+    </div>
+  );
+}

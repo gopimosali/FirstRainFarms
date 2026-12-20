@@ -12,7 +12,7 @@ import { useDeliveryContextStore } from '@/stores/delivery-context-store';
 export function ProductCard({ product }: { product: StorefrontProduct }) {
   const [selectedVariantId, setSelectedVariantId] = useState(product.variants[0]?.id ?? '');
   const destinationCountry = useDeliveryContextStore((s) => s.destination_country_code);
-  const { items, setItems, openDrawer } = useCartDrawerStore();
+  const { addItemToServer, openDrawer } = useCartDrawerStore();
 
   const selectedVariant =
     product.variants.find((v) => v.id === selectedVariantId) ?? product.variants[0];
@@ -35,31 +35,9 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
         )
       : 0;
 
-  function handleQuickAdd() {
+  async function handleQuickAdd() {
     if (!selectedVariant || isBlockedInCountry || availableQty <= 0) return;
-    const existing = items.find((i) => i.variant_id === selectedVariant.id);
-    if (existing) {
-      setItems(
-        items.map((i) =>
-          i.variant_id === selectedVariant.id ? { ...i, quantity: i.quantity + 1 } : i,
-        ),
-      );
-    } else {
-      setItems([
-        ...items,
-        {
-          variant_id: selectedVariant.id,
-          product_slug: product.slug,
-          title: product.title,
-          variant_label: selectedVariant.label,
-          sku: selectedVariant.sku,
-          image_url: selectedVariant.imageUrl ?? product.imageUrls[0] ?? null,
-          unit_price_paise: selectedVariant.salePricePaise,
-          quantity: 1,
-          is_export_eligible: product.isExportEligible,
-        },
-      ]);
-    }
+    await addItemToServer({ variant_id: selectedVariant.id, sku: selectedVariant.sku, quantity: 1 });
     openDrawer();
   }
 

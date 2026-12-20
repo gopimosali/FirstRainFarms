@@ -1,5 +1,8 @@
-import { and, asc, eq, gte, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, gte, inArray, isNull, sql } from 'drizzle-orm';
+import { unstable_cache } from 'next/cache';
 import { getDb, schema } from '@/lib/db';
+import { isProdRuntime } from '@/lib/env';
+import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 import {
   CORE_CATEGORIES,
   SAMPLE_PRODUCTS,
@@ -20,15 +23,69 @@ export interface CatalogFilterInput {
   sort_by?: 'featured' | 'price_asc' | 'price_desc' | 'newest';
 }
 
+// Common Indian food spelling synonyms for tolerant catalog search
+const SEARCH_SYNONYMS: Record<string, string> = {
+  haldi: 'turmeric',
+  ghi: 'ghee',
+  tuppa: 'ghee',
+  neyyi: 'ghee',
+  korralu: 'foxtail',
+  achaar: 'pickle',
+  achar: 'pickle',
+  pachadi: 'pickle',
+  peanut: 'groundnut',
+};
+
+function expandSearchQuery(raw: string): string {
+  const trimmed = raw.trim().toLowerCase();
+  return trimmed
+    .split(/\s+/)
+    .map((tok) => SEARCH_SYNONYMS[tok] ?? tok)
+    .join(' ');
+}
+
 function hasDatabaseConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.startsWith('postgres'));
 }
 
-async function fetchProductsFromDb(): Promise<StorefrontProduct[]> {
-  const db = getDb();
-  const todayIso = new Date().toISOString().slice(0, 10);
+function isSampleFallbackPermitted(): boolean {
+  if (process.env.CATALOG_SAMPLE_FALLBACK === '1') return true;
+  // S4: NEVER serve sample products silently in production runtime
+  return !isProdRuntime();
+}
 
-  // Mandatory FSSAI Expiry Hard-Gate + Approved + Soft-delete filter
+async function fetchProductsFromDbRaw(options?: {
+  searchQuery?: string;
+  categorySlug?: string | null;
+}): Promise<StorefrontProduct[]> {
+  const db = getDb();
+  // F4: Always derive todayIso in Asia/Kolkata (IST)
+  const todayIst = getTodayIstIso();
+
+  const whereClauses = [
+    eq(schema.products.approvalStatus, 'APPROVED'),
+    isNull(schema.products.deletedAt),
+    eq(schema.vendors.status, 'ACTIVE'),
+    gte(schema.vendors.fssaiExpiresAt, todayIst),
+  ];
+
+  if (options?.categorySlug && options.categorySlug !== 'all') {
+    whereClauses.push(eq(schema.categories.slug, options.categorySlug));
+  }
+
+  if (options?.searchQuery && options.searchQuery.trim().length > 0) {
+    const expanded = expandSearchQuery(options.searchQuery);
+    // F5: Push search into PostgreSQL using tsvector + extensions.similarity (pg_trgm)
+    whereClauses.push(
+      sql`(
+        ${schema.products.searchVector} @@ websearch_to_tsquery('english', ${expanded})
+        OR extensions.similarity(${schema.products.title}, ${expanded}) > 0.22
+        OR ${schema.products.title} ILIKE ${'%' + expanded + '%'}
+        OR ${schema.products.villageOrigin} ILIKE ${'%' + expanded + '%'}
+      )`,
+    );
+  }
+
   const rows = await db
     .select({
       product: schema.products,
@@ -38,17 +95,16 @@ async function fetchProductsFromDb(): Promise<StorefrontProduct[]> {
     .from(schema.products)
     .innerJoin(schema.categories, eq(schema.products.categoryId, schema.categories.id))
     .innerJoin(schema.vendors, eq(schema.products.vendorId, schema.vendors.id))
-    .where(
-      and(
-        eq(schema.products.approvalStatus, 'APPROVED'),
-        isNull(schema.products.deletedAt),
-        eq(schema.vendors.status, 'ACTIVE'),
-        gte(schema.vendors.fssaiExpiresAt, todayIso),
-      ),
-    )
+    .where(and(...whereClauses))
     .orderBy(asc(schema.products.title));
 
   if (rows.length === 0) return [];
+
+  // F5: Scope variant & batch queries strictly to the matched approved product IDs
+  const productIds = rows.map((r) => r.product.id);
+  const minShippableByProduct = new Map<string, number>(
+    rows.map((r) => [r.product.id, r.product.minShippableDays]),
+  );
 
   const variantRows = await db
     .select({
@@ -60,16 +116,40 @@ async function fetchProductsFromDb(): Promise<StorefrontProduct[]> {
       schema.shippingProfiles,
       eq(schema.productVariants.shippingProfileId, schema.shippingProfiles.id),
     )
-    .where(eq(schema.productVariants.isActive, true));
+    .where(
+      and(
+        eq(schema.productVariants.isActive, true),
+        inArray(schema.productVariants.productId, productIds),
+      ),
+    );
 
+  if (variantRows.length === 0) return [];
+
+  const variantIds = variantRows.map((v) => v.variant.id);
+  const productIdByVariant = new Map(variantRows.map((v) => [v.variant.id, v.variant.productId]));
+
+  // F3: Only load ACTIVE batches with positive stock AND expiry > todayIst
   const batchRows = await db
     .select()
     .from(schema.productBatches)
-    .where(and(eq(schema.productBatches.status, 'ACTIVE'), sql`(on_hand - reserved) > 0`))
+    .where(
+      and(
+        eq(schema.productBatches.status, 'ACTIVE'),
+        inArray(schema.productBatches.variantId, variantIds),
+        gt(schema.productBatches.expiryDate, todayIst),
+        sql`(on_hand - reserved) > 0`,
+      ),
+    )
     .orderBy(asc(schema.productBatches.expiryDate));
 
   const batchesByVariant = new Map<string, StorefrontBatch[]>();
   for (const b of batchRows) {
+    const productId = productIdByVariant.get(b.variantId);
+    const minDays = productId ? (minShippableByProduct.get(productId) ?? 15) : 15;
+    // F3: Match FEFO checkout rule — exclude batches expiring within minShippableDays
+    const minExpiryIso = addDaysIso(todayIst, minDays);
+    if (b.expiryDate <= minExpiryIso) continue;
+
     const list = batchesByVariant.get(b.variantId) ?? [];
     list.push({
       id: b.id,
@@ -106,56 +186,81 @@ async function fetchProductsFromDb(): Promise<StorefrontProduct[]> {
     variantsByProduct.set(variant.productId, list);
   }
 
-  return rows.map(({ product, category, vendor }) => ({
-    id: product.id,
-    slug: product.slug,
-    title: product.title,
-    subtitle: product.subtitle ?? '',
-    descriptionMd: product.descriptionMd,
-    ingredients: product.ingredients,
-    shelfLifeDays: product.shelfLifeDays,
-    minShippableDays: product.minShippableDays,
-    minShippableDaysIntl: product.minShippableDaysIntl,
-    isExportEligible: product.isExportEligible,
-    restrictedCountryCodes: product.restrictedCountryCodes ?? [],
-    exportHsCode: product.exportHsCode,
-    storageInstructions: product.storageInstructions ?? '',
-    villageOrigin: product.villageOrigin,
-    stateOrigin: product.stateOrigin,
-    fssaiLicenseNo: product.fssaiLicenseNo ?? vendor.fssaiLicenseNo,
-    imageUrls: product.imageUrlsJson ?? [],
-    categorySlug: category.slug,
-    categoryName: category.name,
-    vendorName: vendor.businessName,
-    vendorVillageStory: vendor.originStoryMd ?? '',
-    variants: variantsByProduct.get(product.id) ?? [],
-  }));
+  // F6: Exclude products with zero active variants so price math never produces Infinity
+  return rows
+    .map(({ product, category, vendor }) => ({
+      id: product.id,
+      slug: product.slug,
+      title: product.title,
+      subtitle: product.subtitle ?? '',
+      descriptionMd: product.descriptionMd,
+      ingredients: product.ingredients,
+      shelfLifeDays: product.shelfLifeDays,
+      minShippableDays: product.minShippableDays,
+      minShippableDaysIntl: product.minShippableDaysIntl,
+      isExportEligible: product.isExportEligible,
+      restrictedCountryCodes: product.restrictedCountryCodes ?? [],
+      exportHsCode: product.exportHsCode,
+      storageInstructions: product.storageInstructions ?? '',
+      villageOrigin: product.villageOrigin,
+      stateOrigin: product.stateOrigin,
+      fssaiLicenseNo: product.fssaiLicenseNo ?? vendor.fssaiLicenseNo,
+      imageUrls: product.imageUrlsJson ?? [],
+      categorySlug: category.slug,
+      categoryName: category.name,
+      vendorName: vendor.businessName,
+      vendorVillageStory: vendor.originStoryMd ?? '',
+      variants: variantsByProduct.get(product.id) ?? [],
+    }))
+    .filter((p) => p.variants.length > 0);
 }
+
+const getCachedAllApprovedProducts = unstable_cache(
+  async () => fetchProductsFromDbRaw(),
+  ['catalog-approved-products'],
+  { revalidate: 120, tags: ['catalog'] },
+);
 
 export async function getAllApprovedProducts(): Promise<StorefrontProduct[]> {
   if (!hasDatabaseConfigured()) {
-    return SAMPLE_PRODUCTS;
+    if (isSampleFallbackPermitted()) return SAMPLE_PRODUCTS;
+    throw new Error('CATALOG_DATABASE_UNCONFIGURED');
   }
   try {
-    const live = await fetchProductsFromDb();
-    return live.length > 0 ? live : SAMPLE_PRODUCTS;
-  } catch {
-    // Allow build/static prerendering when DB isn't reachable in CI
-    return SAMPLE_PRODUCTS;
+    return await getCachedAllApprovedProducts();
+  } catch (err) {
+    if (isSampleFallbackPermitted()) {
+      return SAMPLE_PRODUCTS;
+    }
+    throw err;
   }
 }
 
 export async function queryCatalogProducts(
   filters: CatalogFilterInput,
 ): Promise<StorefrontProduct[]> {
-  const all = await getAllApprovedProducts();
+  let base: StorefrontProduct[];
+  if (hasDatabaseConfigured() && (filters.search_query?.trim() || (filters.category_slug && filters.category_slug !== 'all'))) {
+    try {
+      base = await fetchProductsFromDbRaw({
+        searchQuery: filters.search_query,
+        categorySlug: filters.category_slug,
+      });
+    } catch (err) {
+      if (!isSampleFallbackPermitted()) throw err;
+      base = SAMPLE_PRODUCTS;
+    }
+  } else {
+    base = await getAllApprovedProducts();
+  }
 
-  let list = all.filter((p) => {
+  let list = base.filter((p) => {
+    if (p.variants.length === 0) return false;
     if (filters.category_slug && filters.category_slug !== 'all' && p.categorySlug !== filters.category_slug) {
       return false;
     }
-    if (filters.search_query && filters.search_query.trim().length > 0) {
-      const q = filters.search_query.trim().toLowerCase();
+    if (filters.search_query && filters.search_query.trim().length > 0 && !hasDatabaseConfigured()) {
+      const q = expandSearchQuery(filters.search_query);
       const hay = `${p.title} ${p.subtitle} ${p.ingredients} ${p.villageOrigin} ${p.categoryName}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }

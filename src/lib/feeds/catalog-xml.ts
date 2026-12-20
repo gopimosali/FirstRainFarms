@@ -1,4 +1,5 @@
 import { getAllApprovedProducts } from '@/lib/catalog/queries';
+import { stripMarkdownToPlainText } from '@/lib/security/safe-json';
 
 function escapeXml(value: string): string {
   return value
@@ -26,19 +27,28 @@ export async function buildCommerceCatalogXml(feedTitle: string): Promise<string
       const imagePath = variant.imageUrl ?? product.imageUrls[0] ?? '/og-social-preview.jpg';
       const imageUrl = imagePath.startsWith('http') ? imagePath : `${baseUrl}${imagePath}`;
       const productUrl = `${baseUrl}/products/${product.slug}?variant_sku=${encodeURIComponent(variant.sku)}`;
-      const priceInr = `${(variant.salePricePaise / 100).toFixed(2)} INR`;
+
+      // F18: Send MRP as g:price and discounted price as g:sale_price; strip Markdown; include MPN + identifier_exists
+      const mrpInr = `${(variant.mrpPaise / 100).toFixed(2)} INR`;
+      const saleInr = `${(variant.salePricePaise / 100).toFixed(2)} INR`;
+      const hasDiscount = variant.salePricePaise < variant.mrpPaise;
+      const plainDescription = stripMarkdownToPlainText(
+        `${product.subtitle}. Origin: ${product.villageOrigin}, ${product.stateOrigin}. ${product.descriptionMd}`,
+      );
 
       itemsXml.push(`    <item>
       <g:id>${escapeXml(variant.sku)}</g:id>
       <g:item_group_id>${escapeXml(product.slug)}</g:item_group_id>
+      <g:mpn>${escapeXml(variant.sku)}</g:mpn>
+      <g:identifier_exists>no</g:identifier_exists>
       <g:title>${escapeXml(`${product.title} — ${variant.label}`)}</g:title>
-      <g:description>${escapeXml(`${product.subtitle}. Origin: ${product.villageOrigin}, ${product.stateOrigin}. ${product.descriptionMd}`)}</g:description>
+      <g:description>${escapeXml(plainDescription)}</g:description>
       <g:link>${escapeXml(productUrl)}</g:link>
       <g:image_link>${escapeXml(imageUrl)}</g:image_link>
       <g:brand>First Rain Farms</g:brand>
       <g:condition>new</g:condition>
       <g:availability>in stock</g:availability>
-      <g:price>${escapeXml(priceInr)}</g:price>
+      <g:price>${escapeXml(mrpInr)}</g:price>${hasDiscount ? `\n      <g:sale_price>${escapeXml(saleInr)}</g:sale_price>` : ''}
       <g:product_type>${escapeXml(product.categoryName)}</g:product_type>
     </item>`);
     }

@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm';
 import {
   bigint,
   boolean,
+  char,
   check,
   date,
   index,
@@ -30,6 +31,7 @@ export const vendors = pgTable(
     village: varchar('village', { length: 120 }).notNull(),
     district: varchar('district', { length: 120 }).notNull(),
     state: varchar('state', { length: 100 }).notNull(),
+    stateCode: char('state_code', { length: 2 }).notNull().default('37'),
     pickupPincode: varchar('pickup_pincode', { length: 10 }).notNull(),
     pickupAddress: jsonb('pickup_address').$type<Record<string, unknown>>().notNull(),
     originStoryMd: text('origin_story_md'),

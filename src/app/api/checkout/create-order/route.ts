@@ -1,0 +1,64 @@
+import { NextResponse } from 'next/server';
+import { getFreshSessionWithPermissions, signGuestCookieValue } from '@/lib/auth/guards';
+import { createOrderInputSchema, createPrepaidOrder } from '@/lib/checkout/engine';
+import { getGuestCookieSecrets, isProdRuntime } from '@/lib/env';
+import { checkSlidingLimit } from '@/lib/security/rate-limit';
+
+export const dynamic = 'force-dynamic';
+
+export async function POST(request: Request) {
+  const ip =
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
+    request.headers.get('x-real-ip') ??
+    'unknown';
+
+  const rl = await checkSlidingLimit({
+    prefix: 'checkout:create',
+    identifier: ip,
+    requests: 20,
+    window: '10 m',
+  });
+  if (!rl.allowed) {
+    return NextResponse.json({ error: 'Too many checkout attempts. Please wait.' }, { status: 429 });
+  }
+
+  const body = await request.json().catch(() => null);
+  const parsed = createOrderInputSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; ') },
+      { status: 400 },
+    );
+  }
+
+  try {
+    const session = await getFreshSessionWithPermissions().catch(() => null);
+    const result = await createPrepaidOrder(parsed.data, session?.user?.id ?? null);
+
+    const res = NextResponse.json(result, { status: 201 });
+    // Sign short-lived HttpOnly guest order cookie so order-success polling works safely without login
+    const secrets = getGuestCookieSecrets();
+    const signedOrderCookie = signGuestCookieValue(result.order_id, secrets.current, {
+      ttlSeconds: 60 * 60 * 24 * 7,
+    });
+    res.cookies.set('frf_guest_order', signedOrderCookie, {
+      httpOnly: true,
+      secure: isProdRuntime(),
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 60 * 60 * 24 * 7,
+    });
+    return res;
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'CHECKOUT_FAILED';
+    const status =
+      message.startsWith('OUT_OF_STOCK') ||
+      message.startsWith('CONCURRENT_OUT_OF_STOCK') ||
+      message.startsWith('INVALID_') ||
+      message.startsWith('COUPON_') ||
+      message.startsWith('EXPORT_')
+        ? 422
+        : 500;
+    return NextResponse.json({ error: message }, { status });
+  }
+}
