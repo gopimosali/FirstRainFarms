@@ -285,7 +285,7 @@ export function CartDrawer() {
 
           <p className="mt-2 flex items-center justify-center gap-1.5 text-[11px] text-frf-forest/65">
             <ShieldCheck className="h-3.5 w-3.5 text-frf-sage" />
-            UPI · Cards · Wallet · 48h Freshness &amp; Safe-Delivery Promise
+            UPI · Cards · Wallet · 48-Hour Easy Replacement
           </p>
         </div>
       </aside>

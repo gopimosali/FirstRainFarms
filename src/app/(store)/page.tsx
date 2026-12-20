@@ -11,12 +11,12 @@ import { getAllApprovedProducts } from '@/lib/catalog/queries';
 export const revalidate = 300; // ISR storefront refresh
 
 const MARQUEE_ITEMS = [
-  'Hand-Churned A2 Bilona Ghee',
-  '100% QR Batch Traceable',
-  'Wood-Pressed Under 42°C',
-  'Direct From Verified Indian Villages',
-  'Weekly Friday Global Dispatch',
-  '48-Hour Freshness & Safe-Delivery Promise',
+  'Pure Cow Ghee',
+  'QR Code on Every Pack',
+  'Cold-Pressed Village Oils',
+  'Direct From Indian Farmers',
+  'Worldwide Shipping Every Friday',
+  '48-Hour Easy Replacement Promise',
 ];
 
 const QUICK_CATEGORIES = [
@@ -148,11 +148,11 @@ export default async function HomePage() {
               <div className="mt-6 space-y-3 text-sm text-frf-forest/85">
                 <p className="flex items-center gap-2.5">
                   <Sprout className="h-4.5 w-4.5 shrink-0 text-frf-terracotta" />
-                  Verified village producers operating under First Rain quality standards
+                  Sourced directly from trusted village farmers
                 </p>
                 <p className="flex items-center gap-2.5">
                   <ShieldCheck className="h-4.5 w-4.5 shrink-0 text-frf-terracotta" />
-                  Zero auto-restock on returned food · 48-hour freshness &amp; safe-delivery promise
+                  Safe packing · Easy 48-hour replacement if anything arrives damaged
                 </p>
               </div>
             </div>
@@ -191,12 +191,12 @@ export default async function HomePage() {
               className="h-28 w-auto"
             />
             <h2 className="mt-4 font-heading text-2xl font-bold text-frf-forest sm:text-3xl">
-              Pure Harvests, Fair Village Livelihoods
+              Pure Food for Your Family, Fair Pay for Farmers
             </h2>
             <p className="mt-3 text-sm leading-relaxed text-frf-forest/80">
-              We partner directly with small village cooperatives across Andhra Pradesh, Tamil
-              Nadu, and Karnataka—eliminating multi-layer mandi middlemen so farmers earn fairly
-              and your family eats food as honest as the first monsoon rain.
+              We buy directly from village farmers across Andhra Pradesh, Tamil Nadu, and
+              Karnataka—removing middlemen so farmers earn a fair price and your family gets fresh,
+              honest food.
             </p>
           </div>
         </div>

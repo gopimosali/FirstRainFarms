@@ -30,15 +30,15 @@ export function ExportCountdownBand() {
         <div className="grid items-center gap-10 lg:grid-cols-12">
           <div className="lg:col-span-7">
             <p className="frf-ornament text-xs font-semibold uppercase tracking-[0.2em] text-frf-ochre">
-              Weekly Consolidated Export
+              Worldwide Shipping
             </p>
             <h2 className="mt-3 font-heading text-2xl font-bold leading-snug text-frf-cream sm:text-4xl">
-              From Indian Villages to Family Kitchens Worldwide — Every Friday.
+              Shipped Fresh to Families Abroad — Every Friday.
             </h2>
             <p className="mt-3 max-w-xl text-sm leading-relaxed text-frf-cream/80 sm:text-base">
-              We consolidate all international orders at our central hub every Wednesday (23:59
-              IST), pack staples in leak-proof export tins, pouches &amp; protective cartons, and
-              dispatch together on Friday with zero-rated LUT customs documentation.
+              We collect all international orders by Wednesday night (11:59 PM IST), pack them
+              safely at our hub, and ship them together every Friday to the US, UK, UAE, Canada,
+              and more.
             </p>
 
             <div className="mt-6 flex flex-wrap gap-3">
@@ -54,14 +54,14 @@ export function ExportCountdownBand() {
               >
                 <Globe className="h-4 w-4" />
                 {isExport
-                  ? `Browsing ${destination_country_code} Export (Switch to India)`
-                  : 'Switch to International Mode'}
+                  ? `Shipping to ${destination_country_code} (Switch to India)`
+                  : 'Shop for Delivery Abroad'}
               </button>
               <Link
                 href="/collections/all?shipping_type=intl_export"
                 className="inline-flex min-h-12 items-center rounded-full border border-frf-cream/30 px-6 text-sm font-semibold text-frf-cream transition-colors hover:border-frf-ochre hover:text-frf-ochre"
               >
-                Shop Export-Cleared Staples
+                View International Products
               </Link>
             </div>
           </div>
@@ -74,13 +74,13 @@ export function ExportCountdownBand() {
                   <Plane className="h-5 w-5 text-frf-ochre" />
                   <div>
                     <p className="text-[11px] uppercase tracking-wider text-frf-ochre">
-                      Next Open Batch
+                      Next Friday Shipment
                     </p>
                     <p className="font-mono text-sm font-bold text-frf-cream">INTL-2026-W52</p>
                   </div>
                 </div>
                 <span className="rounded-full bg-frf-ochre/20 px-3 py-1 text-xs font-bold text-frf-ochre">
-                  Cutoff: Wed 23:59 IST
+                  Order by Wed 11:59 PM IST
                 </span>
               </div>
 
@@ -105,11 +105,11 @@ export function ExportCountdownBand() {
               <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-frf-cream/15 pt-4 text-[11px] text-frf-cream/75">
                 <p className="inline-flex items-center gap-1.5">
                   <PackageCheck className="h-3.5 w-3.5 text-frf-ochre" />
-                  75–90d FEFO Shelf-Life
+                  Fresh Long Shelf Life
                 </p>
                 <p className="inline-flex items-center gap-1.5">
                   <ShieldCheck className="h-3.5 w-3.5 text-frf-ochre" />
-                  0% GST Export (LUT)
+                  No Indian GST Charged
                 </p>
               </div>
             </div>

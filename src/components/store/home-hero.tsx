@@ -63,7 +63,7 @@ export function HomeHero() {
               <p className="text-[11px] text-frf-cream/75">{copy.hero.metricTrace}</p>
             </div>
             <div>
-              <p className="font-heading text-lg font-bold text-frf-ochre sm:text-xl">FEFO</p>
+              <p className="font-heading text-lg font-bold text-frf-ochre sm:text-xl">Fresh</p>
               <p className="text-[11px] text-frf-cream/75">{copy.hero.metricFefo}</p>
             </div>
             <div>

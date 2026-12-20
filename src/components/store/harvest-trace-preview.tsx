@@ -61,10 +61,10 @@ export function HarvestTracePreview() {
           </div>
           <div>
             <p className="text-[11px] font-bold uppercase tracking-widest text-frf-terracotta">
-              Live Harvest Ledger
+              Batch Check
             </p>
             <h3 className="font-heading text-lg font-bold text-frf-forest">
-              Batch Traceability Certificate
+              Where This Pack Came From
             </h3>
           </div>
         </div>
@@ -151,7 +151,7 @@ export function HarvestTracePreview() {
             href={`/batch/${current.batchCode}`}
             className="mt-4 inline-flex min-h-10 w-full items-center justify-center rounded-full bg-frf-terracotta px-4 text-xs font-semibold text-frf-cream transition-colors hover:bg-frf-forest"
           >
-            Open Full Certificate →
+            View Full Details →
           </Link>
         </div>
       </div>

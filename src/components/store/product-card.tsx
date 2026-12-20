@@ -171,7 +171,7 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
               )}
             </div>
             <p className="text-[10px] text-frf-forest/60">
-              {isExport ? '0% GST · Weekly Flight' : 'Incl. GST · FEFO Fresh'}
+              {isExport ? 'Ships every Friday' : 'Price includes GST'}
             </p>
           </div>
 
