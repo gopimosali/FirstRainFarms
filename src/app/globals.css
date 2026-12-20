@@ -24,6 +24,9 @@
   --frf-terracotta: #A65A38;
   --frf-sage: #6E8473;
   --frf-ochre: #C98A4B;
+  --font-libre-baskerville: 'Libre Baskerville';
+  --font-dm-sans: 'DM Sans';
+  --font-lora: 'Lora';
 }
 
 html {
