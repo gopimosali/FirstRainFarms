@@ -1,20 +1,29 @@
 # Module 15: Background Jobs, Observability & Security
 
-## 1. Background Jobs & Cron Schedule
+## 1. Unified Background Jobs & Inngest Cron Schedule
 
-Offload slow or external-API work from user requests using **Inngest** or **Upstash QStash** (plus Vercel Cron for scheduled sweeps; every cron route verifies `Authorization: Bearer ${CRON_SECRET}`):
+Run both event-driven async jobs and all scheduled sweeps inside **Inngest** (`/api/inngest`) for automatic retries, `LIMIT 50` step batching (no 60s serverless timeouts), and dead-letter alerting. **Never write `audit_logs` or `notification_logs` rows on no-op cron ticks** (protects Supabase storage):
 
-| Job / Cron | Trigger | Responsibility |
+| Job / Inngest Cron | Trigger | Responsibility |
 | :--- | :--- | :--- |
-| `order.post_payment` | Razorpay `payment.captured` (or 100% wallet checkout) | Generate sequential GST PDF invoice, upload to private R2, record in `invoices_and_credit_notes`, send WhatsApp + Resend receipt, alert vendors. |
+| `order.post_payment` | Razorpay `payment.captured` (or 100% wallet checkout) | Generate gap-free GST or LUT Export PDF invoice (`fiscal_counters`), upload to private R2, record in `invoices_and_credit_notes`, send WhatsApp + deliverable Resend receipt, alert producers. |
 | `shipment.status_changed` | Shiprocket webhook | Send WhatsApp tracking update; on `DELIVERED`, set `settlement_eligible_at = NOW() + INTERVAL '48 hours'`. |
-| `cron.release_reservations` | Every 5 min | Release expired 15-min `HELD` stock reservations, mark unpaid orders `EXPIRED`, post wallet `ORDER_REVERSAL`, and release `promotion_redemptions`. |
-| `cron.settle_delivered_orders` | Every 2 hours | Post `ORDER_CREDIT`, `PLATFORM_COMMISSION`, and any applicable `TCS_DEDUCTION`/`TDS_DEDUCTION` to `vendor_ledger_entries` after the 48h claim window closes. |
+| `cron.release_reservations` | Every 5 min (`*/5 * * * *`) | Batch (`LIMIT 50`, `FOR UPDATE SKIP LOCKED`) release expired 15-min `HELD` stock reservations, mark unpaid orders `EXPIRED`, post wallet `ORDER_REVERSAL`, and release `promotion_redemptions`. |
+| `cron.settle_delivered_orders` | Every 2 hours (`0 */2 * * *`) | Post idempotent `ORDER_CREDIT` & `PLATFORM_COMMISSION` to `vendor_ledger_entries` after 48h domestic window (or `HUB_QC_PASSED` on exports) when `has_active_dispute = FALSE`. |
 | `cron.reconcile_razorpay` | Daily (02:00 IST / 20:30 UTC) | Cross-check Razorpay captured payments vs. Supabase PostgreSQL `orders`; flag `PENDING`/`EXPIRED`/`PAID_REFUND_REQUIRED` mismatches. |
+| `cron.expire_wallet_promos` | Daily (02:30 IST / 21:00 UTC) | FIFO-expire unspent promotional/goodwill wallet lots by appending explicit negative `EXPIRY` ledger rows (`expiry_processed_at = NOW()`). |
 | `cron.expiry_alerts` | Daily (08:30 IST / 03:00 UTC) | Mark expired batches `EXPIRED`, flag batches expiring in `<30d`, flag vendor FSSAI licenses expiring in `<30d`, and enforce FSSAI auto-gate if `fssai_expires_at < CURRENT_DATE`. |
-| `cron.pickup_delay_alerts` | Daily (10:00 IST / 04:30 UTC) | Flag shipments stuck in `READY_FOR_PICKUP` > 24 hours in Admin Shipping Console. |
+| `cron.pickup_delay_alerts` | Daily (10:00 IST / 04:30 UTC) | Flag domestic shipments stuck in `READY_FOR_PICKUP` > 24 hours in Admin Shipping Console. |
 | `cron.reorder_nudges` | Daily (10:00 IST / 04:30 UTC) | Send opt-in WhatsApp reorder links based on category consumption cycles (respecting `users.marketing_opt_in`). |
 | `cron.lock_export_batches` | Daily (00:00 IST / 18:30 UTC) | Lock any `OPEN` weekly `export_dispatch_batches` whose `cutoff_at <= NOW()`, move attached `BATCHED_FOR_EXPORT` orders into Hub `PACKING`, and open next week's batch. |
+| `cron.prune_raw_payloads` | Weekly (Sun 04:00 IST) | Null out `webhook_events.payload_json` and `shipment_events.raw_payload` older than 90 days to keep Supabase storage lean. |
+
+### Nightly Encrypted Database Backups (`pg_dump` → Private Cloudflare R2)
+- **GitHub Actions Scheduled Workflow (Daily 03:30 IST / 22:00 UTC):**
+  1. Connects to Supabase via `DIRECT_URL` (port `5432`) and executes `pg_dump --format=custom --no-owner --no-acl`.
+  2. Encrypts the dump using **`age` / AES-256** (`BACKUP_ENCRYPTION_KEY` stored in GitHub Secrets).
+  3. Uploads to private Cloudflare R2 (`s3://firstrain-private/backups/pg/YYYY-MM-DD.dump.enc`).
+  4. R2 lifecycle keeps **30 daily** + **12 monthly** encrypted backups; run a **monthly restore drill** into a disposable database to verify integrity.
 
 ---
 

@@ -3,7 +3,7 @@
 ## 1. Channels & Providers
 
 - **Primary Indian Transactional & OTP Channel:** **Meta WhatsApp Business API** (Cloud API, or Interakt/Wati/Gupshup) for Phone OTP sign-ins (Authentication template, no TRAI DLT wait), order confirmations, invoice links, tracking alerts, and opt-in reorder nudges.
-- **Transactional Email:** **Resend** (React Email templates using `/brand/logos/logo-horizontal-light.png` and brand tokens `#F4EEE1` / `#1E3F32` / `#A65A38` / `#6E8473` / `#C98A4B`) sent whenever `customer_email IS NOT NULL`.
+- **Transactional Email:** **Resend** (React Email templates using `/brand/logos/logo-horizontal-light.png` and brand tokens `#F4EEE1` / `#1E3F32` / `#A65A38` / `#6E8473` / `#C98A4B`) sent **only** when `isDeliverableEmail(user/order)` passes (`email IS NOT NULL`, `email_is_synthetic = FALSE`, and not ending in `.internal`) so Better Auth phone-only placeholder emails never bounce.
 - **SMS Fallback (Phone OTP):** **MSG91** / **Fast2SMS** (once TRAI DLT registration + OTP template are approved) as a secondary *"Send via SMS instead"* option after 30s for shoppers not on WhatsApp.
 - **Phone-Only Customer Rule:** Because shoppers can sign up with **Phone OTP only** (`users.email IS NULL`), **WhatsApp + `/account/orders/[id]` must always be self-sufficient** for order confirmation, tracking links, and downloading GST Invoice / Credit Note PDFs (via authenticated 5-min signed R2 URLs).
 - **Async Delivery:** Never block checkout or webhooks waiting on Resend or WhatsApp APIs—enqueue every notification via the background job runner (Inngest / Upstash QStash) with exponential backoff retries. *(Only interactive Phone OTP sends execute synchronously with tight timeouts and Redis rate limits.)*

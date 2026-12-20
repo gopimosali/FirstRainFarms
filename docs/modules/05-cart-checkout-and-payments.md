@@ -1,8 +1,24 @@
 # Module 05: Cart, Checkout & Razorpay Payments
 
-## 1. Payment Policy (Prepaid-Only Launch)
+## 1. Payment Policy & Server-Side Cart Persistence
 
-- **Phase 1–2 Policy:** **Prepaid-Only** via Razorpay (UPI, Cards, Netbanking, Wallets) + First Rain Wallet store credit. Glass-jar food COD in India suffers 25–40% RTO rates and cannot be safely restocked; defer any partial-COD token experiment to Phase 3 for vetted repeat customers only.
+- **Phase 1–2 Policy:** **Prepaid-Only** via Razorpay (UPI, Cards, Netbanking, Wallets, Razorpay International) + First Rain Wallet store credit. Glass-jar food COD in India suffers 25–40% RTO rates and cannot be safely restocked; defer any partial-COD token experiment to Phase 3 for vetted repeat customers only.
+- **Server-Side Cart (`carts`):** Persist active carts in Supabase PostgreSQL (merged on sign-in) rather than `localStorage` alone so shoppers keep their cart across devices (Instagram browser → mobile Chrome), enabling WhatsApp abandoned-cart reminders and Phase 2 *"Add to Pending Weekly Box"*:
+
+```sql
+CREATE TABLE carts (
+  id                       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id                  UUID UNIQUE NULL REFERENCES users(id) ON DELETE CASCADE,
+  guest_token              VARCHAR(80) UNIQUE NULL,
+  destination_country_code VARCHAR(2) NOT NULL DEFAULT 'IN',
+  pincode                  VARCHAR(10) NULL,
+  coupon_code              VARCHAR(50) NULL,
+  items_json               JSONB NOT NULL DEFAULT '[]'::jsonb, -- [{ variant_id, quantity }]
+  abandoned_notified_at    TIMESTAMPTZ NULL,
+  updated_at               TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT chk_cart_owner CHECK (user_id IS NOT NULL OR guest_token IS NOT NULL)
+);
+```
 
 ---
 
@@ -21,10 +37,15 @@
    - Hold optional First Rain Wallet credit (`ORDER_REDEMPTION`, negative entry in `customer_wallet_entries`) after locking the user's wallet rows (`SELECT ... FOR UPDATE` on `users.id`) to prevent concurrent double-spend of store credit.
 4. **100% Wallet-Paid Orders (`grand_total_paise - wallet_used_paise === 0`):**
    - If wallet credit covers 100% of the payable total, skip Razorpay Orders API, commit stock reservations immediately inside the same transaction, mark `orders.payment_status = 'PAID'` and `vendor_orders.payment_status = 'PAID'`, and enqueue `order.post_payment`.
-5. **Razorpay Order Creation (`amount_due_paise > 0`):**
-   - Domestic: Call Razorpay Orders API (`amount: amount_due_paise` in paise, `currency: 'INR'`, `receipt: order.order_number`).
-   - International (Razorpay International): Call Razorpay Orders API in `presentment_currency` (`amount: presentment_due_minor`, e.g. USD cents) — Razorpay settles to India in INR while internal ledgers remain in `grand_total_paise`.
-   - Persist `razorpay_order_id` and open Razorpay Checkout modal styled with `#1E3F32` (Deep Forest Green).
+5. **Razorpay Order Creation Outside the DB Transaction (`amount_due_paise > 0`):**
+   - **Never hold a PostgreSQL transaction open during external HTTP calls.** Commit Step 3 first (`orders.payment_status = 'PENDING'`, `razorpay_order_id = NULL`, short <50ms tx), then call Razorpay Orders API outside the DB transaction:
+     - Domestic: `amount: amount_due_paise` (paise), `currency: 'INR'`, `receipt: order.order_number`.
+     - International (Razorpay International): `amount: presentment_due_minor`, `currency: presentment_currency`, `receipt: order.order_number`.
+   - Persist `razorpay_order_id` on `orders` and open Razorpay Checkout modal styled with `#1E3F32` (Deep Forest Green).
+   - **Failure & Retry Safety:**
+     - If Razorpay returns a deterministic 4xx/5xx error, immediately run a compensating DB transaction releasing stock, coupon redemption, and held wallet credit (`ORDER_REVERSAL`), and mark `orders.payment_status = 'FAILED'`.
+     - If a network timeout leaves `payment_status = 'PENDING' AND razorpay_order_id IS NULL`, an idempotent retry with the same `idempotency_key` lazily creates/backfills `razorpay_order_id` (using the same `receipt: order.order_number`) instead of returning `null`.
+   - For guest checkouts (`user_id IS NULL`), set an `HttpOnly`, `SameSite=Lax`, HMAC-signed cookie (`frf_guest_order`) scoped strictly to that `order_id` for `/order-success/[id]` status polling.
 
 ---
 
@@ -35,22 +56,28 @@
 2. Insert `(provider, event_id)` into `webhook_events` (`ON CONFLICT DO NOTHING RETURNING id`). If duplicate, return `200 OK` immediately (idempotent).
 3. On `payment.captured` / `order.paid`:
    - Lock the parent order row (`SELECT ... FROM orders WHERE razorpay_order_id = $1 FOR UPDATE`).
+   - **Mandatory Amount & Currency Assertion:** Verify `payload.payment.entity.amount === expectedDueMinor` (`amount_due_paise` for INR, `presentment_due_minor` for export) AND `payload.payment.entity.currency === order.presentment_currency`. If mismatched, reject settlement, flag `PAID_REFUND_REQUIRED`, and alert Finance immediately.
    - **Normal Path (`payment_status = 'PENDING'`):** In one transaction, flip `orders.payment_status = 'PAID'` and all `vendor_orders.payment_status = 'PAID'` (setting `fulfillment_status = 'BATCHED_FOR_EXPORT'` when `is_export = TRUE`), commit `inventory_reservations` (`reserved` → `on_hand` deduction), record `razorpay_payment_id` and payment method (`UPI`, `CARD`, `NETBANKING`, `INTL_CARD`), and enqueue `order.post_payment` (GST or LUT Export PDF invoice, Resend + WhatsApp confirmation, vendor alerts).
-   - **Late-Payment Edge Case (`payment_status = 'EXPIRED'`):** Sometimes a shopper approves UPI at minute 16—right after the 15-min reservation cron expired the order.
-     - Attempt to **re-reserve & immediately commit FEFO stock** (and re-debit wallet if `wallet_used_paise > 0` and user still has balance) inside the webhook transaction.
+   - **Late-Payment Edge Case (`payment_status = 'EXPIRED'`):** Sometimes a shopper approves UPI at minute 16—right after the 15-min reservation sweep expired the order.
+     - Attempt to **re-reserve & immediately commit FEFO stock** (and re-debit wallet if `wallet_used_paise > 0` and user still has balance) inside the webhook transaction. If a limited-use coupon reached its cap between minute 15 and 16, do **not** fail captured funds—honor the order and log `PROMO_OVERAGE_ABSORBED` in `audit_logs`.
      - If all stock (and wallet, if used) succeeds → revive order to `PAID` and enqueue `order.post_payment`.
-     - If stock is gone → set `orders.payment_status = 'PAID_REFUND_REQUIRED'`, trigger an automatic Razorpay refund (or alert Finance immediately), and notify the customer via WhatsApp/email—never silently keep money or oversell stock.
+     - If stock is gone → set `orders.payment_status = 'PAID_REFUND_REQUIRED'`, trigger an automatic Razorpay refund via `refunds` (or alert Finance immediately), and notify the customer via WhatsApp/email—never silently keep money or oversell stock.
 4. On `payment.failed`: log event and allow retry within the 15-min reservation window.
+5. On `refund.processed` / `refund.failed`: update the matching `refunds` row status, update `orders.refunded_total_paise` and `payment_status` (`PARTIALLY_REFUNDED` / `REFUNDED`), and alert Finance if `refund.failed`.
+6. On **Chargebacks / Disputes** (`payment.dispute.created`, `payment.dispute.won`, `payment.dispute.lost`):
+   - `created`: set `orders.has_active_dispute = TRUE`, immediately pause unsettled vendor payouts for that order (`DISPUTE_HOLD`), and alert Finance in `/admin/finance` with AWB/POD tracking links to contest within Razorpay's 3–5 day window.
+   - `won`: clear `has_active_dispute = FALSE` and resume normal settlement.
+   - `lost`: mark dispute loss in Finance and post appropriate ledger adjustment/clawback.
 
 ### Handling the Browser Redirect Race
 The browser frequently lands on `/order-success/[id]` before the webhook finishes committing.
 - Never let the redirect mutate payment status.
-- `/order-success/[id]` polls `GET /api/orders/[id]/status` every 1.5s (up to 20s) showing *"Confirming your payment with Razorpay…"* until `payment_status === 'PAID'`.
+- `/order-success/[id]` polls `GET /api/orders/[id]/status` (authorized via logged-in session `user_id` or the signed `HttpOnly` `frf_guest_order` cookie, returning **only** non-PII fields: `payment_status`, `order_number`, `fulfillment_status`, `export_batch_code`) every 1.5s (up to 20s) showing *"Confirming your payment with Razorpay…"* until `payment_status === 'PAID'`.
 
 ---
 
 ## 4. Nightly Reconciliation Job
 
-A daily cron (`/api/cron/reconcile-razorpay`, 02:00 IST) fetches captured payments from Razorpay for the previous 24 hours and compares them against `orders` in Supabase PostgreSQL:
+A daily Inngest cron (`cron.reconcile_razorpay`, 02:00 IST) fetches captured payments from Razorpay for the previous 24 hours and compares them against `orders` in Supabase PostgreSQL:
 - Flags any captured payment whose order is still `PENDING`, `EXPIRED`, or `PAID_REFUND_REQUIRED` (missed webhook or late payment).
 - Surfaces mismatches in `/(admin)/admin/finance` for one-click recovery or refund.

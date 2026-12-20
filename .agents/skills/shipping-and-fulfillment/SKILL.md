@@ -14,8 +14,9 @@ Use when building PIN code checks, shipping quotes, courier booking (`POST /api/
    - `HUB_CONSOLIDATED` items → 1 hub shipment.
    - `VENDOR_DIRECT` items → 1 shipment per vendor.
    - `LOCAL_FRESH` items → local delivery slot group (blocked if PIN not in `serviceable_pincodes`).
-3. **Billable Weight & Perishable Cutoffs:**
-   - Compute `Math.max(deadWeightGrams, Math.ceil((L * W * H / 5000) * 1000))`.
+3. **Billable Weight, Export Dunnage & Perishable Cutoffs:**
+   - Compute `Math.max(deadWeightGrams, Math.ceil((L * W * H / 5000) * 1000))`, applying a configurable **15–20% outer-carton dunnage multiplier** (or standard export box presets) for international consolidated cartons.
+   - Record post-pickup `shipments.billed_weight_grams` and `weight_discrepancy_paise` for courier margin auditing.
    - Respect `shipping_profiles.dispatch_cutoff_ist` and `no_dispatch_weekdays` (in `Asia/Kolkata`) so preservative-free homemade foods are not dispatched into weekend courier delays.
 4. **Caching & Fallback:** Cache Shiprocket PIN serviceability in Upstash Redis (6–24h). Always support `provider = 'MANUAL'` so ops can enter AWBs or local rider details if an external API fails.
 5. **Tracking & Post-Delivery Trigger:** Deduplicate Shiprocket webhooks in `webhook_events`, log every event in `shipment_events`, roll up status to `vendor_orders.fulfillment_status` and parent `orders.fulfillment_status`, and on `DELIVERED` set `settlement_eligible_at = NOW() + INTERVAL '48 hours'`.

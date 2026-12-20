@@ -79,7 +79,7 @@ Inside the webhook transaction:
 3. Insert `inventory_movements` (`SALE_COMMIT`, `delta_on_hand = -qty`, `delta_reserved = -qty`).
 
 ### C. Releasing Expired Reservations & Held Wallet Credit (Cron Every 5 Minutes)
-`/api/cron/release-reservations` executes inside a transaction using `FOR UPDATE SKIP LOCKED` so concurrent cron runs never double-release:
+The Inngest cron `cron.release_reservations` executes in `LIMIT 50` batches inside a transaction using `FOR UPDATE SKIP LOCKED` so concurrent runs never double-release (skipping all DB writes on no-op ticks):
 1. Select `orders` with `payment_status = 'PENDING'` whose `inventory_reservations` have `status = 'HELD' AND expires_at < NOW()`.
 2. Mark those reservations `EXPIRED`, decrement `product_batches.reserved`, and insert `inventory_movements` (`RELEASE`, `delta_reserved = -qty`).
 3. Mark parent `orders.payment_status = 'EXPIRED'` and child `vendor_orders.payment_status = 'EXPIRED'`.
@@ -91,4 +91,4 @@ Inside the webhook transaction:
 ## 4. Food-Safety Stock Rules
 
 - **No Automatic RTO Restock:** Returned food or glass jars must never be auto-added back to `on_hand`. `OPS_STAFF` inspects physical packages and logs either `RETURN_RESTOCK` (unopened/intact) or `DAMAGED_EXPIRED`.
-- **FEFO Ageing Alerts:** Daily cron (`/api/cron/expiry-alerts`) marks any batch with `expiry_date <= CURRENT_DATE` as `EXPIRED` and flags batches expiring in `<30`, `30–60`, and `60–90` days in Admin & Vendor dashboards so clearance promotions can be triggered before spoilage.
+- **FEFO Ageing Alerts:** Daily Inngest cron (`cron.expiry_alerts`) marks any batch with `expiry_date <= CURRENT_DATE` as `EXPIRED` and flags batches expiring in `<30`, `30–60`, and `60–90` days in Admin & Vendor dashboards so clearance promotions can be triggered before spoilage.

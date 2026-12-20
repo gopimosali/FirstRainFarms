@@ -15,7 +15,7 @@ First Rain Farms is built as a **modular monolith** in a single Next.js (App Rou
 | **Payments** | **Razorpay** | UPI, cards, netbanking, wallets in one modal. Prepaid-only at launch to prevent glass-jar COD RTO losses. |
 | **Logistics** | **Shiprocket** (domestic) / **ShiprocketX · DHL · FedEx** (weekly intl export) / Local Riders | Pan-India dry/fragile courier aggregation, local fresh delivery zones, and weekly consolidated international export batches. |
 | **Notifications** | **Meta WhatsApp Business API** + **Resend** (+ MSG91 SMS fallback) | Transactional receipts, WhatsApp OTPs, tracking alerts, and reorder nudges. |
-| **Async Jobs** | **Inngest** or **Upstash QStash** + Vercel Cron | Background retries for webhooks, PDF generation, reservation expiry, settlement sweeps, and nightly reconciliation. |
+| **Async Jobs & Crons** | **Inngest** (Event & Cron Functions) | Single unified runner for async jobs (PDF invoices, webhooks, notifications) AND all scheduled sweeps (reservation expiry, settlements, reconciliation, alerts, export batch lock) with automatic retries, step batching (`LIMIT 50`), and dead-letter visibility. |
 | **Observability** | **Sentry** + Structured JSON Logs | Error tracing and request-correlated (`request_id`, `order_id`) logs. |
 
 ---
@@ -28,7 +28,10 @@ First Rain Farms is built as a **modular monolith** in a single Next.js (App Rou
 - **500 MB Free-Tier Hygiene:**
   - Never store images, PDFs, or base64 blobs in PostgreSQL—always upload to Cloudflare R2 and store only object keys/URLs.
   - Prune raw JSON webhook/shipment payloads older than 90 days (or archive to private R2) so transactional tables stay lean.
-  - Note: Free-tier Supabase projects auto-pause after 7 days without SQL activity. Production Vercel crons keep the live database awake; upgrade to Supabase Pro before launch for always-on compute, automated daily backups, and point-in-time recovery (PITR).
+- **Backups & Disaster Recovery (Nightly Encrypted `pg_dump` → Private R2):**
+  - Supabase Free tier does not include automated backups or PITR. Run a scheduled **GitHub Actions nightly workflow (03:30 IST / 22:00 UTC)** connecting over `DIRECT_URL` (port `5432`) to execute `pg_dump --format=custom --no-owner`, encrypt with **AES-256 / `age`** (`BACKUP_ENCRYPTION_KEY`), and upload to private Cloudflare R2 (`s3://firstrain-private/backups/pg/YYYY-MM-DD.dump.enc`).
+  - Retain 30 daily backups + 12 monthly snapshots via R2 lifecycle rules, and execute a **monthly automated restore test** into a temporary staging DB to verify backup integrity.
+  - Note: Free-tier Supabase projects auto-pause after 7 days without SQL activity; production Inngest crons + nightly backups keep the database active, and upgrading to Supabase Pro (\$25/mo) adds always-on compute and PITR as order volume scales.
 
 ---
 
@@ -76,10 +79,7 @@ src/
 │       ├── admin/payouts/execute/# Vendor payout batch execution & UTR
 │       ├── webhooks/             # razorpay, shiprocket, whatsapp
 │       ├── uploads/              # presign (PUT) & signed-read (GET) for R2
-│       └── cron/                 # release-reservations, settle-delivered-orders,
-│                                 # reconcile-razorpay, expiry-alerts,
-│                                 # pickup-delay-alerts, reorder-nudges,
-│                                 # lock-export-batches
+│       └── inngest/              # Inngest serve endpoint (async jobs + all scheduled crons)
 ├── lib/
 │   ├── auth/                     # auth.ts (Better Auth), permissions.ts, guards.ts
 │   ├── db/                       # schema/, index.ts (Drizzle + Supavisor), tx helpers
@@ -102,22 +102,13 @@ src/
 
 ---
 
-## 5. `vercel.json` Baseline
+## 5. `vercel.json` Baseline & Scheduled Jobs
 
-All cron expressions are in **UTC** (IST = UTC + 05:30):
+All scheduled sweeps run inside **Inngest Cron Functions** (defined in `src/inngest/functions/` and served via `/api/inngest`) rather than `vercel.json` crons so every sweep gets automatic retries, `LIMIT 50` step checkpointing (avoiding 60s serverless timeouts), and dead-letter failure alerts. `vercel.json` stays minimal and pins compute to Mumbai:
 
 ```json
 {
-  "regions": ["bom1"],
-  "crons": [
-    { "path": "/api/cron/release-reservations", "schedule": "*/5 * * * *" },
-    { "path": "/api/cron/settle-delivered-orders", "schedule": "0 */2 * * *" },
-    { "path": "/api/cron/reconcile-razorpay", "schedule": "30 20 * * *" },
-    { "path": "/api/cron/expiry-alerts", "schedule": "0 3 * * *" },
-    { "path": "/api/cron/pickup-delay-alerts", "schedule": "30 4 * * *" },
-    { "path": "/api/cron/reorder-nudges", "schedule": "30 4 * * *" },
-    { "path": "/api/cron/lock-export-batches", "schedule": "30 18 * * *" }
-  ]
+  "regions": ["bom1"]
 }
 ```
-*(Cron schedules: `reconcile-razorpay` = 02:00 IST; `expiry-alerts` = 08:30 IST; `pickup-delay-alerts` & `reorder-nudges` = 10:00 IST; `lock-export-batches` = 00:00 IST daily sweep to lock any elapsed weekly export cutoff. Verify `Authorization: Bearer ${CRON_SECRET}` on every cron route.)*
+*(See [Module 15](15-background-jobs-observability-and-security.md) for the complete Inngest cron schedule in IST/UTC.)*

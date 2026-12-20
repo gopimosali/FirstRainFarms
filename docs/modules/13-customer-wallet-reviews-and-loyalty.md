@@ -13,17 +13,19 @@ CREATE TABLE customer_wallet_entries (
                    'ORDER_REDEMPTION', 'ORDER_REVERSAL', 'EXPIRY'
                  )),
   amount_paise   BIGINT NOT NULL, -- Signed (+ credit, - debit)
-  reference_type VARCHAR(40) NULL,
-  reference_id   UUID NULL,
-  expires_at     TIMESTAMPTZ NULL,
-  created_by     UUID NULL REFERENCES users(id),
-  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  reference_type      VARCHAR(40) NULL,
+  reference_id        UUID NULL,
+  expires_at          TIMESTAMPTZ NULL, -- Always NULL for CLAIM_CREDIT / refund credits; optional for promo bonuses
+  expiry_processed_at TIMESTAMPTZ NULL, -- Set by daily FIFO expiry job after posting matching -EXPIRY debit
+  created_by          UUID NULL REFERENCES users(id),
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX idx_wallet_entries_user ON customer_wallet_entries(user_id, created_at DESC);
 ```
 
-- **Balance:** Always `COALESCE(SUM(amount_paise), 0)` for non-expired entries.
+- **Balance (CRITICAL — Never Filter Expired Rows in `SUM`):** A customer's wallet balance is **always** `COALESCE(SUM(amount_paise), 0)` across **ALL rows** for that `user_id`. Never filter `WHERE expires_at > NOW()` inside the balance query (otherwise spending a credit before expiry and then excluding that positive row after expiry produces a negative balance!).
+- **FIFO Promotional Credit Expiry:** Refund/claim credits (`CLAIM_CREDIT`) never expire (`expires_at = NULL`). For expiring promotional or goodwill bonuses, a daily Inngest job (`cron.expire_wallet_promos`) computes the *unspent* portion of expired credit lots (FIFO), appends an explicit negative `EXPIRY` debit row, and sets `expiry_processed_at = NOW()` on the processed credit row.
 - **Concurrency Safety:** Before redeeming wallet credit during checkout, execute `SELECT id FROM users WHERE id = $1 FOR UPDATE` inside the transaction so two concurrent tabs cannot double-spend the same balance.
 - **Checkout Redemption & Expiry Reversal:** Apply wallet credit after coupons and before Razorpay charge (supports 100% wallet-paid ₹0 Razorpay orders). If a Razorpay payment expires (`cron.release_reservations`) or fails permanently, automatically post a matching `+wallet_used_paise` `ORDER_REVERSAL` row inside the expiry transaction.
 

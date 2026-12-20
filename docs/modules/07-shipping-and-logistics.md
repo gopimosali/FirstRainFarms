@@ -53,12 +53,14 @@ CREATE TABLE shipments (
                          'IN_TRANSIT', 'OUT_FOR_DELIVERY', 'DELIVERED',
                          'NDR', 'RTO_IN_TRANSIT', 'RTO_DELIVERED', 'CANCELLED'
                        )),
-  dead_weight_grams    INTEGER NOT NULL,
-  length_cm            SMALLINT NOT NULL,
-  width_cm             SMALLINT NOT NULL,
-  height_cm            SMALLINT NOT NULL,
-  shipping_cost_paise  INTEGER NOT NULL DEFAULT 0, -- Actual courier cost for margin reporting
-  label_url            TEXT NULL,
+  dead_weight_grams        INTEGER NOT NULL,
+  length_cm                SMALLINT NOT NULL,
+  width_cm                 SMALLINT NOT NULL,
+  height_cm                SMALLINT NOT NULL,
+  billed_weight_grams      INTEGER NULL,            -- Actual weight billed by courier post-pickup
+  shipping_cost_paise      INTEGER NOT NULL DEFAULT 0, -- Actual courier cost for margin reporting
+  weight_discrepancy_paise INTEGER NOT NULL DEFAULT 0, -- Post-dispatch courier weight surcharge (for disputes)
+  label_url                TEXT NULL,
   tracking_url         TEXT NULL,
   is_replacement       BOOLEAN NOT NULL DEFAULT FALSE,
   manifested_at        TIMESTAMPTZ NULL,
@@ -105,4 +107,4 @@ CREATE INDEX idx_shipment_events_shipment ON shipment_events(shipment_id, occurr
 - **NDR Queue:** Non-Delivery Reports surface immediately in `/(admin)/admin/shipping` so Support can contact the buyer on WhatsApp and trigger a **Reattempt** or **RTO** via API.
 - **RTO Handling:** Domestic `RTO_DELIVERED` flags packages for physical inspection; never auto-restock food. **International shipments never RTO**—configure courier instructions to abandon/destroy on unresolvable NDR (Module 17).
 - **Weekly International Export Batches:** See [Module 17](17-international-weekly-shipping.md) for rolling weekly cutoffs (`export_dispatch_batches`), `shipping_zone_rates`, Commercial Invoices, and bulk ShiprocketX/DHL/FedEx manifesting.
-- **Pickup Delay Alerts:** Daily cron (`/api/cron/pickup-delay-alerts`, 10:00 IST) flags any domestic shipment stuck in `READY_FOR_PICKUP` > 24 hours in Admin's Shipping Console.
+- **Pickup Delay Alerts:** Daily Inngest cron (`cron.pickup_delay_alerts`, 10:00 IST) flags any domestic shipment stuck in `READY_FOR_PICKUP` > 24 hours in Admin's Shipping Console.

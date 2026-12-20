@@ -1,8 +1,8 @@
 # Module 16: Master Database Schema & API Contracts
 
-## 1. Consolidated Supabase PostgreSQL Table Directory (40 Tables)
+## 1. Consolidated Supabase PostgreSQL Table Directory (43 Tables)
 
-Every table below has a complete PostgreSQL `CREATE TABLE` DDL in its respective module (Phase 3 adds `subscriptions`):
+Every table below has a complete PostgreSQL `CREATE TABLE` DDL in its respective module (Phase 3 adds `subscriptions`; initial Drizzle migration adds deferred FKs for `users.vendor_id` and `invitations.vendor_id` → `vendors(id)`):
 
 | Domain | Count | Tables | Defined In |
 | :--- | :---: | :--- | :--- |
@@ -10,7 +10,7 @@ Every table below has a complete PostgreSQL `CREATE TABLE` DDL in its respective
 | **Vendors & Payouts** | 4 | `vendors`, `vendor_payout_accounts`, `vendor_payout_batches`, `vendor_ledger_entries` | Module 08 |
 | **Catalog & Batches** | 4 | `categories`, `products`, `product_variants`, `product_batches` | Module 03 |
 | **Inventory** | 2 | `inventory_reservations`, `inventory_movements` | Module 04 |
-| **Orders, Claims & Tax Docs** | 5 | `orders`, `vendor_orders`, `order_items`, `claims`, `invoices_and_credit_notes` | Module 06 |
+| **Cart, Orders, Refunds & Tax Docs** | 8 | `carts`, `orders`, `vendor_orders`, `order_items`, `claims`, `refunds`, `invoices_and_credit_notes`, `fiscal_counters` | Modules 05, 06, 11 |
 | **Shipping & Exports** | 6 | `shipping_profiles`, `serviceable_pincodes`, `shipments`, `shipment_events`, `export_dispatch_batches`, `shipping_zone_rates` | Modules 07, 17 |
 | **Promotions & Bundles** | 5 | `campaigns`, `promotions`, `promotion_redemptions`, `bundles`, `bundle_items` | Module 09 |
 | **Customer Engagement** | 4 | `customer_wallet_entries`, `customer_addresses`, `product_reviews`, `product_waitlists` | Module 13 |
@@ -26,15 +26,16 @@ Every table below has a complete PostgreSQL `CREATE TABLE` DDL in its respective
 | `POST /api/shipping/quote` | Public + Rate Limit | Validate domestic PIN or international country eligibility, group shipments, apply perishable cutoffs, calculate billable weight & GST (0% LUT for exports) |
 | `GET /api/shipping/export-batch/next` | Public | Return next `OPEN` weekly international export batch countdown, min order value, and corridor weight slabs |
 | `POST /api/admin/export-batches/[id]/manifest` | `shipping:manage` | Generate Commercial Invoices/Packing Lists, book bulk ShiprocketX/DHL AWBs, record `master_awb`, notify batch buyers |
-| `POST /api/checkout/create-order` | Public / Customer + Rate Limit | Re-validate cart & FSSAI status, expand bundles, reserve FEFO stock & coupon atomically, handle 100% wallet or create Razorpay order |
-| `GET /api/orders/[id]/status` | Owner / Signed Order Token | Polled by `/order-success/[id]` until webhook commits `PAID` |
-| `POST /api/webhooks/razorpay` | HMAC-SHA256 Verified | Idempotently commit payment & stock, handle late-payment recovery/refund, enqueue invoice & notifications |
+| `POST /api/checkout/create-order` | Public / Customer + Rate Limit | Re-validate cart & FSSAI status, expand bundles, commit short PG tx (FEFO + coupon + wallet hold), create Razorpay order *outside* DB tx with lazy retry/compensation |
+| `GET /api/orders/[id]/status` | Session Owner / `frf_guest_order` Cookie | Polled by `/order-success/[id]` until webhook commits `PAID` (returns non-PII status fields only) |
+| `POST /api/webhooks/razorpay` | HMAC-SHA256 Verified | Verify exact amount/currency, idempotently commit payment & stock, handle late-payment recovery, `refund.*`, and `payment.dispute.*` (`DISPUTE_HOLD`) |
 | `POST /api/webhooks/shiprocket` | Token Verified | Record tracking events, roll up shipment/order status, start 48h settlement window on `DELIVERED` |
 | `POST /api/shipments/book` | `orders:fulfill` (+ vendor scope) | Book courier via Shiprocket (or `MANUAL` fallback), save AWB & label PDF |
 | `POST /api/uploads/presign` | Authenticated | Issue short-lived Cloudflare R2 PUT URL for product photos (public) or KYC/claim photos (private) |
 | `GET /api/uploads/signed-read` | Permission / Owner | Issue 5-min Cloudflare R2 GET URL for private invoices, credit notes, FSSAI docs, or claim photos |
-| `POST /api/admin/refunds` | `orders:refund` | Execute Razorpay partial/full refund, create sequential GST Credit Note, post vendor ledger clawback if vendor fault |
-| `POST /api/admin/payouts/execute` | `payouts:execute` (+ 2FA Phase 2) | Verify `bank_verified = TRUE`, create payout batch, record UTR, post `PAYOUT_SETTLEMENT`, generate PDF statement |
+| `POST /api/admin/refunds` | `orders:refund` | Idempotent `refunds` row, deterministic Razorpay→Wallet waterfall, gap-free GST Credit Note (`fiscal_counters`), vendor clawback if vendor fault |
+| `POST /api/admin/payouts/execute` | `payouts:execute` (+ 2FA Phase 2) | Lock `vendors.id FOR UPDATE`, verify `bank_verified = TRUE`, create idempotent payout batch, record UTR, post `PAYOUT_SETTLEMENT`, generate PDF statement |
+| `GET/POST/PUT /api/inngest` | Inngest Signing Key | Unified handler for all async background jobs and scheduled cron sweeps |
 
 ---
 
@@ -97,12 +98,12 @@ RESEND_API_KEY=
 MSG91_AUTH_KEY=
 MSG91_OTP_TEMPLATE_ID=
 
-# App Field Encryption (Vendor Bank Account Numbers)
+# App Field Encryption & Nightly R2 Backup Encryption
 BANK_ENCRYPTION_KEY=
+BACKUP_ENCRYPTION_KEY=
 
-# Jobs & Observability
+# Jobs (Inngest Events + Crons) & Observability
 INNGEST_EVENT_KEY=
 INNGEST_SIGNING_KEY=
-CRON_SECRET=
 SENTRY_DSN=
 ```

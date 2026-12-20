@@ -75,9 +75,11 @@ Every product carries explicit export controls on `products` (Module 03):
 - **Zero-Rated GST Under LUT:** Exports out of India attract **0% GST** under an annual **LUT (Letter of Undertaking)** filed on the GST portal (`cgst_paise = 0`, `sgst_paise = 0`, `igst_paise = 0`, `shipping_tax_paise = 0`).
   - Issue a sequential **`EXPORT_INVOICE`** (`FRF-EXP/26-27/00001`) endorsed *"SUPPLY MEANT FOR EXPORT UNDER LUT WITHOUT PAYMENT OF INTEGRATED TAX"* along with a **Commercial Invoice & Packing List PDF** stored in private R2.
   - Record `iec_code` (Import Export Code) and `lut_number` on `invoices_and_credit_notes` for GSTR-1 Table 6A reporting.
-- **Multi-Currency Checkout, INR Ledger:**
+- **Multi-Currency Checkout, INR Ledger & Refund FX Variance:**
   - Use **Razorpay International** so customers pay in `USD`, `GBP`, `AED`, `CAD`, `AUD`, or `EUR` while Razorpay settles in **INR**.
   - Store `presentment_currency`, `presentment_total_minor` (integer cents/fils), and `fx_rate_snapshot` on `orders`, while keeping all internal ledgers, GST registers, and vendor payouts in integer **INR paise**.
+  - On international refunds, record any INR settlement difference caused by exchange-rate drift in `refunds.refund_fx_variance_paise` so Finance reconciliation balances to the paisa.
+- **Export Carton Dunnage Multiplier:** Summing raw jar dimensions underestimates final master-carton volumetric weight after bubble/foam insulation. Apply a configurable **15–20% outer-carton dunnage multiplier** (or standard 2 kg / 5 kg / 10 kg export box presets) in `POST /api/shipping/quote` to prevent international courier weight-discrepancy losses.
 - **Customs Duties (Incoterms):**
   - **Phase 1 (`DDU` / DAP):** Recipient pays destination import duties/VAT on delivery. Checkout **must require an explicit acknowledgement checkbox** before payment to prevent chargebacks.
   - **Phase 2/3 (`DDP`):** Pre-collect estimated destination duties via ShiprocketX/DHL DDP so parcels clear customs without recipient friction.
@@ -95,5 +97,5 @@ Every product carries explicit export controls on `products` (Module 03):
 ## 6. Core Export Batch APIs & Cron
 
 - `GET /api/shipping/export-batch/next?country=US` — Public endpoint returning next `OPEN` weekly batch countdown, minimum cart threshold, and `shipping_zone_rates` slab preview.
-- `POST /api/cron/lock-export-batches` — Scheduled cron that flips any `OPEN` batch with `cutoff_at <= NOW()` to `LOCKED`, transitions attached `BATCHED_FOR_EXPORT` orders into Admin's `PACKING` queue, and auto-creates the following week's `OPEN` batch.
 - `POST /api/admin/export-batches/[id]/manifest` (`shipping:manage`) — Generates Commercial Invoices + Packing Lists (private R2), books bulk ShiprocketX/DHL AWBs, records `master_awb`, and dispatches WhatsApp/email tracking updates to all buyers in the batch.
+- **Inngest Cron (`cron.lock_export_batches`, 00:00 IST daily):** Flips any `OPEN` batch with `cutoff_at <= NOW()` to `LOCKED`, transitions attached `BATCHED_FOR_EXPORT` orders into Admin's `PACKING` queue, and auto-creates the following week's `OPEN` batch.

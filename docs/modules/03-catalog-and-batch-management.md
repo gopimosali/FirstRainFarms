@@ -65,7 +65,10 @@ CREATE TABLE product_variants (
   id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   product_id           UUID NOT NULL REFERENCES products(id),
   sku                  VARCHAR(80) UNIQUE NOT NULL,
-  label                VARCHAR(100) NOT NULL, -- '500ml Glass Jar', '100g Trial Pouch'
+  label                VARCHAR(100) NOT NULL, -- '500ml Glass Jar', '100g Trial Pouch', '500ml Export Tin'
+  packaging_type       TEXT NOT NULL DEFAULT 'GLASS_JAR'
+                         CHECK (packaging_type IN ('GLASS_JAR', 'PET_EXPORT', 'TIN', 'POUCH', 'BOX')),
+  image_url            TEXT NULL,             -- Optional variant-specific public R2 CDN URL
   is_trial_size        BOOLEAN NOT NULL DEFAULT FALSE,
   mrp_paise            INTEGER NOT NULL CHECK (mrp_paise > 0),
   sale_price_paise     INTEGER NOT NULL CHECK (sale_price_paise > 0 AND sale_price_paise <= mrp_paise),
@@ -107,7 +110,7 @@ CREATE INDEX idx_batches_fefo ON product_batches(variant_id, expiry_date ASC)
 
 ## 3. Key Workflows & Edge Cases
 
-- **Vendor Submission & Approval:** Vendors with `products:write` can create drafts or submit updates, which move to `PENDING_REVIEW`. Only `CATALOG_STAFF` / `SUPER_ADMIN` with `products:approve` can publish to `APPROVED`.
+- **Vendor Submission & Approval:** Vendors with `products:write` can create drafts or submit updates, which move to `PENDING_REVIEW`. Only `CATALOG_STAFF` / `SUPER_ADMIN` with `products:approve` can publish to `APPROVED`. Every price or active-status mutation must log to `audit_logs` and call `revalidateTag('product:' + productId)` immediately so ISR storefronts never serve stale prices that trigger checkout `409 CART_CHANGED` loops.
 - **FEFO Allocation (First Expired, First Out):** At checkout, select active batches ordered by `expiry_date ASC` where:
   ```sql
   expiry_date > CURRENT_DATE + (required_min_shippable_days * INTERVAL '1 day')

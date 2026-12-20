@@ -44,6 +44,9 @@ CREATE TABLE orders (
   wallet_used_paise        INTEGER NOT NULL DEFAULT 0,
   tax_total_paise          INTEGER NOT NULL,
   grand_total_paise        INTEGER NOT NULL,
+  amount_due_paise         INTEGER NOT NULL,            -- grand_total_paise - wallet_used_paise (charged via Razorpay)
+  refunded_total_paise     INTEGER NOT NULL DEFAULT 0,
+  has_active_dispute       BOOLEAN NOT NULL DEFAULT FALSE, -- TRUE during open Razorpay chargeback
   coupon_code_snapshot     VARCHAR(50) NULL,
   razorpay_order_id        VARCHAR(100) UNIQUE NULL,
   razorpay_payment_id      VARCHAR(100) UNIQUE NULL,
@@ -187,6 +190,28 @@ CREATE TABLE invoices_and_credit_notes (
   commercial_invoice_r2_key TEXT NULL,                  -- Private R2 Commercial Invoice + Packing List PDF (exports)
   issued_at                TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Idempotent refund execution ledger (prevents double-refunds & tracks Wallet + Razorpay waterfall)
+CREATE TABLE refunds (
+  id                       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  idempotency_key          VARCHAR(80) UNIQUE NOT NULL,
+  order_id                 UUID NOT NULL REFERENCES orders(id),
+  claim_id                 UUID NULL REFERENCES claims(id),
+  credit_note_id           UUID NULL REFERENCES invoices_and_credit_notes(id),
+  razorpay_refund_id       VARCHAR(100) UNIQUE NULL,
+  razorpay_amount_paise    INTEGER NOT NULL DEFAULT 0 CHECK (razorpay_amount_paise >= 0),
+  wallet_amount_paise      INTEGER NOT NULL DEFAULT 0 CHECK (wallet_amount_paise >= 0),
+  presentment_refund_minor INTEGER NULL,                -- Foreign currency refund minor units (exports)
+  refund_fx_variance_paise INTEGER NOT NULL DEFAULT 0,  -- INR settlement diff caused by FX drift on intl refunds
+  status                   TEXT NOT NULL DEFAULT 'INITIATED'
+                             CHECK (status IN ('INITIATED', 'PROCESSED', 'FAILED')),
+  reason                   VARCHAR(200) NOT NULL,
+  created_by               UUID NULL REFERENCES users(id),
+  processed_at             TIMESTAMPTZ NULL,
+  created_at               TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_refunds_order ON refunds(order_id);
 ```
 
 ---
@@ -199,7 +224,7 @@ Glass jars of ghee, oils, and pickles require a streamlined claim workflow:
 3. No auto-refunds without human review. Support chooses one of three resolutions:
    - **Replacement Reshipment (Domestic Only):** Creates a new `shipments` row with `is_replacement = TRUE` and atomically reserves replacement FEFO batch stock. *(For **international orders**, never air-ship a standalone replacement jar—resolve via partial refund, First Rain Wallet credit, or free inclusion in the buyer's next weekly order.)*
    - **First Rain Wallet Credit:** Instant credit in `customer_wallet_entries` (`CLAIM_CREDIT` + optional ₹25 `GOODWILL_BONUS`).
-   - **Razorpay Partial/Full Refund:** Calls Razorpay Refunds API for the exact `order_items.line_total_paise` (already net of proportional discount), generates an immutable **GST Credit Note** in `invoices_and_credit_notes` linked to `original_invoice_id`, and posts a `REFUND_CLAWBACK` entry to `vendor_ledger_entries` (only when `fault_party = 'VENDOR'`).
+   - **Razorpay / Split Partial or Full Refund (Deterministic Waterfall):** Insert an idempotent `refunds` row (`idempotency_key`) for the exact `order_items.line_total_paise` (already net of proportional discount). Apply a deterministic **Refund Waterfall**: refund up to `(orders.amount_due_paise - already_refunded_razorpay)` via Razorpay Refunds API first, and credit any remaining refund amount back to `customer_wallet_entries` (so wallet-assisted orders never fail Razorpay's captured-amount limit). Generate an immutable **GST Credit Note** in `invoices_and_credit_notes` linked to `original_invoice_id`, and post a `REFUND_CLAWBACK` entry to `vendor_ledger_entries` (only when `fault_party = 'VENDOR'`).
 
 ---
 

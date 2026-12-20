@@ -16,7 +16,7 @@
 | **2FA (TOTP)** | **Phase 2** | `SUPER_ADMIN`, `FINANCE_STAFF` | Enabled via Better Auth's `twoFactor` plugin before executing vendor payouts or bulk refunds. |
 
 ### Phone-Only Customer Flow & Anti-Abuse Guardrails
-1. **Optional Email:** `users.email` is nullable (`CHECK (email IS NOT NULL OR phone_e164 IS NOT NULL)`). Normalize all phone numbers to E.164 (`+91XXXXXXXXXX`).
+1. **Optional Email & Better Auth Placeholder Guard:** `users.email` is nullable (`CHECK (email IS NOT NULL OR phone_e164 IS NOT NULL)`). Because Better Auth's `phoneNumber` plugin can populate a synthetic email (e.g., `919876543210@phone.firstrainfarms.internal`) via `getTempEmail`, set `users.email_is_synthetic = TRUE` on phone-only signups and **always check `isDeliverableEmail(user)`** (`email && !email_is_synthetic && !email.endsWith('.internal')`) before queuing Resend emails so bounce rates never harm domain reputation. Normalize all phone numbers to E.164 (`+91XXXXXXXXXX`).
 2. **Recycled SIM Protection:** Indian telecoms recycle inactive SIM numbers after 90 days. **Never allow Phone OTP to elevate or sign into Staff or Vendor accounts**—privileged accounts always require verified Google OAuth.
 3. **Anti-OTP-Pumping (Protect Messaging Spend):**
    - Require a valid **Cloudflare Turnstile** token before calling `/api/auth/phone-number/send-otp`.
@@ -126,6 +126,7 @@ CREATE TABLE users (
   id                     UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   email                  TEXT UNIQUE NULL,
   email_verified         BOOLEAN NOT NULL DEFAULT FALSE,
+  email_is_synthetic     BOOLEAN NOT NULL DEFAULT FALSE, -- TRUE for Better Auth phone-only temp emails
   phone_e164             VARCHAR(20) UNIQUE NULL,
   phone_number_verified  BOOLEAN NOT NULL DEFAULT FALSE,
   name                   VARCHAR(150) NOT NULL,
@@ -201,6 +202,12 @@ CREATE TABLE permission_user (
 
 CREATE INDEX idx_sessions_user_id ON sessions(user_id);
 CREATE INDEX idx_invitations_email_open ON invitations(LOWER(email)) WHERE accepted_at IS NULL;
+
+-- Added in Drizzle migration after `vendors` table creation (breaks users <-> vendors DDL cycle):
+ALTER TABLE users
+  ADD CONSTRAINT fk_users_vendor FOREIGN KEY (vendor_id) REFERENCES vendors(id);
+ALTER TABLE invitations
+  ADD CONSTRAINT fk_invitations_vendor FOREIGN KEY (vendor_id) REFERENCES vendors(id);
 ```
 
 ---

@@ -7,25 +7,30 @@ You are working on **First Rain Farms (`FirstRainFarms.com`)**, a multi-vendor I
 1. **Money & Math:** Always store and calculate currency in integer **paise** (`INTEGER`/`BIGINT`) and percentages in **basis points** (`bps`, `500` = 5%). Never use floats for money, tax, or commissions. For intra-state GST splits (`CGST` + `SGST`), use integer division with remainder (`cgst = Math.floor(gst / 2)`, `sgst = gst - cgst`).
 2. **Auth, Permissions & Scoping:**
    - Use **Better Auth** with **database-backed sessions** in Supabase PostgreSQL (`sessions` table)—never JWT-only sessions.
-   - Support **Phone OTP (WhatsApp-first + SMS fallback)** and **Google OAuth** for `CUSTOMER` accounts (plus future Instagram/Facebook/Apple social logins). Keep **Google OAuth (verified email) mandatory** for all Staff and Vendor accounts—never allow Phone OTP elevation to privileged roles.
+   - Support **Phone OTP (WhatsApp-first + SMS fallback)** and **Google OAuth** for `CUSTOMER` accounts (plus future Instagram/Facebook/Apple social logins). Guard Resend email sends with `isDeliverableEmail()` (`email_is_synthetic = FALSE`) so Better Auth phone-only placeholder emails never bounce. Keep **Google OAuth (verified email) mandatory** for all Staff and Vendor accounts—never allow Phone OTP elevation to privileged roles.
    - Protect OTP send endpoints with **Cloudflare Turnstile** and Redis sliding-window rate limits to prevent OTP pumping.
    - All permission keys live in `src/lib/auth/permissions.ts` (`PERMISSIONS` `as const`) and are persisted in `permission_user` (`VARCHAR(80)`). Never create `user_roles`, `roles`, or PostgreSQL `ENUM` permission columns.
    - Always check `requirePermission(...)` inside every Server Action, Server Component, and Route Handler—never rely on `middleware.ts` alone.
-   - Always enforce `vendor_id` row scoping (`requireVendorScope`) for vendor users so one producer can never read or mutate another producer's data.
-3. **Database & Storage Hygiene:**
-   - Use Supabase's **Supavisor Transaction Pooler** (`DATABASE_URL`, port `6543`, `prepare: false` in `postgres.js`) for serverless runtime and `DIRECT_URL` (port `5432`) for Drizzle migrations only.
+   - Always enforce `vendor_id` row scoping (`requireVendorScope`) for vendor users (with FK-constrained `users.vendor_id` → `vendors.id`) so one producer can never read or mutate another producer's data.
+3. **Database, Backups, Jobs & Storage Hygiene:**
+   - Use Supabase's **Supavisor Transaction Pooler** (`DATABASE_URL`, port `6543`, `prepare: false` in `postgres.js`) for serverless runtime and `DIRECT_URL` (port `5432`) for Drizzle migrations and nightly backups only.
+   - Run all scheduled sweeps as **Inngest Cron Functions** (with batching `LIMIT 50`, retries, and zero DB writes on no-op ticks)—not duplicated in `vercel.json`.
+   - Run a **nightly encrypted `pg_dump` → private Cloudflare R2** backup job (with monthly restore verification) to protect financial ledgers and statutory GST invoices.
    - Store all binary assets (product photos, KYC/FSSAI docs, claim photos, PDF invoices) in **Cloudflare R2** (public vs. private buckets via presigned URLs)—never in PostgreSQL.
-4. **Order States & Snapshots:**
+4. **Seller of Record, Order States & Snapshots:**
+   - **First Rain Farms is the sole Seller of Record (`PRINCIPAL_INVENTORY` default):** Verified village producers supply under the First Rain Farms brand (preserving farm origin & QR traceability) while First Rain issues one unified GST or LUT Export Invoice (`fiscal_counters` gap-free numbering).
    - Never collapse orders into one `status` column. Maintain independent `payment_status`, `fulfillment_status`, and `return_claim_status` on both `orders` and `vendor_orders`.
    - Never join historical receipts or GST invoices back to live `products` prices. Always read/write immutable snapshots on `order_items` (including expanded bundle components and multi-batch FEFO splits).
 5. **Atomic Inventory & Append-Only Ledgers:**
    - Never do read-then-write stock decrements. Use conditional atomic SQL updates (`WHERE (on_hand - reserved) >= $1`) inside a PostgreSQL transaction and log `inventory_movements`.
-   - Never mutate vendor or customer wallet balances directly; append rows to `vendor_ledger_entries` or `customer_wallet_entries`.
+   - Never mutate vendor or customer wallet balances directly; append rows to `vendor_ledger_entries` (enforcing `uq_vendor_ledger_settlement` and locking `vendors.id FOR UPDATE` before payouts) or `customer_wallet_entries` (balance = `SUM(amount_paise)` across **all** rows—never filter out expired credits dynamically; use FIFO `EXPIRY` debit entries).
    - Always reverse held `wallet_used_paise` (`ORDER_REVERSAL`) whenever an unpaid order expires or fails.
    - Never auto-restock RTO food packages.
-6. **Payments & Webhooks:**
-   - Never trust browser redirects or client-sent cart totals. Recalculate everything from PostgreSQL, enforce `idempotency_key`, verify HMAC signatures on webhooks, and deduplicate via `webhook_events`.
+6. **Payments, Refunds, Disputes & Webhooks:**
+   - Never trust browser redirects or client-sent cart totals. Recalculate everything from PostgreSQL, enforce `idempotency_key`, verify HMAC signatures + exact `amount`/`currency` on webhooks, and deduplicate via `webhook_events`.
+   - **Never hold a PostgreSQL transaction open across Razorpay HTTP calls:** commit the short `PENDING` order tx first, call Razorpay outside the tx, compensate immediately on hard failure, and lazily backfill `razorpay_order_id` on idempotent retry.
    - Handle late Razorpay `payment.captured` webhooks arriving after the 15-min reservation expiry by attempting atomic stock re-reservation—or flagging/auto-refunding if stock is gone.
+   - Track every refund in `refunds` (`idempotency_key` + `razorpay_refund_id`) using a deterministic **Refund Waterfall** (captured Razorpay balance first, wallet remainder second). Handle `payment.dispute.*` webhooks by immediately freezing unsettled vendor payouts (`DISPUTE_HOLD`).
    - Launch **Prepaid-Only** (UPI/Cards/Netbanking/Wallet) to avoid high glass-jar COD RTO losses.
 7. **International Weekly Export Shipping:**
    - Route all international orders (`destination_country_code != 'IN'`) through `HUB_CONSOLIDATED` and attach them to an `OPEN` weekly `export_dispatch_batches` record (`fulfillment_status = 'BATCHED_FOR_EXPORT'` until weekly cutoff locks).

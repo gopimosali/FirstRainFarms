@@ -13,12 +13,13 @@ Use when scaffolding routes, layouts, database connections, media uploads, or st
    - `src/app/(store)/*` — Public storefront & Customer Account.
    - `src/app/(vendor)/vendor/*` — Vendor Portal (strictly `vendor_id` scoped).
    - `src/app/(admin)/admin/*` — Admin & Internal Ops Console (permission-gated).
-   - `src/app/api/*` — Better Auth (`/api/auth/[...all]`), checkout, shipping, webhooks, presigned R2 uploads, crons.
-2. **Region & Supabase PostgreSQL:**
+   - `src/app/api/*` — Better Auth (`/api/auth/[...all]`), checkout, shipping, webhooks, presigned R2 uploads, Inngest (`/api/inngest` for all async jobs & scheduled crons).
+2. **Region, Supabase PostgreSQL & Backups:**
    - Target Vercel region `bom1` (Mumbai) talking to Supabase PostgreSQL (`ap-south-1` Mumbai) via Drizzle ORM.
-   - Use Supabase **Supavisor Transaction Pooler** (`DATABASE_URL`, port `6543`, `prepare: false` in `postgres.js`) at runtime and `DIRECT_URL` (port `5432`) for `drizzle-kit` migrations only.
+   - Use Supabase **Supavisor Transaction Pooler** (`DATABASE_URL`, port `6543`, `prepare: false` in `postgres.js`) at runtime and `DIRECT_URL` (port `5432`) for `drizzle-kit` migrations and nightly encrypted `pg_dump` → private Cloudflare R2 backups only.
    - Enable default-deny RLS on all `public` tables so Supabase's public `anon` key cannot access tables directly.
-   - Wrap multi-table writes in explicit `db.transaction(...)` blocks; never store binary blobs in PostgreSQL.
+   - Run all scheduled sweeps inside **Inngest Cron Functions** (`LIMIT 50` batching, retries, zero DB writes on no-op ticks)—keep `vercel.json` pinned to `{"regions": ["bom1"]}`.
+   - Wrap multi-table writes in explicit `db.transaction(...)` blocks; never hold a DB transaction open across external HTTP calls; never store binary blobs in PostgreSQL.
 3. **Caching:**
    - Use Next.js ISR with `revalidateTag()` for `/`, `/collections/[slug]`, `/products/[slug]`, and `/batch/[batchCode]`.
    - Disable caching (`no-store`) for cart, checkout, PIN quotes, webhooks, `/vendor/*`, and `/admin/*`.

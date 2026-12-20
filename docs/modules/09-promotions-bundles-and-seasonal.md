@@ -87,7 +87,7 @@ CREATE TABLE bundle_items (
     AND (usage_limit_total IS NULL OR current_uses < usage_limit_total)
   RETURNING id;
   ```
-  Verify `rows.length === 1` and check `usage_limit_per_user` against `promotion_redemptions` (keyed by `user_id` or `customer_phone_e164` for guest checkout). If the order expires unpaid, `/api/cron/release-reservations` voids the redemption and decrements `current_uses`.
+  Verify `rows.length === 1` and check `usage_limit_per_user` against `promotion_redemptions` (keyed by `user_id` or `customer_phone_e164` for guest checkout). If the order expires unpaid, `cron.release_reservations` voids the redemption and decrements `current_uses`.
 - **Platform vs. Vendor Funding:** `funded_by` tells the settlement engine whether to absorb the discount as platform marketing spend (`PLATFORM`) or record it on `vendor_orders.vendor_discount_paise` to deduct from the producer's net payout (`VENDOR`).
 - **Atomic Bundle Reservations & Component Expansion:** When a shopper buys a *Village Pantry Starter Pack* or *Diwali Gift Box*, checkout resolves `bundle_items`, **atomically reserves FEFO stock across every component variant** inside one PostgreSQL transaction, and **expands the bundle into component `order_items` rows** (tagged with `bundle_id`, allocating the bundle's sale price proportionally by component `sale_price_paise` with remainder on the largest component). This guarantees exact multi-vendor splits, mixed HSN/GST compliance (e.g., 0% grains + 5% spices + 12% ghee in one box), and per-jar batch traceability.
 - **Free Shipping Progress Bar:** Compute `Math.max(0, freeAbovePaise - cartSubtotalPaise)` live in the cart drawer to boost AOV without discounting margins.

@@ -13,12 +13,23 @@ Run through this checklist before merging any PR touching auth, checkout, invent
 2. **Multi-Batch FEFO Split & Bundle Expansion:** Ordering `qty = 4` across Batch A (`available = 2`) and Batch B (`available = 10`) creates 2 `order_items` rows with distinct `batch_code_snapshot`s; buying a multi-vendor bundle expands into component `order_items` with exact HSN/GST splits.
 3. **Duplicate Razorpay Webhooks:** Replaying the same `payment.captured` payload twice → second call returns `200 OK` via `webhook_events` without double-decrementing stock or double-sending notifications.
 4. **Late Payment After 15-Min Expiry:** `payment.captured` arrives after `cron.release_reservations` marked the order `EXPIRED` → re-reserves & commits if stock remains, or sets `PAID_REFUND_REQUIRED` and triggers refund + Finance alert if stock is gone.
-5. **Wallet Hold Double-Spend & Expiry Reversal:** Two concurrent checkouts trying to spend the same ₹200 wallet balance → only one succeeds (`FOR UPDATE` lock); expiring an unpaid wallet-assisted order posts `+wallet_used_paise` (`ORDER_REVERSAL`) and releases coupon `current_uses`.
-6. **100% Wallet Order:** Checkout where `wallet_used_paise === grand_total_paise` skips Razorpay, commits stock atomically, and marks order `PAID`.
-7. **Webhook vs. Redirect Race:** Visiting `/order-success/[id]` while `payment_status = 'PENDING'` shows polling state and never flips status client-side.
-8. **Multi-Vendor Partial Refund + Odd-Paisa GST + Coupon:** Order with 2 vendors + ₹150 flat coupon → refunding 1 item refunds exact net-of-proportional-discount amount, creates immutable GST Credit Note, ensures `cgst + sgst === gst`, and posts `REFUND_CLAWBACK` only when `fault_party = 'VENDOR'`.
+5. **Wallet Double-Spend, FIFO Expiry & Expiry Reversal:**
+   - Two concurrent checkouts trying to spend the same ₹200 wallet balance → only one succeeds (`FOR UPDATE` lock).
+   - Spending a ₹100 promo credit before its `expires_at` date and checking balance after `expires_at` passes → balance stays `₹0` (NEVER `-₹100`!).
+   - Expiring an unpaid wallet-assisted order posts `+wallet_used_paise` (`ORDER_REVERSAL`) and releases coupon `current_uses`.
+6. **100% Wallet Order, Checkout↔Razorpay Failure & Refund Waterfall:**
+   - Checkout where `wallet_used_paise === grand_total_paise` skips Razorpay, commits stock atomically, and marks order `PAID`.
+   - Razorpay Orders API timeout/failure after committing `PENDING` order → hard error triggers compensating release; idempotent retry lazily backfills `razorpay_order_id`.
+   - Refunding a ₹1,000 order paid via ₹300 Wallet + ₹700 Razorpay → refunds ₹700 via Razorpay + ₹300 to Wallet (`refunds` table with `idempotency_key` prevents double-refund).
+7. **Webhook Verification, Chargebacks & Redirect Race:**
+   - Razorpay `payment.captured` with mismatched `amount` or `currency` is rejected and flagged `PAID_REFUND_REQUIRED`.
+   - `payment.dispute.created` immediately sets `has_active_dispute = TRUE` and pauses vendor settlement (`DISPUTE_HOLD`).
+   - Visiting `/order-success/[id]` while `payment_status = 'PENDING'` polls with `frf_guest_order` cookie (non-PII response only) and never flips status client-side.
+8. **Multi-Vendor Partial Refund, Odd-Paisa GST & Concurrent Payout Lock:**
+   - Order with 2 producers + ₹150 flat coupon → refunding 1 item refunds exact net-of-proportional-discount amount, creates gap-free GST Credit Note (`fiscal_counters`), ensures `cgst + sgst === gst`, and posts `REFUND_CLAWBACK` only when `fault_party = 'VENDOR'`.
+   - Two concurrent Finance payout requests for the same vendor → `SELECT ... FOR UPDATE` on `vendors` ensures only one payout succeeds; duplicate settlement cron attempts are blocked by `uq_vendor_ledger_settlement`.
 9. **Near-Expiry Batch & Expired FSSAI Exclusion:** Batch expiring in `<= min_shippable_days` is skipped by FEFO; vendor with `fssai_expires_at < CURRENT_DATE` is hidden from storefront/checkout while existing `PAID` sub-orders remain fulfillable/refundable by `OPS_STAFF`.
-10. **Phone-Only Customer & RBAC Isolation:** Customer signs up via Phone OTP (`email IS NULL`), completes checkout, and receives invoice link on WhatsApp + `/account/orders/[id]`. Phone OTP cannot elevate to Staff/Vendor. Vendor attempting to access another `vendor_id`'s order gets `403 FORBIDDEN`; removing a permission in `permission_user` blocks on the very next request.
+10. **Phone-Only Customer, Placeholder-Email Guard & RBAC Isolation:** Customer signs up via Phone OTP (`email_is_synthetic = TRUE`), completes checkout, receives invoice link on WhatsApp + `/account/orders/[id]`, and Resend does NOT attempt to email any `.internal` placeholder address. Phone OTP cannot elevate to Staff/Vendor. Vendor attempting to access another `vendor_id`'s order gets `403 FORBIDDEN`; removing a permission in `permission_user` blocks on the very next request.
 11. **RTO Food Safety:** Marking a domestic shipment `RTO_DELIVERED` does not increment `product_batches.on_hand`.
 12. **International Weekly Export Edge Cases:**
     - Product with `is_export_eligible = FALSE` or destination country in `restricted_country_codes` (e.g. ghee/honey to `AU`) is blocked at checkout.
