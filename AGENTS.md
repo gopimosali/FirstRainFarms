@@ -32,7 +32,7 @@ You are working on **First Rain Farms (`FirstRainFarms.com`)**, a multi-vendor I
    - Enforce `products.is_export_eligible`, `restricted_country_codes`, and `min_shippable_days_intl` (60–90d) at cart/checkout.
    - Treat exports as **Zero-Rated (`0%` GST under LUT)** with `EXPORT_INVOICE` + Commercial Invoice PDF; keep all ledgers in integer **INR paise** while snapshotting `presentment_currency`/`presentment_total_minor`/`fx_rate_snapshot`.
    - Never RTO international parcels (abandon on unresolvable NDR) and never air-reship standalone broken jars (refund/wallet/next-order credit); settle village vendors on `HUB_QC_PASSED` for export orders.
-8. **Brand Tokens:** Background `#F4EEE1`, Primary `#1E3F32`, Accent `#A65A38`.
+8. **Brand Identity (`docs/BRANDING.md`):** Tagline *"Life Grows Here, Naturally."* · Colors: Cream `#F4EEE1`, Forest `#1E3F32`, Terracotta `#A65A38`, Sage `#6E8473`, Ochre `#C98A4B` · Fonts: `Libre Baskerville` (headings), `DM Sans` (body), `Lora` (accents). Use web-optimized logos/banners from `public/brand/` and icons from `public/`.
 9. **Audit, Compliance & Soft Deletes:** Never hard-delete core entities. Log all privileged admin/finance/permission mutations to `audit_logs`. Auto-gate vendors whose `fssai_expires_at < CURRENT_DATE` from new storefront checkouts.
 
 ## Modular Skills Index

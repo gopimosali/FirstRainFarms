@@ -1,0 +1,19 @@
+# Dependencies & Next.js
+node_modules/
+.next/
+out/
+build/
+.vercel/
+
+# Environment variables
+.env
+.env*.local
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+
+# High-res master print/packaging assets (keep in Cloudflare R2 / design archive, not Git)
+brand-kit/
+packaging-and-print/

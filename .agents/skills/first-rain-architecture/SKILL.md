@@ -26,7 +26,8 @@ Use when scaffolding routes, layouts, database connections, media uploads, or st
    - Never route file uploads through Vercel serverless bodies. Issue presigned PUT URLs via `/api/uploads/presign`.
    - Product/campaign images → **public R2 bucket** (`firstrain-public` via `cdn.firstrainfarms.com`).
    - FSSAI docs, bank proofs, claim photos, payout statements, GST invoices → **private R2 bucket** (`firstrain-private`, read via 5-min signed GET URLs from `/api/uploads/signed-read`).
-5. **Brand Design Tokens:**
-   - Page background: `#F4EEE1` (Warm Cream)
-   - Primary buttons, headers, Razorpay modal, footer: `#1E3F32` (Deep Forest Green)
-   - Accents, harvest badges, hover states: `#A65A38` (Terracotta)
+5. **Brand Design System (`docs/BRANDING.md`):**
+   - **Tagline:** *"Life Grows Here, Naturally."*
+   - **Colors:** Background `#F4EEE1` (Textured Cream), Primary `#1E3F32` (Deep Forest Green), Secondary `#A65A38` (Terracotta Brown), Accents `#6E8473` (Muted Sage Green) & `#C98A4B` (Golden Ochre).
+   - **Typography (`next/font/google`):** `Libre Baskerville` (headings), `DM Sans` (body/UI), `Lora` (accents/editorial).
+   - **Static Brand Assets:** Serve optimized logos from `public/brand/logos/` (`.webp` for web UI, `.png`/`.jpg` for Resend emails & GST PDF invoices), banners from `public/brand/banners/`, and favicons/PWA/OG from `public/`. Keep high-res print packaging files out of Git (store in Cloudflare R2 / design archive).

@@ -21,11 +21,11 @@ CREATE TABLE storefront_settings (
 );
 ```
 
-Core typed storefront sections:
-- **Hero Banner** (stacked logo, *"Direct from Village Farmers"* tagline, seasonal CTA).
-- **Category Strip** (5 core categories).
+Core typed storefront sections (styled per [`docs/BRANDING.md`](../BRANDING.md)):
+- **Hero Banner** (`/brand/banners/hero-banner.webp`, stacked logo, *"Life Grows Here, Naturally."* tagline, seasonal CTA).
+- **Category Strip** (5 core categories, featuring `/brand/banners/category-ghee-oils-spices.webp` & `/brand/banners/category-millets-produce-pickles.webp`).
 - **Featured Harvest / Best Sellers** (live stock & trial-size badges).
-- **Farm-to-Jar Origin Story** (producer spotlights + QR transparency callout).
+- **Farm-to-Jar Origin Story** (`/brand/banners/about-us-banner.webp`, producer spotlights + QR transparency callout).
 - **Verified Customer Reviews & Trust Badges** (FSSAI, Small-Batch, Glass-Jar Safe Packaging).
 
 ---
@@ -37,7 +37,7 @@ Core typed storefront sections:
   - Dynamic `sitemap.xml` covering all `APPROVED` products (from active, FSSAI-valid vendors), active categories, seasonal campaigns, and public batch pages.
   - `robots.txt` disallowing `/admin`, `/vendor`, `/account`, `/cart`, `/checkout`, and `/api`.
   - JSON-LD structured data (`Organization`, `Product`, `Offer`, `AggregateRating`, `BreadcrumbList`) on every PDP.
-  - Dynamic OpenGraph images (`next/og`) styled in `#F4EEE1` / `#1E3F32` / `#A65A38`.
+  - Social & OpenGraph images: default `/og-social-preview.jpg` (1200×630) + dynamic per-product OpenGraph images (`next/og`) styled in `#F4EEE1` / `#1E3F32` / `#A65A38` / `#6E8473` / `#C98A4B` with `Libre Baskerville` & `DM Sans`.
 
 ---
 

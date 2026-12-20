@@ -1,21 +1,26 @@
 # First Rain Farms — Platform Architecture & Engineering Documentation
 
 **Domain:** `FirstRainFarms.com`  
-**Tagline:** *Direct from Village Farmers*  
+**Tagline:** *Life Grows Here, Naturally.*  
 **Stack:** Next.js (App Router, TypeScript) · Vercel Pro (`bom1` Mumbai) · Supabase PostgreSQL (`ap-south-1` Mumbai) + Drizzle ORM · Better Auth (Phone OTP + Google + Social Logins) · Cloudflare (DNS, WAF, Turnstile, R2) · Upstash Redis · Razorpay · Shiprocket · Resend · WhatsApp Business API
 
 ---
 
 ## Brand Identity Quick Reference
 
+Full brand guidelines, CSS tokens, typography, and asset paths live in [`docs/BRANDING.md`](docs/BRANDING.md) (web-optimized assets in `public/`).
+
 | Token | Value | Usage |
 | :--- | :--- | :--- |
-| **Warm Cream** | `#F4EEE1` | Primary page background (organic, print-like feel) |
-| **Deep Forest Green** | `#1E3F32` | Headers, primary CTAs, Razorpay modal theme, footer |
-| **Terracotta** | `#A65A38` | Accents, harvest/sale badges, hover states |
-| **Header Logo** | Simplified horizontal mark (40–60 px) | Left-aligned in navbar |
-| **Hero & Footer Logo** | Full stacked logo | Hero section & compact footer mark |
-| **Favicon / Social** | Minimal circular icon mark | Browser tab, OG fallback, social avatars |
+| **Textured Cream** | `#F4EEE1` | Primary page background (organic, paper-like feel) |
+| **Deep Forest Green** | `#1E3F32` | Primary text, headers, CTAs, Razorpay modal, footer |
+| **Terracotta Brown** | `#A65A38` | Subheadings, dividers, harvest/sale badges, hover states |
+| **Muted Sage Green** | `#6E8473` | Botanical accents, foliage, subtle UI highlights |
+| **Golden Ochre** | `#C98A4B` | Warm highlights, dark-mode logo accents, grain/oil motifs |
+| **Typography** | `Libre Baskerville` · `DM Sans` · `Lora` | Headings · Body/UI · Accent/Editorial callouts |
+| **Header Logo** | `/brand/logos/logo-horizontal-light.webp` (40–60 px) | Left-aligned in navbar (dark variant for dark footers) |
+| **Hero & Footer Logo** | `/brand/logos/logo-primary-stacked.webp` | Hero section & compact footer mark |
+| **Favicon / Social** | `/favicon.ico`, `/og-social-preview.jpg`, `/brand/logos/logo-circular-icon.webp` | Browser tab, PWA, OG link previews, social avatars |
 
 ### Core Product Categories
 1. Pure Ghee & Cold-Pressed Oils
