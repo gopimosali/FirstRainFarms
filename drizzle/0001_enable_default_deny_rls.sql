@@ -1,5 +1,5 @@
--- Enable pg_trgm for Indian food spelling/typo tolerance (ghee/ghi, turmeric/haldi, jaggery/gud)
-CREATE EXTENSION IF NOT EXISTS pg_trgm;
+-- Enable pg_trgm in extensions schema for Indian food spelling/typo tolerance (ghee/ghi, turmeric/haldi, jaggery/gud)
+CREATE EXTENSION IF NOT EXISTS pg_trgm WITH SCHEMA extensions;
 --> statement-breakpoint
 -- Fast non-blocking sequence for customer-facing order numbers (FRF-YYYY-NNNNNN)
 CREATE SEQUENCE IF NOT EXISTS seq_order_number START 1;

@@ -265,7 +265,7 @@ export function StoreHeader() {
                       {copy.nav.featuredHarvest}
                     </p>
                     <Link
-                      href="/products/a2-bilona-cow-ghee"
+                      href="/products/a2-bilona-cultured-cow-ghee"
                       role="menuitem"
                       onClick={() => setShopMenuOpen(false)}
                       className="group mt-3 block overflow-hidden rounded-2xl border border-frf-forest/15 bg-frf-cream transition-shadow hover:shadow-md"
