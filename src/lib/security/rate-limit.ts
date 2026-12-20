@@ -47,18 +47,20 @@ export async function checkSlidingLimit(input: {
   identifier: string;
   requests: number;
   window: `${number} s` | `${number} m` | `${number} h` | `${number} d`;
+  /** Defaults to false (strict fail-closed in production). Only liveness probes like /api/health may opt in. */
+  failOpen?: boolean;
 }): Promise<RateLimitResult> {
   const redis = getRedisClient();
   if (!redis) {
     // Fail-closed in production runtime so missing Upstash credentials never bypass abuse controls
-    if (isProdRuntime()) {
+    if (isProdRuntime() && !input.failOpen) {
       return {
         allowed: false,
         unavailable: true,
         reason: 'RATE_LIMITER_UNAVAILABLE',
       };
     }
-    return { allowed: true };
+    return { allowed: true, unavailable: isProdRuntime() };
   }
   const limiter = new Ratelimit({
     redis,

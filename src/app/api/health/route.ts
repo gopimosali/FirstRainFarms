@@ -16,6 +16,7 @@ export async function GET(request: Request) {
     identifier: ip,
     requests: 60,
     window: '1 m',
+    failOpen: true,
   });
   if (!rl.allowed) {
     return NextResponse.json({ status: 'rate_limited' }, { status: 429 });
@@ -24,6 +25,7 @@ export async function GET(request: Request) {
   const base = {
     service: 'first-rain-farms',
     region: process.env.VERCEL_REGION ?? 'local',
+    rate_limiter: rl.unavailable ? 'unconfigured' : 'connected',
     timestamp: new Date().toISOString(),
   };
 
