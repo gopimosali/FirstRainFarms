@@ -14,8 +14,7 @@ export const inngest = new Inngest({ id: 'first-rain-farms' });
  * 1. Release expired 15-min checkout inventory holds & reverse held wallet credits (LIMIT 50, zero no-op writes)
  */
 export const releaseExpiredReservationsCron = inngest.createFunction(
-  { id: 'release-expired-reservations', retries: 3 },
-  { cron: '*/5 * * * *' },
+  { id: 'release-expired-reservations', retries: 3, triggers: [{ cron: '*/5 * * * *' }] },
   async () => {
     const db = getDb();
     const expiredOrders = await db
@@ -103,8 +102,7 @@ export const releaseExpiredReservationsCron = inngest.createFunction(
  * 2. Settle eligible vendor orders (domestic 48h post-delivery OR export HUB_QC_PASSED) into append-only vendor_ledger_entries
  */
 export const settleEligibleVendorOrdersCron = inngest.createFunction(
-  { id: 'settle-eligible-vendor-orders', retries: 3 },
-  { cron: '0 * * * *' },
+  { id: 'settle-eligible-vendor-orders', retries: 3, triggers: [{ cron: '0 * * * *' }] },
   async () => {
     const db = getDb();
     const now = new Date();
@@ -175,8 +173,7 @@ export const settleEligibleVendorOrdersCron = inngest.createFunction(
  * 3. Weekly International Export Batch Cutoff Lock (locks past-cutoff OPEN batches cleanly)
  */
 export const weeklyExportCutoffCron = inngest.createFunction(
-  { id: 'weekly-export-batch-cutoff', retries: 3 },
-  { cron: '0 19 * * 3' },
+  { id: 'weekly-export-batch-cutoff', retries: 3, triggers: [{ cron: '0 19 * * 3' }] },
   async () => {
     const db = getDb();
     const dueBatches = await db
@@ -207,8 +204,7 @@ export const weeklyExportCutoffCron = inngest.createFunction(
  * 4. FIFO Customer Wallet Expiry Worker (appends negative EXPIRY rows & stamps expiry_processed_at)
  */
 export const fifoWalletExpiryCron = inngest.createFunction(
-  { id: 'fifo-wallet-expiry', retries: 3 },
-  { cron: '30 20 * * *' },
+  { id: 'fifo-wallet-expiry', retries: 3, triggers: [{ cron: '30 20 * * *' }] },
   async () => {
     const db = getDb();
     const expiredCredits = await db
@@ -263,8 +259,7 @@ export const fifoWalletExpiryCron = inngest.createFunction(
  * 5. FSSAI Expiry Compliance Alert Monitor (30-day & 7-day warnings in IST)
  */
 export const fssaiComplianceMonitorCron = inngest.createFunction(
-  { id: 'fssai-compliance-monitor', retries: 2 },
-  { cron: '0 3 * * *' },
+  { id: 'fssai-compliance-monitor', retries: 2, triggers: [{ cron: '0 3 * * *' }] },
   async () => {
     const db = getDb();
     const todayIst = getTodayIstIso();
@@ -302,8 +297,7 @@ export const fssaiComplianceMonitorCron = inngest.createFunction(
  * 6. Transactional Outbox Dispatcher (processes domain_outbox_events reliably with retries)
  */
 export const dispatchOutboxCron = inngest.createFunction(
-  { id: 'dispatch-domain-outbox', retries: 3 },
-  { cron: '*/2 * * * *' },
+  { id: 'dispatch-domain-outbox', retries: 3, triggers: [{ cron: '*/2 * * * *' }] },
   async () => {
     const db = getDb();
     const pending = await db

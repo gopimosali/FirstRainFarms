@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, main]
+    branches: [main]
   pull_request:
 
 permissions:
@@ -20,7 +20,7 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Production dependency security audit
-        run: npm audit --omit=dev --audit-level=critical && (npm audit --omit=dev --audit-level=high || true)
+        run: npm audit --omit=dev --audit-level=high
       - run: npm run db:check
       - run: npm run typecheck
       - run: npm run lint

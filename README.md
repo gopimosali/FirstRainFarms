@@ -48,7 +48,7 @@ Full brand guidelines, CSS tokens, typography, and asset paths live in [`docs/BR
 
 | # | Module | Status | Notes |
 | :---: | :--- | :---: | :--- |
-| 01 | Architecture & Infra | **Done** | Next.js 15 App Router, Vercel `bom1`, Supabase `ap-south-1`, `env.ts` fail-fast, PG17 `age` backup workflow, hardened CI (`db:check`, ESLint CLI) |
+| 01 | Architecture & Infra | **Done** | Next.js 16 App Router (Turbopack), Vercel `bom1`, Supabase `ap-south-1`, `env.ts` fail-fast, PG17 `age` backup workflow, hardened CI (`audit --audit-level=high`, `db:check`, ESLint 9 flat config) |
 | 02 | Auth, RBAC & Permissions | **Done** | Better Auth DB sessions (`input: false` on privileged fields, synthetic email hook), `+91` Phone OTP (Turnstile UI + blocked direct send bypass + fail-closed Upstash limits), Google OAuth, 8h staff cap, persisted `sessions.step_up_verified_at` step-up auth, atomic Google-only invite claim |
 | 03 | Catalog & Batches | **In Progress** | Read path, IST FSSAI gating, FEFO-shippable stock filtering, SQL `tsvector` + `pg_trgm` search, PLP/PDP/Collections, Admin approval action (vendor/admin product CRUD forms next) |
 | 04 | Inventory & Reservations | **Done** | Atomic FEFO multi-batch splits, conditional SQL holds, 15-min Inngest expiry + wallet reversal, append-only `inventory_movements` trigger |

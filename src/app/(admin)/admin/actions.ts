@@ -47,7 +47,7 @@ export async function updateProductApprovalAction(formData: FormData) {
   });
 
   if (result.ok) {
-    revalidateTag('catalog');
+    revalidateTag('catalog', 'max');
     revalidatePath('/admin/catalog');
   }
 }
