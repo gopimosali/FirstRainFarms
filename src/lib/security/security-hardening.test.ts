@@ -163,6 +163,8 @@ describe('Principal Security Review Regression Suite', () => {
       process.env.GUEST_COOKIE_SECRET = 'b'.repeat(36);
       delete process.env.UPSTASH_REDIS_REST_URL;
       delete process.env.UPSTASH_REDIS_REST_TOKEN;
+      delete process.env.KV_REST_API_URL;
+      delete process.env.KV_REST_API_TOKEN;
       resetEnvCacheForTests();
       resetRedisCacheForTests();
 
