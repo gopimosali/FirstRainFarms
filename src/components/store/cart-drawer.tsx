@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { Gift, Minus, Plus, ShieldCheck, ShoppingBag, Trash2, X } from 'lucide-react';
+import { getCopy } from '@/lib/i18n/translations';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
 import { useDeliveryContextStore } from '@/stores/delivery-context-store';
@@ -22,6 +23,8 @@ export function CartDrawer() {
     getSubtotalPaise,
   } = useCartDrawerStore();
   const destinationCountry = useDeliveryContextStore((s) => s.destination_country_code);
+  const language = useDeliveryContextStore((s) => s.language);
+  const copy = getCopy(language);
 
   if (!is_open) return null;
 
@@ -70,7 +73,7 @@ export function CartDrawer() {
           <div className="flex items-center gap-2.5">
             <ShoppingBag className="h-5 w-5 text-frf-terracotta" />
             <div>
-              <h2 className="font-heading text-lg font-bold text-frf-forest">Your Farm Basket</h2>
+              <h2 className="font-heading text-lg font-bold text-frf-forest">{copy.cart.title}</h2>
               <p className="text-[11px] text-frf-forest/65">
                 {isExport ? `Weekly Export to ${destinationCountry}` : 'Pan-India Eco-Safe Delivery'}
               </p>
@@ -131,17 +134,17 @@ export function CartDrawer() {
                 className="h-16 w-16 opacity-85"
               />
               <p className="mt-4 font-heading text-lg font-bold text-frf-forest">
-                Your farm basket is empty
+                {copy.cart.emptyTitle}
               </p>
               <p className="mt-1.5 max-w-xs text-sm text-frf-forest/70">
-                Start with an A2 Bilona Cow Ghee trial pack or single-origin heirloom turmeric.
+                {copy.cart.emptyBody}
               </p>
               <Link
                 href="/collections/all"
                 onClick={closeDrawer}
                 className="mt-5 inline-flex min-h-11 items-center rounded-full bg-frf-forest px-6 text-sm font-semibold text-frf-cream hover:bg-frf-terracotta"
               >
-                Explore Current Harvests
+                {copy.cart.emptyCta}
               </Link>
             </div>
           ) : (
@@ -237,7 +240,7 @@ export function CartDrawer() {
                 <label className="flex cursor-pointer items-center justify-between gap-2 text-xs font-semibold text-frf-forest">
                   <span className="inline-flex items-center gap-2">
                     <Gift className="h-4 w-4 text-frf-terracotta" />
-                    Send as a Gift (hides prices on slip)
+                    {copy.cart.giftLabel}
                   </span>
                   <input
                     type="checkbox"
@@ -277,7 +280,7 @@ export function CartDrawer() {
             disabled={items.length === 0}
             className="mt-3 flex min-h-12 w-full items-center justify-center rounded-full bg-frf-forest px-6 text-sm font-semibold text-frf-cream shadow-sm transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/35"
           >
-            Proceed to Prepaid Checkout (Next Slice)
+            {copy.cart.checkoutCta}
           </button>
 
           <p className="mt-2 flex items-center justify-center gap-1.5 text-[11px] text-frf-forest/65">

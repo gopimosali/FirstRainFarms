@@ -3,12 +3,16 @@
 import Link from 'next/link';
 import { Home, QrCode, ShoppingBag, Store } from 'lucide-react';
 import { usePathname } from 'next/navigation';
+import { getCopy } from '@/lib/i18n/translations';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
+import { useDeliveryContextStore } from '@/stores/delivery-context-store';
 
 export function MobileBottomNav() {
   const pathname = usePathname();
+  const language = useDeliveryContextStore((s) => s.language);
   const openDrawer = useCartDrawerStore((s) => s.openDrawer);
   const totalQuantity = useCartDrawerStore((s) => s.getTotalQuantity());
+  const copy = getCopy(language);
 
   // On PDP, the dedicated sticky Buy Bar occupies the bottom thumb zone
   if (pathname.startsWith('/products/')) return null;
@@ -30,7 +34,7 @@ export function MobileBottomNav() {
           }`}
         >
           <Home className="h-5 w-5" />
-          <span>Home</span>
+          <span>{copy.nav.home}</span>
         </Link>
 
         <Link
@@ -40,7 +44,7 @@ export function MobileBottomNav() {
           }`}
         >
           <Store className="h-5 w-5" />
-          <span>Harvests</span>
+          <span>{copy.nav.harvests}</span>
         </Link>
 
         <Link
@@ -50,7 +54,7 @@ export function MobileBottomNav() {
           }`}
         >
           <QrCode className="h-5 w-5" />
-          <span>Trace QR</span>
+          <span>{copy.nav.traceQr}</span>
         </Link>
 
         <button
@@ -66,7 +70,7 @@ export function MobileBottomNav() {
               </span>
             )}
           </span>
-          <span>Basket</span>
+          <span>{copy.nav.basket}</span>
         </button>
       </div>
     </nav>

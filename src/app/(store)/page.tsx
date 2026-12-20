@@ -1,8 +1,10 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowRight, QrCode, ShieldCheck, Sprout, Star } from 'lucide-react';
+import { ShieldCheck, Sprout, Star } from 'lucide-react';
 import { ExportCountdownBand } from '@/components/store/export-countdown-band';
 import { HarvestTracePreview } from '@/components/store/harvest-trace-preview';
+import { HomeHero } from '@/components/store/home-hero';
+import { HomeSectionHeading } from '@/components/store/home-section-heading';
 import { ProductCard } from '@/components/store/product-card';
 import { getAllApprovedProducts } from '@/lib/catalog/queries';
 
@@ -79,70 +81,8 @@ export default async function HomePage() {
 
   return (
     <div className="overflow-x-clip">
-      {/* 1. FULL-BLEED CINEMATIC MOBILE-FIRST HERO */}
-      <section className="relative flex min-h-[76svh] items-end overflow-hidden bg-frf-forest-deep sm:min-h-[80vh] lg:items-center">
-        <Image
-          src="/brand/banners/hero-banner.webp"
-          alt="First Rain Farms village harvest on sunlit teakwood veranda"
-          fill
-          priority
-          sizes="100vw"
-          className="object-cover object-[68%_center] sm:object-center"
-        />
-        {/* Layered warm forest scrim for crisp readability on mobile & desktop */}
-        <div className="absolute inset-0 bg-gradient-to-t from-frf-forest-deep/95 via-frf-forest-deep/55 to-frf-forest-deep/20 lg:bg-gradient-to-r lg:from-frf-forest-deep/92 lg:via-frf-forest-deep/60 lg:to-transparent" />
-
-        <div className="relative z-10 mx-auto w-full max-w-7xl px-4 pb-10 pt-24 sm:px-6 lg:px-8 lg:py-20">
-          <div className="max-w-xl">
-            <p className="frf-ornament text-[11px] font-semibold uppercase tracking-[0.22em] text-frf-ochre">
-              December Small-Batch Harvest
-            </p>
-            <h1 className="mt-3 font-heading text-4xl font-bold leading-[1.12] tracking-tight text-frf-cream sm:text-5xl lg:text-6xl">
-              Life Grows Here,{' '}
-              <span className="font-accent font-normal italic text-frf-ochre">Naturally.</span>
-            </h1>
-            <p className="mt-4 text-sm leading-relaxed text-frf-cream/85 sm:text-base">
-              Hand-churned A2 Bilona cow ghee, wood-pressed village oils, sun-dried heirloom
-              spices, and sun-cured pickles—sourced directly from vetted Indian farmers with a
-              scannable QR harvest certificate on every pack.
-            </p>
-
-            {/* Thumb-Zone Mobile CTAs */}
-            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
-              <Link
-                href="/collections/all"
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-frf-ochre px-7 text-sm font-bold text-frf-forest shadow-lg transition-colors hover:bg-frf-cream"
-              >
-                Explore This Harvest
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-              <Link
-                href="/batch/FRF-GHE-2612A"
-                className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-frf-cream/35 bg-frf-forest-deep/45 px-6 text-sm font-semibold text-frf-cream backdrop-blur-sm transition-colors hover:border-frf-ochre hover:text-frf-ochre"
-              >
-                <QrCode className="h-4 w-4 text-frf-ochre" />
-                Trace a Harvest Batch
-              </Link>
-            </div>
-
-            {/* Compact Craft Metrics */}
-            <div className="mt-8 grid grid-cols-3 gap-4 border-t border-frf-cream/20 pt-5 text-frf-cream">
-              <div>
-                <p className="font-heading text-lg font-bold text-frf-ochre sm:text-xl">100%</p>
-                <p className="text-[11px] text-frf-cream/75">QR Batch Traceable</p>
-              </div>
-              <div>
-                <p className="font-heading text-lg font-bold text-frf-ochre sm:text-xl">FEFO</p>
-                <p className="text-[11px] text-frf-cream/75">Freshness Guaranteed</p>
-              </div>
-              <div>
-                <p className="font-heading text-lg font-bold text-frf-ochre sm:text-xl">Friday</p>
-                <p className="text-[11px] text-frf-cream/75">Weekly Global Flight</p>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+      {/* 1. FULL-BLEED CINEMATIC MOBILE-FIRST HERO (Language-Aware) */}
+      <HomeHero />
 
       {/* 2. SCROLLING HERITAGE MARQUEE RIBBON */}
       <div className="overflow-hidden border-b border-frf-ochre/25 bg-frf-forest py-3 text-xs font-medium tracking-widest text-frf-cream/90 uppercase">
@@ -158,22 +98,7 @@ export default async function HomePage() {
 
       {/* 3. MOBILE-FIRST HORIZONTAL SWIPE CATEGORY STRIP */}
       <section className="mx-auto max-w-7xl px-4 pb-6 pt-12 sm:px-6 lg:px-8">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-frf-terracotta">
-              Shop By Craft
-            </p>
-            <h2 className="mt-1 font-heading text-2xl font-bold text-frf-forest sm:text-3xl">
-              From Five Heritage Village Pantries
-            </h2>
-          </div>
-          <Link
-            href="/collections/all"
-            className="hidden text-xs font-bold uppercase tracking-wider text-frf-terracotta hover:text-frf-forest sm:inline-flex sm:items-center sm:gap-1"
-          >
-            All Categories <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
+        <HomeSectionHeading variant="craft" />
 
         <div className="no-scrollbar -mx-4 mt-6 flex snap-x snap-mandatory gap-3.5 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-5 sm:overflow-visible sm:px-0">
           {QUICK_CATEGORIES.map((cat) => (
@@ -205,22 +130,7 @@ export default async function HomePage() {
 
       {/* 4. BEST-SELLING ARTISAN HARVESTS (4:5 PORTRAIT CARDS WITH INLINE VARIANT PILLS) */}
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-        <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-end">
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-frf-terracotta">
-              Small-Batch Flagships
-            </p>
-            <h2 className="mt-1 font-heading text-2xl font-bold text-frf-forest sm:text-3xl">
-              Freshly Packed This Month
-            </h2>
-          </div>
-          <Link
-            href="/collections/all?is_trial_size=true"
-            className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-frf-terracotta hover:text-frf-forest"
-          >
-            Start with Trial Packs <ArrowRight className="h-3.5 w-3.5" />
-          </Link>
-        </div>
+        <HomeSectionHeading variant="flagships" />
 
         <div className="mt-7 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           {products.map((product) => (
@@ -234,17 +144,7 @@ export default async function HomePage() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="grid items-center gap-10 lg:grid-cols-12">
             <div className="lg:col-span-5">
-              <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-frf-terracotta">
-                Radical Village Transparency
-              </p>
-              <h2 className="mt-2 font-heading text-2xl font-bold leading-snug text-frf-forest sm:text-4xl">
-                Every Single Pack Carries Its Own Harvest Ledger.
-              </h2>
-              <p className="mt-3 text-sm leading-relaxed text-frf-forest/80 sm:text-base">
-                No anonymous warehouse blends. Scan the printed QR seal on any First Rain Farms
-                pack to see the exact village, harvest date, packing date, FSSAI license, and FEFO
-                expiry before you open it.
-              </p>
+              <HomeSectionHeading variant="trace" />
               <div className="mt-6 space-y-3 text-sm text-frf-forest/85">
                 <p className="flex items-center gap-2.5">
                   <Sprout className="h-4.5 w-4.5 shrink-0 text-frf-terracotta" />
@@ -303,14 +203,7 @@ export default async function HomePage() {
 
         {/* Verified Reviews */}
         <div className="mt-14">
-          <div className="text-center">
-            <p className="frf-ornament text-[11px] font-bold uppercase tracking-[0.2em] text-frf-terracotta">
-              Verified Family Kitchens
-            </p>
-            <h2 className="mt-2 font-heading text-2xl font-bold text-frf-forest sm:text-3xl">
-              Trusted Across India &amp; Abroad
-            </h2>
-          </div>
+          <HomeSectionHeading variant="reviews" />
 
           <div className="no-scrollbar -mx-4 mt-8 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-2 md:mx-0 md:grid md:grid-cols-3 md:overflow-visible md:px-0">
             {FAMILY_REVIEWS.map((r) => (

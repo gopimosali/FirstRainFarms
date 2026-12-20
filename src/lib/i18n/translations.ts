@@ -1,0 +1,327 @@
+export type SupportedLocale = 'en' | 'te' | 'hi' | 'ta' | 'kn';
+
+export interface LocaleMeta {
+  code: SupportedLocale;
+  nativeLabel: string;
+  shortLabel: string;
+  englishName: string;
+}
+
+export const SUPPORTED_LOCALES: LocaleMeta[] = [
+  { code: 'en', nativeLabel: 'English', shortLabel: 'EN', englishName: 'English' },
+  { code: 'te', nativeLabel: 'తెలుగు', shortLabel: 'తె', englishName: 'Telugu' },
+  { code: 'hi', nativeLabel: 'हिन्दी', shortLabel: 'हि', englishName: 'Hindi' },
+  { code: 'ta', nativeLabel: 'தமிழ்', shortLabel: 'த', englishName: 'Tamil' },
+  { code: 'kn', nativeLabel: 'ಕನ್ನಡ', shortLabel: 'ಕ', englishName: 'Kannada' },
+];
+
+export interface StorefrontCopy {
+  announcementDomestic: string;
+  announcementExportPrefix: string;
+  announcementExportSuffix: string;
+  nav: {
+    shopAll: string;
+    gheeOils: string;
+    spices: string;
+    pickles: string;
+    millets: string;
+    traceQr: string;
+    basket: string;
+    home: string;
+    harvests: string;
+  };
+  hero: {
+    eyebrow: string;
+    headlinePrefix: string;
+    headlineAccent: string;
+    subcopy: string;
+    primaryCta: string;
+    secondaryCta: string;
+    metricTrace: string;
+    metricFefo: string;
+    metricExport: string;
+  };
+  sections: {
+    shopByCraftEyebrow: string;
+    shopByCraftTitle: string;
+    allCategories: string;
+    flagshipsEyebrow: string;
+    flagshipsTitle: string;
+    startTrial: string;
+    traceEyebrow: string;
+    traceTitle: string;
+    traceBody: string;
+    reviewsEyebrow: string;
+    reviewsTitle: string;
+  };
+  cart: {
+    title: string;
+    emptyTitle: string;
+    emptyBody: string;
+    emptyCta: string;
+    checkoutCta: string;
+    giftLabel: string;
+  };
+}
+
+export const TRANSLATIONS: Record<SupportedLocale, StorefrontCopy> = {
+  en: {
+    announcementDomestic:
+      'Free eco-safe delivery across India above ₹999 · Every pack QR batch traceable',
+    announcementExportPrefix: 'Weekly Global Dispatch',
+    announcementExportSuffix: '· Order before Wed 23:59 IST for Friday’s hub flight',
+    nav: {
+      shopAll: 'Shop All',
+      gheeOils: 'Ghee & Oils',
+      spices: 'Spices',
+      pickles: 'Pickles',
+      millets: 'Millets',
+      traceQr: 'Trace QR',
+      basket: 'Basket',
+      home: 'Home',
+      harvests: 'Harvests',
+    },
+    hero: {
+      eyebrow: 'December Small-Batch Harvest',
+      headlinePrefix: 'Life Grows Here,',
+      headlineAccent: 'Naturally.',
+      subcopy:
+        'Hand-churned A2 Bilona cow ghee, wood-pressed village oils, sun-dried heirloom spices, and sun-cured pickles—sourced directly from vetted Indian farmers with a scannable QR harvest certificate on every pack.',
+      primaryCta: 'Explore This Harvest',
+      secondaryCta: 'Trace a Harvest Batch',
+      metricTrace: 'QR Batch Traceable',
+      metricFefo: 'Freshness Guaranteed',
+      metricExport: 'Weekly Global Flight',
+    },
+    sections: {
+      shopByCraftEyebrow: 'Shop By Craft',
+      shopByCraftTitle: 'From Five Heritage Village Pantries',
+      allCategories: 'All Categories',
+      flagshipsEyebrow: 'Small-Batch Flagships',
+      flagshipsTitle: 'Freshly Packed This Month',
+      startTrial: 'Start with Trial Packs',
+      traceEyebrow: 'Radical Village Transparency',
+      traceTitle: 'Every Single Pack Carries Its Own Harvest Ledger.',
+      traceBody:
+        'No anonymous warehouse blends. Scan the printed QR seal on any First Rain Farms pack to see the exact village, harvest date, packing date, FSSAI license, and FEFO expiry before you open it.',
+      reviewsEyebrow: 'Verified Family Kitchens',
+      reviewsTitle: 'Trusted Across India & Abroad',
+    },
+    cart: {
+      title: 'Your Farm Basket',
+      emptyTitle: 'Your farm basket is empty',
+      emptyBody: 'Start with an A2 Bilona Cow Ghee trial pack or single-origin heirloom turmeric.',
+      emptyCta: 'Explore Current Harvests',
+      checkoutCta: 'Proceed to Prepaid Checkout (Next Slice)',
+      giftLabel: 'Send as a Gift (hides prices on slip)',
+    },
+  },
+  te: {
+    announcementDomestic:
+      '₹999 పైగా ఆర్డర్లకు భారతదేశమంతటా ఉచిత డెలివరీ · ప్రతి ప్యాక్‌పై QR బ్యాచ్ ట్రాకింగ్',
+    announcementExportPrefix: 'వారాంతపు అంతర్జాతీయ రవాణా',
+    announcementExportSuffix: '· శుక్రవారం ఫ్లైట్ కోసం బుధవారం 23:59 IST లోపు ఆర్డర్ చేయండి',
+    nav: {
+      shopAll: 'అన్నీ చూడండి',
+      gheeOils: 'నెయ్యి & నూనెలు',
+      spices: 'మసాలాలు',
+      pickles: 'పచ్చళ్లు',
+      millets: 'చిరుధాన్యాలు',
+      traceQr: 'QR తనిఖీ',
+      basket: 'బుట్ట',
+      home: 'హోమ్',
+      harvests: 'పంటలు',
+    },
+    hero: {
+      eyebrow: 'డిసెంబర్ గ్రామ పంట బ్యాచ్',
+      headlinePrefix: 'ప్రకృతితో పెరిగే',
+      headlineAccent: 'స్వచ్ఛమైన రుచి.',
+      subcopy:
+        'చేతితో చిలికిన A2 బిలోనా ఆవు నెయ్యి, గానుగ వేరుశనగ నూనె, ఎండలో ఆరబెట్టిన పసుపు మరియు ఆవకాయ—నేరుగా గ్రామ రైతుల నుండి, ప్రతి ప్యాక్‌పై QR పంట వివరాలు.',
+      primaryCta: 'పంటలను చూడండి',
+      secondaryCta: 'బ్యాచ్ QR తనిఖీ',
+      metricTrace: 'QR బ్యాచ్ హామీ',
+      metricFefo: 'తాజాదనం హామీ',
+      metricExport: 'శుక్రవారం విదేశీ రవాణా',
+    },
+    sections: {
+      shopByCraftEyebrow: 'గ్రామ సంప్రదాయం',
+      shopByCraftTitle: 'ఐదు స్వచ్ఛమైన గ్రామ ఆహార విభాగాలు',
+      allCategories: 'అన్ని విభాగాలు',
+      flagshipsEyebrow: 'తాజా బ్యాచ్‌లు',
+      flagshipsTitle: 'ఈ నెల తాజా పంటలు',
+      startTrial: 'ట్రయల్ ప్యాక్స్ చూడండి',
+      traceEyebrow: 'పూర్తి పారదర్శకత',
+      traceTitle: 'ప్రతి ప్యాక్‌కు తన స్వంత పంట చరిత్ర ఉంటుంది.',
+      traceBody:
+        'ఏ గ్రామం నుండి వచ్చిందో, ఎప్పుడు పండిందో, FSSAI నంబర్ మరియు గడువు తేదీని ప్రతి ప్యాక్‌పై ఉన్న QR కోడ్ ద్వారా తెలుసుకోండి.',
+      reviewsEyebrow: 'ధృవీకరించిన కుటుంబాలు',
+      reviewsTitle: 'భారతదేశం & విదేశాలలో నమ్మకం',
+    },
+    cart: {
+      title: 'మీ ఫామ్ బుట్ట',
+      emptyTitle: 'మీ బుట్ట ఖాళీగా ఉంది',
+      emptyBody: 'A2 ఆవు నెయ్యి ట్రయల్ ప్యాక్ లేదా దుగ్గిరాల పసుపుతో ప్రారంభించండి.',
+      emptyCta: 'తాజా పంటలను చూడండి',
+      checkoutCta: 'ప్రీపెయిడ్ చెక్అవుట్ (తదుపరి దశ)',
+      giftLabel: 'బహుమతిగా పంపండి (ధర కనిపించదు)',
+    },
+  },
+  hi: {
+    announcementDomestic:
+      '₹999 से ऊपर भारत भर में मुफ़्त सुरक्षित डिलीवरी · हर पैक पर QR बैच ट्रैकिंग',
+    announcementExportPrefix: 'साप्ताहिक अंतरराष्ट्रीय शिपिंग',
+    announcementExportSuffix: '· शुक्रवार की उड़ान के लिए बुधवार 23:59 IST तक ऑर्डर करें',
+    nav: {
+      shopAll: 'सभी उत्पाद',
+      gheeOils: 'घी और तेल',
+      spices: 'मसाले',
+      pickles: 'अचार',
+      millets: 'मिलेट्स',
+      traceQr: 'QR जांचें',
+      basket: 'टोकरी',
+      home: 'होम',
+      harvests: 'फ़सलें',
+    },
+    hero: {
+      eyebrow: 'दिसंबर स्मॉल-बैच फ़सल',
+      headlinePrefix: 'जहाँ जीवन उगता है,',
+      headlineAccent: 'स्वाभाविक रूप से।',
+      subcopy:
+        'हाथ से मथा A2 बिलोना गाय का घी, लकड़ी की घानी का मूंगफली तेल, धूप में सुखाई हल्दी और पारंपरिक अचार—सीधे सत्यापित भारतीय किसानों से, हर पैक पर QR बैच प्रमाणपत्र के साथ।',
+      primaryCta: 'ताज़ा फ़सल देखें',
+      secondaryCta: 'बैच QR जांचें',
+      metricTrace: 'QR बैच प्रमाणित',
+      metricFefo: 'ताज़गी की गारंटी',
+      metricExport: 'शुक्रवार ग्लोबल शिपिंग',
+    },
+    sections: {
+      shopByCraftEyebrow: 'पारंपरिक स्वाद',
+      shopByCraftTitle: 'पाँच प्रामाणिक ग्रामीण श्रेणियाँ',
+      allCategories: 'सभी श्रेणियाँ',
+      flagshipsEyebrow: 'छोटे बैच की शुद्धता',
+      flagshipsTitle: 'इस महीने के ताज़ा उत्पाद',
+      startTrial: 'ट्रायल पैक्स से शुरू करें',
+      traceEyebrow: 'पूर्ण पारदर्शिता',
+      traceTitle: 'हर पैक के साथ उसकी अपनी फ़सल का इतिहास।',
+      traceBody:
+        'किसी भी फर्स्ट रेन फ़ार्म्स पैक का QR कोड स्कैन करें और गाँव, कटाई की तारीख़, FSSAI लाइसेंस और ताज़गी की पूरी जानकारी देखें।',
+      reviewsEyebrow: 'सत्यापित परिवार',
+      reviewsTitle: 'भारत और विदेशों में भरोसेमंद',
+    },
+    cart: {
+      title: 'आपकी फ़ार्म टोकरी',
+      emptyTitle: 'आपकी टोकरी खाली है',
+      emptyBody: 'A2 बिलोना गाय के घी या शुद्ध हल्दी के ट्रायल पैक से शुरुआत करें।',
+      emptyCta: 'उत्पाद देखें',
+      checkoutCta: 'प्रीपेड चेकआउट पर जाएँ',
+      giftLabel: 'उपहार के रूप में भेजें (कीमत नहीं दिखेगी)',
+    },
+  },
+  ta: {
+    announcementDomestic:
+      '₹999க்கு மேல் இந்தியா முழுவதும் இலவச டெலிவரி · ஒவ்வொரு பேக்கிலும் QR பேட்ச் விவரம்',
+    announcementExportPrefix: 'வாராந்திர சர்வதேச அனுப்புதல்',
+    announcementExportSuffix: '· வெள்ளி அனுப்புதலுக்கு புதன் 23:59 IST முன் ஆர்டர் செய்க',
+    nav: {
+      shopAll: 'அனைத்தும்',
+      gheeOils: 'நெய் & எண்ணெய்',
+      spices: 'மசாலாக்கள்',
+      pickles: 'ஊறுகாய்',
+      millets: 'சிறுதானியங்கள்',
+      traceQr: 'QR சரிபார்',
+      basket: 'கூடை',
+      home: 'முகப்பு',
+      harvests: 'அறுவடை',
+    },
+    hero: {
+      eyebrow: 'டிசம்பர் கிராம அறுவடை',
+      headlinePrefix: 'இயற்கையுடன் வளரும்',
+      headlineAccent: 'தூய சுவை.',
+      subcopy:
+        'கையால் கடைந்த A2 பிலோனா பசு நெய், மரச்செக்கு கடலை எண்ணெய், வெயிலில் உலர்த்திய மஞ்சள் மற்றும் பாரம்பரிய ஊறுகாய்—நேரடியாக கிராம விவசாயிகளிடமிருந்து.',
+      primaryCta: 'அறுவடையை காண்க',
+      secondaryCta: 'பேட்ச் QR சரிபார்',
+      metricTrace: 'QR பேட்ச் உறுதி',
+      metricFefo: 'புத்துணர்ச்சி உறுதி',
+      metricExport: 'வெள்ளி உலக அனுப்புதல்',
+    },
+    sections: {
+      shopByCraftEyebrow: 'பாரம்பரிய உணவுகள்',
+      shopByCraftTitle: 'ஐந்து தூய கிராம உணவு பிரிவுகள்',
+      allCategories: 'அனைத்து பிரிவுகள்',
+      flagshipsEyebrow: 'சிறிய தொகுப்பு',
+      flagshipsTitle: 'இந்த மாத புதிய அறுவடைகள்',
+      startTrial: 'ட்ரையல் பேக்ஸ்',
+      traceEyebrow: 'முழு வெளிப்படைத்தன்மை',
+      traceTitle: 'ஒவ்வொரு பேக்கிற்கும் அதன் அறுவடை வரலாறு உண்டு.',
+      traceBody:
+        'எந்த கிராமம், அறுவடை தேதி, FSSAI சான்றிதழ் ஆகியவற்றை QR குறியீடு மூலம் உடனே அறியலாம்.',
+      reviewsEyebrow: 'சரிபார்க்கப்பட்ட குடும்பங்கள்',
+      reviewsTitle: 'இந்தியா & வெளிநாடுகளில் நம்பிக்கை',
+    },
+    cart: {
+      title: 'உங்கள் பண்ணை கூடை',
+      emptyTitle: 'உங்கள் கூடை காலியாக உள்ளது',
+      emptyBody: 'A2 பசு நெய் அல்லது சேலம் மஞ்சள் ட்ரையல் பேக்குடன் தொடங்குங்கள்.',
+      emptyCta: 'பொருட்களை காண்க',
+      checkoutCta: 'ப்ரீபெய்ட் செக்அவுட்',
+      giftLabel: 'பரிசாக அனுப்புக (விலை தெரியாது)',
+    },
+  },
+  kn: {
+    announcementDomestic:
+      '₹999 ಮೇಲ್ಪಟ್ಟ ಆರ್ಡರ್‌ಗಳಿಗೆ ಭಾರತದಾದ್ಯಂತ ಉಚಿತ ಡೆಲಿವರಿ · ಪ್ರತಿ ಪ್ಯಾಕ್‌ನಲ್ಲಿ QR ಬ್ಯಾಚ್ ವಿವರ',
+    announcementExportPrefix: 'ವಾರಾಂತ್ಯದ ಅಂತರರಾಷ್ಟ್ರೀಯ ಸಾಗಣೆ',
+    announcementExportSuffix: '· ಶುಕ್ರವಾರದ ರವಾನೆಗೆ ಬುಧವಾರ 23:59 IST ಒಳಗೆ ಆರ್ಡರ್ ಮಾಡಿ',
+    nav: {
+      shopAll: 'ಎಲ್ಲಾ ಉತ್ಪನ್ನಗಳು',
+      gheeOils: 'ತುಪ್ಪ & ಎಣ್ಣೆ',
+      spices: 'ಮಸಾಲೆಗಳು',
+      pickles: 'ಉಪ್ಪಿನಕಾಯಿ',
+      millets: 'ಸಿರಿಧಾನ್ಯಗಳು',
+      traceQr: 'QR ಪರಿಶೀಲಿಸಿ',
+      basket: 'ಬುಟ್ಟಿ',
+      home: 'ಮುಖಪುಟ',
+      harvests: 'ಬೆಳೆಗಳು',
+    },
+    hero: {
+      eyebrow: 'ಡಿಸೆಂಬರ್ ಗ್ರಾಮೀಣ ಬೆಳೆ',
+      headlinePrefix: 'ಪ್ರಕೃತಿಯೊಂದಿಗೆ ಬೆಳೆಯುವ',
+      headlineAccent: 'ಶುದ್ಧ ರುಚಿ.',
+      subcopy:
+        'ಕೈಯಿಂದ ಕಡೆದ A2 ಬಿಲೋನಾ ಹಸುವಿನ ತುಪ್ಪ, ಗಾಣದ ಕಡಲೆಕಾಯಿ ಎಣ್ಣೆ, ಬಿಸಿಲಿನಲ್ಲಿ ಒಣಗಿಸಿದ ಅರಿಶಿನ ಮತ್ತು ಸಾಂಪ್ರದಾಯಿಕ ಉಪ್ಪಿನಕಾಯಿ—ನೇರವಾಗಿ ಭಾರತೀಯ ರೈತರಿಂದ.',
+      primaryCta: 'ಬೆಳೆಗಳನ್ನು ನೋಡಿ',
+      secondaryCta: 'ಬ್ಯಾಚ್ QR ಪರಿಶೀಲಿಸಿ',
+      metricTrace: 'QR ಬ್ಯಾಚ್ ದೃಢೀಕೃತ',
+      metricFefo: 'ತಾಜಾತನದ ಭರವಸೆ',
+      metricExport: 'ಶುಕ್ರವಾರ ವಿದೇಶಿ ರವಾನೆ',
+    },
+    sections: {
+      shopByCraftEyebrow: 'ಗ್ರಾಮೀಣ ಪರಂಪರೆ',
+      shopByCraftTitle: 'ಐದು ಶುದ್ಧ ಗ್ರಾಮೀಣ ಆಹಾರ ವಿಭಾಗಗಳು',
+      allCategories: 'ಎಲ್ಲಾ ವಿಭಾಗಗಳು',
+      flagshipsEyebrow: 'ಸಣ್ಣ ಬ್ಯಾಚ್ ಶುದ್ಧತೆ',
+      flagshipsTitle: 'ಈ ತಿಂಗಳ ತಾಜಾ ಉತ್ಪನ್ನಗಳು',
+      startTrial: 'ಟ್ರಯಲ್ ಪ್ಯಾಕ್ಸ್ ನೋಡಿ',
+      traceEyebrow: 'ಸಂಪೂರ್ಣ ಪಾರದರ್ಶಕತೆ',
+      traceTitle: 'ಪ್ರತಿ ಪ್ಯಾಕ್ ತನ್ನದೇ ಆದ ಬೆಳೆ ಇತಿಹಾಸ ಹೊಂದಿದೆ.',
+      traceBody:
+        'ಯಾವ ಗ್ರಾಮ, ಬೆಳೆದ ದಿನಾಂಕ, FSSAI ಪರವಾನಗಿ ಮತ್ತು ಅವಧಿ ವಿವರಗಳನ್ನು QR ಸ್ಕ್ಯಾನ್ ಮಾಡಿ ನೋಡಿ.',
+      reviewsEyebrow: 'ದೃಢೀಕೃತ ಕುಟುಂಬಗಳು',
+      reviewsTitle: 'ಭಾರತ ಮತ್ತು ವಿದೇಶಗಳಲ್ಲಿ ವಿಶ್ವಾಸಾರ್ಹ',
+    },
+    cart: {
+      title: 'ನಿಮ್ಮ ಫಾರ್ಮ್ ಬುಟ್ಟಿ',
+      emptyTitle: 'ನಿಮ್ಮ ಬುಟ್ಟಿ ಖಾಲಿಯಾಗಿದೆ',
+      emptyBody: 'A2 ತುಪ್ಪ ಅಥವಾ ಶುದ್ಧ ಅರಿಶಿನ ಟ್ರಯಲ್ ಪ್ಯಾಕ್‌ನೊಂದಿಗೆ ಪ್ರಾರಂಭಿಸಿ.',
+      emptyCta: 'ಉತ್ಪನ್ನಗಳನ್ನು ನೋಡಿ',
+      checkoutCta: 'ಪ್ರೀಪೇಯ್ಡ್ ಚೆಕ್‌ಔಟ್',
+      giftLabel: 'ಉಡುಗೊರೆಯಾಗಿ ಕಳುಹಿಸಿ (ಬೆಲೆ ಕಾಣಿಸುವುದಿಲ್ಲ)',
+    },
+  },
+};
+
+export function getCopy(locale: SupportedLocale): StorefrontCopy {
+  return TRANSLATIONS[locale] ?? TRANSLATIONS.en;
+}
