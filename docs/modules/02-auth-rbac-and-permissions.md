@@ -212,7 +212,14 @@ ALTER TABLE invitations
 
 ---
 
-## 5. Runtime Guards & Defense in Depth
+### Browser Security Storage Rules (Strict Cookie vs. `localStorage` vs. URL Separation)
+- **`HttpOnly; Secure; SameSite=Lax` Cookies ONLY:** All security-sensitive tokens—Better Auth `better-auth.session_token`, anonymous server-cart cookie `frf_guest_cart`, guest status-polling cookie `frf_guest_order`, and OAuth/CSRF state cookies—must be **server-set `HttpOnly` cookies** (invisible to `document.cookie`, immune to XSS token theft).
+- **`localStorage` (Non-Sensitive UX Only):** Never store auth tokens, JWTs, OTPs, session IDs, or PII (`phone_e164`, `email`, addresses) in `localStorage` or `sessionStorage`. Restrict `localStorage` strictly to non-sensitive preferences (`destination_country_code`, `delivery_pincode`, `presentment_currency`, dismissed banners).
+- **URL Query Params (`snake_case`, Public Only):** Never pass auth tokens, session IDs, guest order tokens, OTPs, or PII in URL query strings (which leak via browser history, server access logs, and `Referer` headers).
+
+---
+
+## 6. Runtime Guards & Defense in Depth
 
 Never rely on `middleware.ts` alone. Enforce both **permission** and **row scope** inside every Server Component, Server Action, and Route Handler (bypassing cookie cache so revocations take effect immediately):
 

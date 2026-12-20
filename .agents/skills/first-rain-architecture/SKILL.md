@@ -27,7 +27,11 @@ Use when scaffolding routes, layouts, database connections, media uploads, or st
    - Never route file uploads through Vercel serverless bodies. Issue presigned PUT URLs via `/api/uploads/presign`.
    - Product/campaign images → **public R2 bucket** (`firstrain-public` via `cdn.firstrainfarms.com`).
    - FSSAI docs, bank proofs, claim photos, payout statements, GST invoices → **private R2 bucket** (`firstrain-private`, read via 5-min signed GET URLs from `/api/uploads/signed-read`).
-5. **Brand Design System (`docs/BRANDING.md`):**
+5. **URL Query Params (`snake_case`), Storage Boundaries & Zustand:**
+   - Put all public, shareable UI/filter state in **`snake_case` URL query parameters** validated via `nuqs` + Zod (`src/lib/url/`): e.g., `category_slug`, `min_price`, `max_price`, `is_trial_size`, `shipping_type`, `packaging_type`, `in_stock_only`, `sort_by`, `page`, `search_query`, `variant_sku`, `delivery_country`, `delivery_pincode`, `payment_status`, `fulfillment_status`. Emit canonical `<link>` tags on filtered collection pages to prevent SEO crawl bloat.
+   - Keep all security/session tokens (`better-auth.session_token`, `frf_guest_cart`, `frf_guest_order`) strictly in **`HttpOnly; Secure; SameSite=Lax` cookies**—never in `localStorage` or URL params.
+   - Keep Zustand (`src/stores/`) minimal and purpose-built: `useCartDrawerStore` (in-memory, synced with PostgreSQL `carts`), `useDeliveryContextStore` (selectively persisted to `localStorage` for non-sensitive country/PIN/currency prefs), and `useCheckoutStore` (strictly in-memory—never persisted). Never mirror RSC server data or URL filters in Zustand.
+6. **Brand Design System (`docs/BRANDING.md`):**
    - **Tagline:** *"Life Grows Here, Naturally."*
    - **Colors:** Background `#F4EEE1` (Textured Cream), Primary `#1E3F32` (Deep Forest Green), Secondary `#A65A38` (Terracotta Brown), Accents `#6E8473` (Muted Sage Green) & `#C98A4B` (Golden Ochre).
    - **Typography (`next/font/google`):** `Libre Baskerville` (headings), `DM Sans` (body/UI), `Lora` (accents/editorial).

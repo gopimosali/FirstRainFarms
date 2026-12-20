@@ -96,6 +96,6 @@ Every product carries explicit export controls on `products` (Module 03):
 
 ## 6. Core Export Batch APIs & Cron
 
-- `GET /api/shipping/export-batch/next?country=US` — Public endpoint returning next `OPEN` weekly batch countdown, minimum cart threshold, and `shipping_zone_rates` slab preview.
+- `GET /api/shipping/export-batch/next?destination_country_code=US` — Public endpoint returning next `OPEN` weekly batch countdown, minimum cart threshold, and `shipping_zone_rates` slab preview.
 - `POST /api/admin/export-batches/[id]/manifest` (`shipping:manage`) — Generates Commercial Invoices + Packing Lists (private R2), books bulk ShiprocketX/DHL AWBs, records `master_awb`, and dispatches WhatsApp/email tracking updates to all buyers in the batch.
 - **Inngest Cron (`cron.lock_export_batches`, 00:00 IST daily):** Flips any `OPEN` batch with `cutoff_at <= NOW()` to `LOCKED`, transitions attached `BATCHED_FOR_EXPORT` orders into Admin's `PACKING` queue, and auto-creates the following week's `OPEN` batch.

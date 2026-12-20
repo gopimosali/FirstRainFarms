@@ -9,8 +9,9 @@ description: Implement Better Auth database sessions on Supabase PostgreSQL, Pho
 Use whenever creating or modifying auth handlers, Phone OTP flows, OAuth callbacks, admin screens, vendor screens, Server Actions, or API routes.
 
 ## Rules
-1. **Better Auth with Database Sessions:**
+1. **Better Auth with Database Sessions (`HttpOnly` Cookies Only):**
    - Configure Better Auth with the Drizzle PostgreSQL adapter (`provider: 'pg'`) storing `users`, `accounts`, `sessions`, and `verifications` in Supabase PostgreSQL.
+   - Keep all security tokens (`better-auth.session_token`, `frf_guest_cart`, `frf_guest_order`, OAuth/CSRF state) strictly in server-set **`HttpOnly; Secure; SameSite=Lax` cookies**—never expose them in `localStorage`, `sessionStorage`, Zustand, or URL query parameters.
    - Bypass cookie cache on `/admin/*` and `/vendor/*` so suspending a user or revoking `sessions` cuts access immediately across all devices.
 2. **Phone OTP (Customer-Only) + Social Logins:**
    - Enable Better Auth's `phoneNumber` plugin for `CUSTOMER` sign-up/sign-in (`users.email` nullable, `phone_e164` normalized to `+91XXXXXXXXXX`). Mark any Better Auth synthetic temp email with `email_is_synthetic = TRUE` and **always check `isDeliverableEmail()`** before sending Resend emails so `*.internal` placeholders never bounce. Send OTP via Meta WhatsApp Cloud API first, with MSG91 SMS fallback after 30s.

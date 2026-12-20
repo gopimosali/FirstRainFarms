@@ -32,8 +32,12 @@ Core typed storefront sections (styled per [`docs/BRANDING.md`](../BRANDING.md))
 
 ## 3. Search, Discovery & Technical SEO
 
-- **Search & Facets (Supabase PostgreSQL Native):** Use the generated `products.search_vector` (`TSVECTOR`) with its `GIN` index (Module 03) plus `pg_trgm` extension for Indian spelling/typo tolerance (e.g., *ghee/ghi*, *turmeric/haldi*, *jaggery/gud*), combined with SQL filters for Category, Price Range, Trial Size, Shipping Type (`Pan-India` vs. `Local Fresh`), and In-Stock only (`available > 0`). Upgrade to Meilisearch/Typesense only if SKU count exceeds ~2,000.
+- **Search, Facets & Canonical `snake_case` URL Params (Supabase PostgreSQL Native):** Use the generated `products.search_vector` (`TSVECTOR`) with its `GIN` index (Module 03) plus `pg_trgm` extension for Indian spelling/typo tolerance (e.g., *ghee/ghi*, *turmeric/haldi*, *jaggery/gud*), driven by shareable **`snake_case` query parameters** (`nuqs` + Zod):
+  - `/collections/[slug]` & `/search`: `search_query`, `category_slug`, `min_price`, `max_price`, `is_trial_size`, `shipping_type` (`pan_india` | `local_fresh` | `intl_export`), `packaging_type`, `in_stock_only`, `sort_by`, `page`.
+  - `/products/[slug]`: `variant_sku`, `delivery_country`, `delivery_pincode`.
+  - Upgrade to Meilisearch/Typesense only if SKU count exceeds ~2,000.
 - **Technical SEO:**
+  - **Canonical Filter Hygiene:** Emit `<link rel="canonical">` pointing to the clean base URL on filtered/sorted collection pages (and `noindex, follow` on multi-facet filter combinations) so Googlebot does not waste crawl budget on query-param permutations.
   - Dynamic `sitemap.xml` covering all `APPROVED` products (from active, FSSAI-valid vendors), active categories, seasonal campaigns, and public batch pages.
   - `robots.txt` disallowing `/admin`, `/vendor`, `/account`, `/cart`, `/checkout`, and `/api`.
   - JSON-LD structured data (`Organization`, `Product`, `Offer`, `AggregateRating`, `BreadcrumbList`) on every PDP.

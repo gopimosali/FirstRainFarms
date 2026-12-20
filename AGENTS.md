@@ -37,8 +37,12 @@ You are working on **First Rain Farms (`FirstRainFarms.com`)**, a multi-vendor I
    - Enforce `products.is_export_eligible`, `restricted_country_codes`, and `min_shippable_days_intl` (60–90d) at cart/checkout.
    - Treat exports as **Zero-Rated (`0%` GST under LUT)** with `EXPORT_INVOICE` + Commercial Invoice PDF; keep all ledgers in integer **INR paise** while snapshotting `presentment_currency`/`presentment_total_minor`/`fx_rate_snapshot`.
    - Never RTO international parcels (abandon on unresolvable NDR) and never air-reship standalone broken jars (refund/wallet/next-order credit); settle village vendors on `HUB_QC_PASSED` for export orders.
-8. **Brand Identity (`docs/BRANDING.md`):** Tagline *"Life Grows Here, Naturally."* · Colors: Cream `#F4EEE1`, Forest `#1E3F32`, Terracotta `#A65A38`, Sage `#6E8473`, Ochre `#C98A4B` · Fonts: `Libre Baskerville` (headings), `DM Sans` (body), `Lora` (accents). Use web-optimized logos/banners from `public/brand/` and icons from `public/`.
-9. **Audit, Compliance & Soft Deletes:** Never hard-delete core entities. Log all privileged admin/finance/permission mutations to `audit_logs`. Auto-gate vendors whose `fssai_expires_at < CURRENT_DATE` from new storefront checkouts.
+8. **URL State, Storage Boundaries & Zustand:**
+   - **Public, shareable UI & filter state** (catalog/search filters, variant selection, admin/vendor queue filters, public API query params) MUST live in **`snake_case` URL query parameters** (`nuqs` + Zod in `src/lib/url/`), with canonical SEO tags on filtered collection pages.
+   - **Security & identity tokens** (`better-auth.session_token`, `frf_guest_cart`, `frf_guest_order`, CSRF/OAuth state) MUST live strictly in **`HttpOnly; Secure; SameSite=Lax` cookies**—NEVER in `localStorage`, `sessionStorage`, Zustand, or URL query params.
+   - **Non-sensitive preferences** (`destination_country_code`, `delivery_pincode`, `presentment_currency`, dismissed banners) may persist in `localStorage` via selective **Zustand** `persist`. Use lean Zustand stores (`src/stores/`) only for cross-component client chrome (`useCartDrawerStore`, `useDeliveryContextStore`, in-memory-only `useCheckoutStore`)—never duplicate Server Component data or URL filter state in Zustand.
+9. **Brand Identity (`docs/BRANDING.md`):** Tagline *"Life Grows Here, Naturally."* · Colors: Cream `#F4EEE1`, Forest `#1E3F32`, Terracotta `#A65A38`, Sage `#6E8473`, Ochre `#C98A4B` · Fonts: `Libre Baskerville` (headings), `DM Sans` (body), `Lora` (accents). Use web-optimized logos/banners from `public/brand/` and icons from `public/`.
+10. **Audit, Compliance & Soft Deletes:** Never hard-delete core entities. Log all privileged admin/finance/permission mutations to `audit_logs`. Auto-gate vendors whose `fssai_expires_at < CURRENT_DATE` from new storefront checkouts.
 
 ## Modular Skills Index
 

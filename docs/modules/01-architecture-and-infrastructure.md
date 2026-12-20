@@ -83,12 +83,14 @@ src/
 ├── lib/
 │   ├── auth/                     # auth.ts (Better Auth), permissions.ts, guards.ts
 │   ├── db/                       # schema/, index.ts (Drizzle + Supavisor), tx helpers
+│   ├── url/                      # snake_case query-param schemas (nuqs + Zod)
 │   ├── payments/                 # Razorpay client, HMAC verification
 │   ├── shipping/                 # Shiprocket client, volumetric weight calculator
 │   ├── ledger/                   # Inventory, vendor, and wallet ledger services
 │   ├── tax/                      # GST HSN/CGST/SGST/IGST & invoice/CN PDF
 │   ├── storage/                  # Cloudflare R2 S3-compatible presign helpers
 │   └── notifications/            # WhatsApp Cloud API, Resend & MSG91 SMS templates
+├── stores/                       # Lean Zustand stores (cart drawer, checkout draft, delivery context)
 └── components/                   # Shared UI primitives styled with brand tokens
 ```
 
@@ -102,7 +104,25 @@ src/
 
 ---
 
-## 5. `vercel.json` Baseline & Scheduled Jobs
+## 5. URL State (`snake_case`), Browser Storage Boundaries & Zustand Architecture
+
+Keep client state cleanly partitioned across four strict layers so URLs remain shareable, auth stays XSS-resistant, and React re-renders stay minimal:
+
+| Layer | Mechanism | What Belongs Here | Never Store Here |
+| :--- | :--- | :--- | :--- |
+| **1. Public, Shareable UI State** | **`snake_case` URL Query Params** (`nuqs` + Zod validation in `src/lib/url/`) | Catalog/search filters (`category_slug`, `min_price`, `max_price`, `is_trial_size`, `shipping_type`, `packaging_type`, `in_stock_only`, `sort_by`, `page`, `search_query`), PDP selection (`variant_sku`, `delivery_country`, `delivery_pincode`), Admin/Vendor queue filters (`payment_status`, `fulfillment_status`, `return_claim_status`, `vendor_id`, `export_batch_id`, `date_from`, `date_to`), public API filters | Auth tokens, OTPs, session IDs, PII (`phone_e164`, `email`, addresses), Razorpay signatures, guest order tokens |
+| **2. Security & Identity State** | **`HttpOnly; Secure; SameSite=Lax` Cookies** (server-set only) | Better Auth DB session (`better-auth.session_token`), anonymous server-cart token (`frf_guest_cart`), guest order status token (`frf_guest_order`), OAuth state/PKCE/CSRF cookies | Never copy into `localStorage`, `sessionStorage`, Zustand, or URL params |
+| **3. Non-Sensitive Browser Preferences** | **`localStorage`** (via selective Zustand `persist`) | `destination_country_code`, `delivery_pincode`, `presentment_currency`, dismissed announcement banner ID, recent non-PII search keywords | Any auth/session token, PII, payment data, or authoritative prices/totals |
+| **4. Ephemeral Client UI State** | **Zustand (`src/stores/`)** | Strictly cross-component client chrome & optimistic drafts (never duplicate Server Component data or URL filter state) | Never store secrets in persisted stores; never treat client cart prices as checkout truth |
+
+### Lean Zustand Stores (`src/stores/`)
+1. **`useCartDrawerStore` (in-memory, hydrated from PostgreSQL `carts`):** `is_open`, optimistic `items`, `is_syncing`, `free_shipping_remaining_paise`, `gift_mode_draft`. Keeps navbar cart badge, PDP *"Add to Cart"*, and slide-over Cart Drawer synchronized without React Context cascade re-renders.
+2. **`useDeliveryContextStore` (selectively persisted to `localStorage`):** `destination_country_code`, `delivery_pincode`, `presentment_currency`, `is_location_modal_open`. Keeps header location selector, PDP PIN/export serviceability, and weekly international dispatch countdown banner in sync.
+3. **`useCheckoutStore` (strictly in-memory — NEVER persisted):** `idempotency_key` (fresh UUID per attempt), `selected_address_id`, `apply_wallet`, `ddu_acknowledged`, short-lived `turnstile_token`, `razorpay_modal_open`.
+
+---
+
+## 6. `vercel.json` Baseline & Scheduled Jobs
 
 All scheduled sweeps run inside **Inngest Cron Functions** (defined in `src/inngest/functions/` and served via `/api/inngest`) rather than `vercel.json` crons so every sweep gets automatic retries, `LIMIT 50` step checkpointing (avoiding 60s serverless timeouts), and dead-letter failure alerts. `vercel.json` stays minimal and pins compute to Mumbai:
 

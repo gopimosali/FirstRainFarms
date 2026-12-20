@@ -20,11 +20,13 @@ Every table below has a complete PostgreSQL `CREATE TABLE` DDL in its respective
 
 ## 2. Core API Routes & Webhooks
 
+**Query Parameter Convention:** All public and internal URL query parameters across pages and API routes MUST use **`snake_case`** (e.g., `?destination_country_code=US`, `?r2_key=...`, `?payment_status=PAID&fulfillment_status=UNFULFILLED&page=1`). Never pass auth tokens, guest order tokens, or PII in query strings—use `HttpOnly` cookies or POST request bodies.
+
 | Method & Endpoint | Auth / Guard | Purpose |
 | :--- | :--- | :--- |
-| `GET/POST /api/auth/[...all]` | Turnstile + Redis Rate Limit | Better Auth handler (Phone OTP via WhatsApp/SMS, Google OAuth, future Instagram/Facebook/Apple, DB sessions, 2FA) |
+| `GET/POST /api/auth/[...all]` | Turnstile + Redis Rate Limit | Better Auth handler (Phone OTP via WhatsApp/SMS, Google OAuth, future Instagram/Facebook/Apple, `HttpOnly` DB sessions, 2FA) |
 | `POST /api/shipping/quote` | Public + Rate Limit | Validate domestic PIN or international country eligibility, group shipments, apply perishable cutoffs, calculate billable weight & GST (0% LUT for exports) |
-| `GET /api/shipping/export-batch/next` | Public | Return next `OPEN` weekly international export batch countdown, min order value, and corridor weight slabs |
+| `GET /api/shipping/export-batch/next?destination_country_code=US` | Public | Return next `OPEN` weekly international export batch countdown, min order value, and corridor weight slabs |
 | `POST /api/admin/export-batches/[id]/manifest` | `shipping:manage` | Generate Commercial Invoices/Packing Lists, book bulk ShiprocketX/DHL AWBs, record `master_awb`, notify batch buyers |
 | `POST /api/checkout/create-order` | Public / Customer + Rate Limit | Re-validate cart & FSSAI status, expand bundles, commit short PG tx (FEFO + coupon + wallet hold), create Razorpay order *outside* DB tx with lazy retry/compensation |
 | `GET /api/orders/[id]/status` | Session Owner / `frf_guest_order` Cookie | Polled by `/order-success/[id]` until webhook commits `PAID` (returns non-PII status fields only) |
@@ -32,7 +34,7 @@ Every table below has a complete PostgreSQL `CREATE TABLE` DDL in its respective
 | `POST /api/webhooks/shiprocket` | Token Verified | Record tracking events, roll up shipment/order status, start 48h settlement window on `DELIVERED` |
 | `POST /api/shipments/book` | `orders:fulfill` (+ vendor scope) | Book courier via Shiprocket (or `MANUAL` fallback), save AWB & label PDF |
 | `POST /api/uploads/presign` | Authenticated | Issue short-lived Cloudflare R2 PUT URL for product photos (public) or KYC/claim photos (private) |
-| `GET /api/uploads/signed-read` | Permission / Owner | Issue 5-min Cloudflare R2 GET URL for private invoices, credit notes, FSSAI docs, or claim photos |
+| `GET /api/uploads/signed-read?r2_key=...` | Permission / Owner | Issue 5-min Cloudflare R2 GET URL for private invoices, credit notes, FSSAI docs, or claim photos |
 | `POST /api/admin/refunds` | `orders:refund` | Idempotent `refunds` row, deterministic Razorpay→Wallet waterfall, gap-free GST Credit Note (`fiscal_counters`), vendor clawback if vendor fault |
 | `POST /api/admin/payouts/execute` | `payouts:execute` (+ 2FA Phase 2) | Lock `vendors.id FOR UPDATE`, verify `bank_verified = TRUE`, create idempotent payout batch, record UTR, post `PAYOUT_SETTLEMENT`, generate PDF statement |
 | `GET/POST/PUT /api/inngest` | Inngest Signing Key | Unified handler for all async background jobs and scheduled cron sweeps |
