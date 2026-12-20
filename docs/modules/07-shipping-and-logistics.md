@@ -7,7 +7,7 @@ Controlled per vendor (`vendors.fulfillment_mode`) and per variant (`shipping_pr
 | Mode | Pickup Origin | Best Fit |
 | :--- | :--- | :--- |
 | **`VENDOR_DIRECT`** | Village / farm pickup address | Dry, shelf-stable spices, millets, honey |
-| **`HUB_CONSOLIDATED`** | First Rain Farms central warehouse | Glass jars (ghee, pickles, cold-pressed oils) requiring foam/bubble protection & unified brand inserts |
+| **`HUB_CONSOLIDATED`** | First Rain Farms central warehouse | Glass jars (ghee, pickles, cold-pressed oils) requiring foam/bubble protection & unified brand inserts; **mandatory for all weekly international export orders (Module 17)** |
 | **`LOCAL_DELIVERY`** | Local hub / partner rider | Fresh produce & short-shelf-life village foods within approved PIN zones & time slots |
 
 ---
@@ -38,8 +38,13 @@ CREATE TABLE shipments (
   id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   order_id             UUID NOT NULL REFERENCES orders(id),
   vendor_order_id      UUID NULL REFERENCES vendor_orders(id), -- NULL when consolidated across vendors at Hub
+  export_batch_id      UUID NULL REFERENCES export_dispatch_batches(id), -- Set for weekly international export shipments
+  is_international     BOOLEAN NOT NULL DEFAULT FALSE,
   origin_type          TEXT NOT NULL CHECK (origin_type IN ('VENDOR', 'HUB')),
-  provider             TEXT NOT NULL CHECK (provider IN ('SHIPROCKET', 'DELHIVERY', 'LOCAL_RIDER', 'MANUAL')),
+  provider             TEXT NOT NULL CHECK (provider IN (
+                         'SHIPROCKET', 'SHIPROCKETX', 'DELHIVERY',
+                         'DHL', 'FEDEX', 'ARAMEX', 'INDIA_POST_EMS', 'LOCAL_RIDER', 'MANUAL'
+                       )),
   provider_shipment_id VARCHAR(100) NULL,
   awb_code             VARCHAR(100) NULL,
   courier_name         VARCHAR(100) NULL,
@@ -98,5 +103,6 @@ CREATE INDEX idx_shipment_events_shipment ON shipment_events(shipment_id, occurr
 - **Booking (`POST /api/shipments/book`):** Calls Shiprocket to create order, assign courier/AWB, schedule pickup, and return label + invoice PDFs. Always keep `MANUAL` provider fallback if courier APIs are down.
 - **Tracking Webhook (`POST /api/webhooks/shiprocket`):** Verifies `SHIPROCKET_WEBHOOK_TOKEN`, deduplicates via `webhook_events`, inserts `shipment_events`, updates `shipments.status`, rolls up to `vendor_orders.fulfillment_status` and parent `orders.fulfillment_status`, sets `settlement_eligible_at = NOW() + INTERVAL '48 hours'` on `DELIVERED`, and enqueues WhatsApp alerts on `IN_TRANSIT`, `OUT_FOR_DELIVERY`, and `DELIVERED`.
 - **NDR Queue:** Non-Delivery Reports surface immediately in `/(admin)/admin/shipping` so Support can contact the buyer on WhatsApp and trigger a **Reattempt** or **RTO** via API.
-- **RTO Handling:** `RTO_DELIVERED` flags packages for physical inspection; never auto-restock food.
-- **Pickup Delay Alerts:** Daily cron (`/api/cron/pickup-delay-alerts`, 10:00 IST) flags any shipment stuck in `READY_FOR_PICKUP` > 24 hours in Admin's Shipping Console.
+- **RTO Handling:** Domestic `RTO_DELIVERED` flags packages for physical inspection; never auto-restock food. **International shipments never RTO**—configure courier instructions to abandon/destroy on unresolvable NDR (Module 17).
+- **Weekly International Export Batches:** See [Module 17](17-international-weekly-shipping.md) for rolling weekly cutoffs (`export_dispatch_batches`), `shipping_zone_rates`, Commercial Invoices, and bulk ShiprocketX/DHL/FedEx manifesting.
+- **Pickup Delay Alerts:** Daily cron (`/api/cron/pickup-delay-alerts`, 10:00 IST) flags any domestic shipment stuck in `READY_FOR_PICKUP` > 24 hours in Admin's Shipping Console.

@@ -13,7 +13,7 @@ First Rain Farms is built as a **modular monolith** in a single Next.js (App Rou
 | **Cache / Rate Limit** | **Upstash Redis** (Mumbai / Singapore) | Cache Shiprocket PIN serviceability quotes (6–24h), enforce sliding-window OTP/checkout/auth rate limits, and store short-lived idempotency/throttle counters. |
 | **Object Storage** | **Cloudflare R2** | Zero egress fees. Two buckets: **Public bucket** (`firstrain-public`, product photos, banners, village stories via `cdn.firstrainfarms.com`) and **Private bucket** (`firstrain-private`, vendor FSSAI/KYC docs, customer breakage claim photos, generated PDF invoices accessed via 5-min presigned GET URLs). |
 | **Payments** | **Razorpay** | UPI, cards, netbanking, wallets in one modal. Prepaid-only at launch to prevent glass-jar COD RTO losses. |
-| **Logistics** | **Shiprocket** (primary) / **Delhivery** / Local Riders | Pan-India dry/fragile courier aggregation + local fresh delivery zones. |
+| **Logistics** | **Shiprocket** (domestic) / **ShiprocketX · DHL · FedEx** (weekly intl export) / Local Riders | Pan-India dry/fragile courier aggregation, local fresh delivery zones, and weekly consolidated international export batches. |
 | **Notifications** | **Meta WhatsApp Business API** + **Resend** (+ MSG91 SMS fallback) | Transactional receipts, WhatsApp OTPs, tracking alerts, and reorder nudges. |
 | **Async Jobs** | **Inngest** or **Upstash QStash** + Vercel Cron | Background retries for webhooks, PDF generation, reservation expiry, settlement sweeps, and nightly reconciliation. |
 | **Observability** | **Sentry** + Structured JSON Logs | Error tracing and request-correlated (`request_id`, `order_id`) logs. |
@@ -57,7 +57,7 @@ src/
 │   ├── (admin)/admin/            # Permission-gated Admin & Internal Ops
 │   │   ├── page.tsx              # Today's Command Center (exception queues)
 │   │   ├── orders/               # Parent & split vendor orders, refunds
-│   │   ├── shipping/             # Bulk labels, manifests, NDR/RTO queue
+│   │   ├── shipping/             # Bulk labels, manifests, NDR/RTO, weekly export batches
 │   │   ├── catalog/              # Products, approvals, batches, bundles
 │   │   ├── vendors/              # Onboarding, FSSAI alerts, commissions
 │   │   ├── finance/              # GST packs, Razorpay recon, payout batches
@@ -69,15 +69,17 @@ src/
 │       ├── auth/[...all]/        # Better Auth catch-all handler (Phone OTP + OAuth)
 │       ├── checkout/             # create-order, validate
 │       ├── orders/[id]/status/   # Polled by /order-success/[id]
-│       ├── shipping/quote/       # PIN serviceability & volumetric weight quote
-│       ├── shipments/book/       # Courier booking, AWB & label PDF
+│       ├── shipping/             # quote (PIN/intl zone), export-batch/next
+│       ├── shipments/book/       # Domestic courier booking, AWB & label PDF
+│       ├── admin/export-batches/ # Lock weekly batch & bulk international manifest
 │       ├── admin/refunds/        # Partial/full Razorpay refunds + Credit Notes
 │       ├── admin/payouts/execute/# Vendor payout batch execution & UTR
 │       ├── webhooks/             # razorpay, shiprocket, whatsapp
 │       ├── uploads/              # presign (PUT) & signed-read (GET) for R2
 │       └── cron/                 # release-reservations, settle-delivered-orders,
 │                                 # reconcile-razorpay, expiry-alerts,
-│                                 # pickup-delay-alerts, reorder-nudges
+│                                 # pickup-delay-alerts, reorder-nudges,
+│                                 # lock-export-batches
 ├── lib/
 │   ├── auth/                     # auth.ts (Better Auth), permissions.ts, guards.ts
 │   ├── db/                       # schema/, index.ts (Drizzle + Supavisor), tx helpers
@@ -113,8 +115,9 @@ All cron expressions are in **UTC** (IST = UTC + 05:30):
     { "path": "/api/cron/reconcile-razorpay", "schedule": "30 20 * * *" },
     { "path": "/api/cron/expiry-alerts", "schedule": "0 3 * * *" },
     { "path": "/api/cron/pickup-delay-alerts", "schedule": "30 4 * * *" },
-    { "path": "/api/cron/reorder-nudges", "schedule": "30 4 * * *" }
+    { "path": "/api/cron/reorder-nudges", "schedule": "30 4 * * *" },
+    { "path": "/api/cron/lock-export-batches", "schedule": "30 18 * * *" }
   ]
 }
 ```
-*(Cron schedules: `reconcile-razorpay` = 02:00 IST; `expiry-alerts` = 08:30 IST; `pickup-delay-alerts` & `reorder-nudges` = 10:00 IST. Verify `Authorization: Bearer ${CRON_SECRET}` on every cron route.)*
+*(Cron schedules: `reconcile-razorpay` = 02:00 IST; `expiry-alerts` = 08:30 IST; `pickup-delay-alerts` & `reorder-nudges` = 10:00 IST; `lock-export-batches` = 00:00 IST daily sweep to lock any elapsed weekly export cutoff. Verify `Authorization: Bearer ${CRON_SECRET}` on every cron route.)*

@@ -31,7 +31,11 @@ CREATE TABLE products (
   description_md          TEXT NOT NULL,
   ingredients             TEXT NOT NULL,
   shelf_life_days         INTEGER NOT NULL,
-  min_shippable_days      INTEGER NOT NULL DEFAULT 15, -- Prevent shipping near-expiry food
+  min_shippable_days      INTEGER NOT NULL DEFAULT 15, -- Prevent shipping near-expiry food (domestic)
+  min_shippable_days_intl INTEGER NOT NULL DEFAULT 75, -- Extended buffer for weekly intl batch + customs
+  is_export_eligible      BOOLEAN NOT NULL DEFAULT FALSE,
+  restricted_country_codes JSONB NOT NULL DEFAULT '[]'::jsonb, -- e.g. ["AU", "NZ"] biosecurity blocks
+  export_hs_code          VARCHAR(20) NULL,            -- 8-digit Indian ITC-HS code for Commercial Invoice
   storage_instructions    VARCHAR(255) NULL,
   village_origin          VARCHAR(150) NOT NULL,
   state_origin            VARCHAR(100) NOT NULL,
@@ -106,9 +110,10 @@ CREATE INDEX idx_batches_fefo ON product_batches(variant_id, expiry_date ASC)
 - **Vendor Submission & Approval:** Vendors with `products:write` can create drafts or submit updates, which move to `PENDING_REVIEW`. Only `CATALOG_STAFF` / `SUPER_ADMIN` with `products:approve` can publish to `APPROVED`.
 - **FEFO Allocation (First Expired, First Out):** At checkout, select active batches ordered by `expiry_date ASC` where:
   ```sql
-  expiry_date > CURRENT_DATE + (products.min_shippable_days * INTERVAL '1 day')
+  expiry_date > CURRENT_DATE + (required_min_shippable_days * INTERVAL '1 day')
   AND (on_hand - reserved) > 0
   ```
+  Use `products.min_shippable_days` for domestic India orders and `products.min_shippable_days_intl` (60–90d) for international weekly export orders.
 - **Multi-Batch Line Splitting:** If a shopper orders `qty = 4` of a variant, Batch A (earliest expiry) has `2` available, and Batch B has `10` available, FEFO allocates `2` from Batch A and `2` from Batch B, inserting **two `order_items` rows** (one per `batch_id`) so every unit's `batch_code_snapshot` and `harvest_date_snapshot` remain 100% accurate for recalls and QR traceability.
 - **Scheduled Harvest Drops:** When `preorder_opens_at` is set (evaluated in `Asia/Kolkata` IST), PDP displays a pre-order badge and `estimated_dispatch_date` so seasonal village harvests can be booked ahead of arrival.
 - **Vendor FSSAI Hard-Gate:** Storefront queries and checkout validation filter out products belonging to vendors whose `status != 'ACTIVE'` or `fssai_expires_at < CURRENT_DATE`.

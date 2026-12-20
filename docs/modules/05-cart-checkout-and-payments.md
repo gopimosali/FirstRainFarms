@@ -8,22 +8,23 @@
 
 ## 2. Server-Side Checkout Flow (Tamper-Proof)
 
-1. **Cart Re-Validation:** Before creating any order, `POST /api/checkout/create-order` fetches live prices, GST rates, active promotions, vendor active + FSSAI validity (`fssai_expires_at >= CURRENT_DATE`), PIN serviceability, and FEFO batch availability from Supabase PostgreSQL. Never trust totals sent from the browser. If prices or stock drifted while the tab sat open, return a structured diff (`409 CART_CHANGED`) so the UI refreshes cleanly.
+1. **Cart Re-Validation:** Before creating any order, `POST /api/checkout/create-order` fetches live prices, GST rates (or `0%` zero-rated LUT GST when `destination_country_code != 'IN'`), active promotions, vendor active + FSSAI validity (`fssai_expires_at >= CURRENT_DATE`), PIN/country serviceability (blocking items where `is_export_eligible = FALSE` or country is in `restricted_country_codes`), and FEFO batch availability (`min_shippable_days` domestic vs. `min_shippable_days_intl` export) from Supabase PostgreSQL. Never trust totals sent from the browser. If prices or stock drifted while the tab sat open, return a structured diff (`409 CART_CHANGED`) so the UI refreshes cleanly.
 2. **Idempotency:** Require an `idempotency_key` (UUID generated per checkout attempt) stored with a `UNIQUE` constraint on `orders.idempotency_key`. Duplicate clicks return the existing `PENDING` order and `razorpay_order_id`.
 3. **Atomic Multi-Vendor Order Creation (Single PostgreSQL Transaction):**
    - Resolve virtual `bundles` into component variants and allocate FEFO batches (splitting a single line across multiple batches when the earliest batch has partial stock).
    - Reserve FEFO batch stock atomically in ascending `batch_id` order (Module 04).
    - Validate and atomically increment coupon usage (`promotions` + `promotion_redemptions`) if a promo code is applied.
-   - Create one parent **`orders`** row (`payment_status = 'PENDING'`).
-   - Group items by `vendor_id` and create **`vendor_orders`** slices.
+   - Create one parent **`orders`** row (`payment_status = 'PENDING'`). For international orders (`is_export = TRUE`), attach the next `OPEN` weekly `export_batch_id` for the destination corridor, require explicit `DDU` customs duty consent (until Phase 2/3 DDP is enabled), enforce minimum export cart value from `shipping_zone_rates`, and snapshot `presentment_currency`, `presentment_total_minor`, and `fx_rate_snapshot` while keeping `grand_total_paise` in INR.
+   - Group items by `vendor_id` and create **`vendor_orders`** slices (forcing `fulfillment_mode = 'HUB_CONSOLIDATED'` for international orders).
    - Insert **`order_items`** with **immutable snapshots** (`product_title_snapshot`, `variant_label_snapshot`, `sku_snapshot`, `unit_price_paise`, `discount_paise`, `taxable_value_paise`, `hsn_code`, `gst_rate_bps`, `cgst_paise`, `sgst_paise`, `igst_paise`, `vendor_name_snapshot`, `batch_code_snapshot`, `harvest_date_snapshot`, optional `bundle_id`).
    - Allocate cart-level coupons **proportionally** across `order_items.discount_paise` (assign any 1-paisa rounding remainder to the largest line item) so partial refunds and vendor clawbacks always balance to the exact paisa.
    - Hold optional First Rain Wallet credit (`ORDER_REDEMPTION`, negative entry in `customer_wallet_entries`) after locking the user's wallet rows (`SELECT ... FOR UPDATE` on `users.id`) to prevent concurrent double-spend of store credit.
 4. **100% Wallet-Paid Orders (`grand_total_paise - wallet_used_paise === 0`):**
    - If wallet credit covers 100% of the payable total, skip Razorpay Orders API, commit stock reservations immediately inside the same transaction, mark `orders.payment_status = 'PAID'` and `vendor_orders.payment_status = 'PAID'`, and enqueue `order.post_payment`.
 5. **Razorpay Order Creation (`amount_due_paise > 0`):**
-   - Call Razorpay Orders API (`amount: amount_due_paise` in paise, `currency: 'INR'`, `receipt: order.order_number`) and persist `razorpay_order_id`.
-   - Open Razorpay Checkout modal styled with `#1E3F32` (Deep Forest Green).
+   - Domestic: Call Razorpay Orders API (`amount: amount_due_paise` in paise, `currency: 'INR'`, `receipt: order.order_number`).
+   - International (Razorpay International): Call Razorpay Orders API in `presentment_currency` (`amount: presentment_due_minor`, e.g. USD cents) — Razorpay settles to India in INR while internal ledgers remain in `grand_total_paise`.
+   - Persist `razorpay_order_id` and open Razorpay Checkout modal styled with `#1E3F32` (Deep Forest Green).
 
 ---
 
@@ -34,7 +35,7 @@
 2. Insert `(provider, event_id)` into `webhook_events` (`ON CONFLICT DO NOTHING RETURNING id`). If duplicate, return `200 OK` immediately (idempotent).
 3. On `payment.captured` / `order.paid`:
    - Lock the parent order row (`SELECT ... FROM orders WHERE razorpay_order_id = $1 FOR UPDATE`).
-   - **Normal Path (`payment_status = 'PENDING'`):** In one transaction, flip `orders.payment_status = 'PAID'` and all `vendor_orders.payment_status = 'PAID'`, commit `inventory_reservations` (`reserved` → `on_hand` deduction), record `razorpay_payment_id` and payment method (`UPI`, `CARD`, `NETBANKING`), and enqueue `order.post_payment` (GST PDF invoice, Resend + WhatsApp confirmation, vendor alerts).
+   - **Normal Path (`payment_status = 'PENDING'`):** In one transaction, flip `orders.payment_status = 'PAID'` and all `vendor_orders.payment_status = 'PAID'` (setting `fulfillment_status = 'BATCHED_FOR_EXPORT'` when `is_export = TRUE`), commit `inventory_reservations` (`reserved` → `on_hand` deduction), record `razorpay_payment_id` and payment method (`UPI`, `CARD`, `NETBANKING`, `INTL_CARD`), and enqueue `order.post_payment` (GST or LUT Export PDF invoice, Resend + WhatsApp confirmation, vendor alerts).
    - **Late-Payment Edge Case (`payment_status = 'EXPIRED'`):** Sometimes a shopper approves UPI at minute 16—right after the 15-min reservation cron expired the order.
      - Attempt to **re-reserve & immediately commit FEFO stock** (and re-debit wallet if `wallet_used_paise > 0` and user still has balance) inside the webhook transaction.
      - If all stock (and wallet, if used) succeeds → revive order to `PAID` and enqueue `order.post_payment`.

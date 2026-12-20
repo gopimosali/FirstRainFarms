@@ -106,7 +106,9 @@ CREATE INDEX idx_vendor_ledger_vendor ON vendor_ledger_entries(vendor_id, create
 ## 3. Settlement Lifecycle
 
 1. **Accrued (Pending Window):** Order is `PAID` and `SHIPPED`/`DELIVERED`, but still inside the 48-hour food breakage/leakage claim window. Shown in Vendor Portal as *Pending Settlement*.
-2. **Payable Credit (Cron Job):** `/api/cron/settle-delivered-orders` runs every 2 hours. Inside a transaction (`FOR UPDATE SKIP LOCKED`), for every `vendor_order` where `fulfillment_status = 'DELIVERED'`, `settlement_eligible_at <= NOW()`, `return_claim_status IN ('NONE', 'REJECTED')`, and `settled_to_ledger = FALSE`:
+2. **Payable Credit (Cron Job):** `/api/cron/settle-delivered-orders` runs every 2 hours. Inside a transaction (`FOR UPDATE SKIP LOCKED`), for every eligible `vendor_order` where `settled_to_ledger = FALSE`:
+   - **Domestic orders:** `fulfillment_status = 'DELIVERED'`, `settlement_eligible_at <= NOW()`, and `return_claim_status IN ('NONE', 'REJECTED')`.
+   - **International weekly export orders:** `orders.is_export = TRUE` and `vendor_orders.hub_qc_passed_at IS NOT NULL` (First Rain Farms acts as Exporter of Record and settles small village farmers upon hub intake QC rather than making them wait 2–3 weeks for international customs & delivery).
    - Posts `+ ORDER_CREDIT` (subtotal net of `vendor_discount_paise`, ignoring platform-funded coupons) and `- PLATFORM_COMMISSION` (plus any applicable `SHIPPING_DEDUCTION`, `TCS_DEDUCTION`, or `TDS_DEDUCTION`) to `vendor_ledger_entries`.
    - Sets `settled_to_ledger = TRUE`.
 3. **Phase 1–2 Payouts (Weekly UTR Batches):** Finance (with `payouts:execute` + 2FA in Phase 2) creates a payout batch in `/(admin)/admin/finance` (blocked if `vendor_payout_accounts.bank_verified = FALSE`), transfers funds via bank/UPI, records the unique **UTR reference**, posts `- PAYOUT_SETTLEMENT`, generates a downloadable PDF payout statement in private R2, and logs an `audit_logs` entry.

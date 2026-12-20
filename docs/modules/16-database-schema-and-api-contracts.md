@@ -1,6 +1,6 @@
 # Module 16: Master Database Schema & API Contracts
 
-## 1. Consolidated Supabase PostgreSQL Table Directory (38 Tables)
+## 1. Consolidated Supabase PostgreSQL Table Directory (40 Tables)
 
 Every table below has a complete PostgreSQL `CREATE TABLE` DDL in its respective module (Phase 3 adds `subscriptions`):
 
@@ -11,7 +11,7 @@ Every table below has a complete PostgreSQL `CREATE TABLE` DDL in its respective
 | **Catalog & Batches** | 4 | `categories`, `products`, `product_variants`, `product_batches` | Module 03 |
 | **Inventory** | 2 | `inventory_reservations`, `inventory_movements` | Module 04 |
 | **Orders, Claims & Tax Docs** | 5 | `orders`, `vendor_orders`, `order_items`, `claims`, `invoices_and_credit_notes` | Module 06 |
-| **Shipping** | 4 | `shipping_profiles`, `serviceable_pincodes`, `shipments`, `shipment_events` | Module 07 |
+| **Shipping & Exports** | 6 | `shipping_profiles`, `serviceable_pincodes`, `shipments`, `shipment_events`, `export_dispatch_batches`, `shipping_zone_rates` | Modules 07, 17 |
 | **Promotions & Bundles** | 5 | `campaigns`, `promotions`, `promotion_redemptions`, `bundles`, `bundle_items` | Module 09 |
 | **Customer Engagement** | 4 | `customer_wallet_entries`, `customer_addresses`, `product_reviews`, `product_waitlists` | Module 13 |
 | **Platform & Ops** | 4 | `notification_logs`, `storefront_settings`, `webhook_events`, `audit_logs` | Modules 12, 14, 15 |
@@ -23,7 +23,9 @@ Every table below has a complete PostgreSQL `CREATE TABLE` DDL in its respective
 | Method & Endpoint | Auth / Guard | Purpose |
 | :--- | :--- | :--- |
 | `GET/POST /api/auth/[...all]` | Turnstile + Redis Rate Limit | Better Auth handler (Phone OTP via WhatsApp/SMS, Google OAuth, future Instagram/Facebook/Apple, DB sessions, 2FA) |
-| `POST /api/shipping/quote` | Public + Rate Limit | Validate PIN serviceability, group shipments, apply perishable cutoffs, calculate billable weight & shipping GST |
+| `POST /api/shipping/quote` | Public + Rate Limit | Validate domestic PIN or international country eligibility, group shipments, apply perishable cutoffs, calculate billable weight & GST (0% LUT for exports) |
+| `GET /api/shipping/export-batch/next` | Public | Return next `OPEN` weekly international export batch countdown, min order value, and corridor weight slabs |
+| `POST /api/admin/export-batches/[id]/manifest` | `shipping:manage` | Generate Commercial Invoices/Packing Lists, book bulk ShiprocketX/DHL AWBs, record `master_awb`, notify batch buyers |
 | `POST /api/checkout/create-order` | Public / Customer + Rate Limit | Re-validate cart & FSSAI status, expand bundles, reserve FEFO stock & coupon atomically, handle 100% wallet or create Razorpay order |
 | `GET /api/orders/[id]/status` | Owner / Signed Order Token | Polled by `/order-success/[id]` until webhook commits `PAID` |
 | `POST /api/webhooks/razorpay` | HMAC-SHA256 Verified | Idempotently commit payment & stock, handle late-payment recovery/refund, enqueue invoice & notifications |
@@ -68,10 +70,13 @@ NEXT_PUBLIC_RAZORPAY_KEY_ID=
 RAZORPAY_KEY_SECRET=
 RAZORPAY_WEBHOOK_SECRET=
 
-# Shiprocket
+# Shiprocket (Domestic) & ShiprocketX / International Export
 SHIPROCKET_EMAIL=
 SHIPROCKET_PASSWORD=
 SHIPROCKET_WEBHOOK_TOKEN=
+EXPORT_IEC_CODE=
+EXPORT_GST_LUT_NUMBER=
+EXPORT_FDA_FACILITY_REG=
 
 # Cloudflare R2 (Public & Private Buckets)
 R2_ACCOUNT_ID=

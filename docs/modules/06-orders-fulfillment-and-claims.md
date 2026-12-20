@@ -7,7 +7,7 @@ Never compress an order into one single `status` column. Track three independent
 | Dimension | Allowed States |
 | :--- | :--- |
 | **`payment_status`** | `PENDING`, `PAID`, `PARTIALLY_REFUNDED`, `REFUNDED`, `FAILED`, `EXPIRED`, `PAID_REFUND_REQUIRED` |
-| **`fulfillment_status`** | `UNFULFILLED`, `PACKING`, `READY_TO_SHIP`, `PARTIALLY_SHIPPED`, `SHIPPED`, `DELIVERED`, `RTO`, `CANCELLED` |
+| **`fulfillment_status`** | `UNFULFILLED`, `BATCHED_FOR_EXPORT`, `PACKING`, `READY_TO_SHIP`, `PARTIALLY_SHIPPED`, `SHIPPED`, `DELIVERED`, `RTO`, `CANCELLED` |
 | **`return_claim_status`** | `NONE`, `REQUESTED`, `UNDER_REVIEW`, `APPROVED_REFUND`, `APPROVED_REPLACEMENT`, `REJECTED`, `CLOSED` |
 
 A parent order rolls up its child `vendor_orders` cleanly (e.g., `PAID` + `PARTIALLY_SHIPPED` + `REQUESTED` when Vendor A shipped ghee, Vendor B is still packing turmeric, and a customer reported a leaked pickle jar).
@@ -27,6 +27,13 @@ CREATE TABLE orders (
   customer_phone_e164      VARCHAR(20) NOT NULL,
   shipping_address_json    JSONB NOT NULL,
   billing_address_json     JSONB NULL,
+  is_export                BOOLEAN NOT NULL DEFAULT FALSE,
+  destination_country_code VARCHAR(2) NOT NULL DEFAULT 'IN',
+  export_batch_id          UUID NULL REFERENCES export_dispatch_batches(id),
+  incoterm                 TEXT NULL CHECK (incoterm IN ('DDU', 'DDP')),
+  presentment_currency     VARCHAR(3) NOT NULL DEFAULT 'INR',
+  presentment_total_minor  INTEGER NULL,                -- e.g. 8500 = $85.00 USD; NULL when INR
+  fx_rate_snapshot         NUMERIC(12,6) NULL,          -- INR per 1 unit of presentment_currency
   is_gift                  BOOLEAN NOT NULL DEFAULT FALSE,
   gift_message             VARCHAR(300) NULL,
   subtotal_paise           INTEGER NOT NULL,
@@ -48,7 +55,7 @@ CREATE TABLE orders (
                              )),
   fulfillment_status       TEXT NOT NULL DEFAULT 'UNFULFILLED'
                              CHECK (fulfillment_status IN (
-                               'UNFULFILLED','PACKING','READY_TO_SHIP',
+                               'UNFULFILLED','BATCHED_FOR_EXPORT','PACKING','READY_TO_SHIP',
                                'PARTIALLY_SHIPPED','SHIPPED','DELIVERED','RTO','CANCELLED'
                              )),
   return_claim_status      TEXT NOT NULL DEFAULT 'NONE'
@@ -84,7 +91,7 @@ CREATE TABLE vendor_orders (
                            )),
   fulfillment_status     TEXT NOT NULL DEFAULT 'UNFULFILLED'
                            CHECK (fulfillment_status IN (
-                             'UNFULFILLED','PACKING','READY_TO_SHIP',
+                             'UNFULFILLED','BATCHED_FOR_EXPORT','PACKING','READY_TO_SHIP',
                              'SHIPPED','DELIVERED','RTO','CANCELLED'
                            )),
   return_claim_status    TEXT NOT NULL DEFAULT 'NONE'
@@ -92,6 +99,7 @@ CREATE TABLE vendor_orders (
                              'NONE','REQUESTED','UNDER_REVIEW','APPROVED_REFUND',
                              'APPROVED_REPLACEMENT','REJECTED','CLOSED'
                            )),
+  hub_qc_passed_at       TIMESTAMPTZ NULL, -- Used to settle village vendors early on export orders
   delivered_at           TIMESTAMPTZ NULL,
   settlement_eligible_at TIMESTAMPTZ NULL, -- delivered_at + 48h claim window
   settled_to_ledger      BOOLEAN NOT NULL DEFAULT FALSE,
@@ -159,20 +167,24 @@ CREATE TABLE claims (
 
 CREATE TABLE invoices_and_credit_notes (
   id                       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  document_type            TEXT NOT NULL CHECK (document_type IN ('TAX_INVOICE', 'CREDIT_NOTE')),
-  document_number          VARCHAR(40) UNIQUE NOT NULL, -- e.g. FRF/26-27/00001 or FRF-CN/26-27/00001
+  document_type            TEXT NOT NULL CHECK (document_type IN ('TAX_INVOICE', 'EXPORT_INVOICE', 'CREDIT_NOTE')),
+  document_number          VARCHAR(40) UNIQUE NOT NULL, -- e.g. FRF/26-27/00001, FRF-EXP/26-27/00001, FRF-CN/26-27/00001
   fiscal_year              VARCHAR(10) NOT NULL,        -- e.g. '26-27'
   order_id                 UUID NOT NULL REFERENCES orders(id),
   vendor_order_id          UUID NULL REFERENCES vendor_orders(id),
   original_invoice_id      UUID NULL REFERENCES invoices_and_credit_notes(id), -- Required for CREDIT_NOTE
-  place_of_supply_state    VARCHAR(100) NOT NULL,
+  destination_country_code VARCHAR(2) NOT NULL DEFAULT 'IN',
+  place_of_supply_state    VARCHAR(100) NOT NULL,       -- 'EXPORT' for overseas orders
   origin_state             VARCHAR(100) NOT NULL,
+  iec_code                 VARCHAR(30) NULL,            -- Populated for EXPORT_INVOICE
+  lut_number               VARCHAR(60) NULL,            -- Annual GST LUT ARN for zero-rated export
   taxable_total_paise      INTEGER NOT NULL,
   cgst_total_paise         INTEGER NOT NULL DEFAULT 0,
   sgst_total_paise         INTEGER NOT NULL DEFAULT 0,
   igst_total_paise         INTEGER NOT NULL DEFAULT 0,
   grand_total_paise        INTEGER NOT NULL,
   pdf_r2_key               TEXT NOT NULL,               -- Private R2 bucket key
+  commercial_invoice_r2_key TEXT NULL,                  -- Private R2 Commercial Invoice + Packing List PDF (exports)
   issued_at                TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ```
@@ -185,7 +197,7 @@ Glass jars of ghee, oils, and pickles require a streamlined claim workflow:
 1. Customer opens an order in `/(store)/account/orders/[id]` within 48 hours of delivery and uploads 1–3 photos straight to the **private R2 bucket** via presigned PUT URL.
 2. Creates a `claims` row surfaced in Admin's Support Queue (`claims:resolve`), updating `vendor_orders.return_claim_status` and parent `orders.return_claim_status` to `'REQUESTED'` (which automatically pauses the 48h vendor settlement cron for that sub-order).
 3. No auto-refunds without human review. Support chooses one of three resolutions:
-   - **Replacement Reshipment:** Creates a new `shipments` row with `is_replacement = TRUE` and atomically reserves replacement FEFO batch stock.
+   - **Replacement Reshipment (Domestic Only):** Creates a new `shipments` row with `is_replacement = TRUE` and atomically reserves replacement FEFO batch stock. *(For **international orders**, never air-ship a standalone replacement jar—resolve via partial refund, First Rain Wallet credit, or free inclusion in the buyer's next weekly order.)*
    - **First Rain Wallet Credit:** Instant credit in `customer_wallet_entries` (`CLAIM_CREDIT` + optional ₹25 `GOODWILL_BONUS`).
    - **Razorpay Partial/Full Refund:** Calls Razorpay Refunds API for the exact `order_items.line_total_paise` (already net of proportional discount), generates an immutable **GST Credit Note** in `invoices_and_credit_notes` linked to `original_invoice_id`, and posts a `REFUND_CLAWBACK` entry to `vendor_ledger_entries` (only when `fault_party = 'VENDOR'`).
 

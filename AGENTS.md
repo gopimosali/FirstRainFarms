@@ -27,8 +27,13 @@ You are working on **First Rain Farms (`FirstRainFarms.com`)**, a multi-vendor I
    - Never trust browser redirects or client-sent cart totals. Recalculate everything from PostgreSQL, enforce `idempotency_key`, verify HMAC signatures on webhooks, and deduplicate via `webhook_events`.
    - Handle late Razorpay `payment.captured` webhooks arriving after the 15-min reservation expiry by attempting atomic stock re-reservation—or flagging/auto-refunding if stock is gone.
    - Launch **Prepaid-Only** (UPI/Cards/Netbanking/Wallet) to avoid high glass-jar COD RTO losses.
-7. **Brand Tokens:** Background `#F4EEE1`, Primary `#1E3F32`, Accent `#A65A38`.
-8. **Audit, Compliance & Soft Deletes:** Never hard-delete core entities. Log all privileged admin/finance/permission mutations to `audit_logs`. Auto-gate vendors whose `fssai_expires_at < CURRENT_DATE` from new storefront checkouts.
+7. **International Weekly Export Shipping:**
+   - Route all international orders (`destination_country_code != 'IN'`) through `HUB_CONSOLIDATED` and attach them to an `OPEN` weekly `export_dispatch_batches` record (`fulfillment_status = 'BATCHED_FOR_EXPORT'` until weekly cutoff locks).
+   - Enforce `products.is_export_eligible`, `restricted_country_codes`, and `min_shippable_days_intl` (60–90d) at cart/checkout.
+   - Treat exports as **Zero-Rated (`0%` GST under LUT)** with `EXPORT_INVOICE` + Commercial Invoice PDF; keep all ledgers in integer **INR paise** while snapshotting `presentment_currency`/`presentment_total_minor`/`fx_rate_snapshot`.
+   - Never RTO international parcels (abandon on unresolvable NDR) and never air-reship standalone broken jars (refund/wallet/next-order credit); settle village vendors on `HUB_QC_PASSED` for export orders.
+8. **Brand Tokens:** Background `#F4EEE1`, Primary `#1E3F32`, Accent `#A65A38`.
+9. **Audit, Compliance & Soft Deletes:** Never hard-delete core entities. Log all privileged admin/finance/permission mutations to `audit_logs`. Auto-gate vendors whose `fssai_expires_at < CURRENT_DATE` from new storefront checkouts.
 
 ## Modular Skills Index
 
@@ -36,7 +41,7 @@ Before implementing a feature, load the relevant skill in `.agents/skills/`:
 - `first-rain-architecture` — Next.js App Router layout, Supabase Postgres/Drizzle pooling, Cloudflare R2 uploads, ISR caching, brand UI
 - `rbac-and-security` — Better Auth DB sessions, Phone OTP + Google + future social logins, `permission_user`, invites, row scoping, audit logs
 - `checkout-and-payments` — Cart validation, FEFO atomic reservations, Razorpay orders & webhooks, late-payment recovery, wallet holds, refunds
-- `shipping-and-fulfillment` — Hybrid fulfillment, PIN checks, volumetric weight, Shiprocket, NDR/RTO, perishable cutoffs
-- `vendor-ledger-and-gst` — Double-entry vendor payouts, GST HSN/CGST/SGST/IGST, TCS/TDS hooks, invoices & credit notes
+- `shipping-and-fulfillment` — Hybrid fulfillment, PIN checks, volumetric weight, Shiprocket, NDR/RTO, perishable cutoffs, weekly international export batches
+- `vendor-ledger-and-gst` — Double-entry vendor payouts, `HUB_QC_PASSED` export settlements, GST HSN/CGST/SGST/IGST, zero-rated LUT export invoices, TCS/TDS hooks, invoices & credit notes
 - `promotions-and-seasonal` — Campaigns, non-stackable coupons, atomic coupon limits, expanded bundles, QR batch pages
 - `testing-and-edge-cases` — Race conditions, late webhooks, partial refunds, expired batches, FSSAI expiry, RBAC isolation

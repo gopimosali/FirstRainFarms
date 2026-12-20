@@ -14,6 +14,7 @@ Offload slow or external-API work from user requests using **Inngest** or **Upst
 | `cron.expiry_alerts` | Daily (08:30 IST / 03:00 UTC) | Mark expired batches `EXPIRED`, flag batches expiring in `<30d`, flag vendor FSSAI licenses expiring in `<30d`, and enforce FSSAI auto-gate if `fssai_expires_at < CURRENT_DATE`. |
 | `cron.pickup_delay_alerts` | Daily (10:00 IST / 04:30 UTC) | Flag shipments stuck in `READY_FOR_PICKUP` > 24 hours in Admin Shipping Console. |
 | `cron.reorder_nudges` | Daily (10:00 IST / 04:30 UTC) | Send opt-in WhatsApp reorder links based on category consumption cycles (respecting `users.marketing_opt_in`). |
+| `cron.lock_export_batches` | Daily (00:00 IST / 18:30 UTC) | Lock any `OPEN` weekly `export_dispatch_batches` whose `cutoff_at <= NOW()`, move attached `BATCHED_FOR_EXPORT` orders into Hub `PACKING`, and open next week's batch. |
 
 ---
 
