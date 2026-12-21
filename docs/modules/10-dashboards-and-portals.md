@@ -6,9 +6,9 @@ All dashboards follow Shopify's **exception-driven** philosophy: surface urgent 
 
 ## 1. Admin & Internal Ops Console (`/(admin)/admin`)
 
-The Admin Console uses a **two-column shell** (`src/components/admin/AdminConsoleShell.tsx`):
-- **Left Navigation Sidebar (`256px` sticky on desktop, slide-over drawer on mobile):** Deep Forest Green (`#1E3F32`) with active Golden Ochre (`#C98A4B`) highlights, grouped into **Operations** and **Configuration & Security**, plus the signed-in admin identity and quick links to the Storefront & Account.
-- **Right Main Content Area:** Full-height warm ivory workspace (`#FAF8F3`) housing KPI cards, queue tabs, inline editors, and guarded action panels.
+The Admin Console uses a **Vercel / AWS Console–inspired full-width two-column shell** (`src/components/admin/AdminConsoleShell.tsx`):
+- **Collapsible Left Navigation Sidebar (`224px` expanded / `64px` icon rail on desktop, slide-over drawer on mobile):** Compact Deep Forest Green (`#1E3F32`) rail with active Golden Ochre (`#C98A4B`) highlights, grouped into **Operations** and **Configuration**, plus the signed-in admin identity and quick links to the Storefront & Account.
+- **Sticky `48px` Console Utility Bar + Full-Width Main Workspace:** Edge-to-edge warm ivory workspace (`#FAF8F3`, zero narrow `max-w` boxing) with live breadcrumbs, sidebar collapse toggle, and tight console padding so wide order queues, packing lists, and catalog tables use the full viewport width.
 
 Every screen enforces `requirePermission(...)` server-side against live PostgreSQL Better Auth sessions (`public.sessions` + `permission_user`):
 

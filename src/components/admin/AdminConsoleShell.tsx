@@ -1,10 +1,13 @@
 'use client';
 
 import {
+  ChevronRight,
   ExternalLink,
   LayoutDashboard,
   Menu,
   Package,
+  PanelLeftClose,
+  PanelLeftOpen,
   ScrollText,
   ShoppingBag,
   SlidersHorizontal,
@@ -37,6 +40,8 @@ const CONFIG_NAV: NavItem[] = [
   { href: '/admin/audit', label: 'Audit Logs', icon: ScrollText },
 ];
 
+const ALL_NAV = [...OPS_NAV, ...CONFIG_NAV];
+
 export function AdminConsoleShell({
   userName,
   userEmail,
@@ -48,19 +53,26 @@ export function AdminConsoleShell({
 }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(false);
 
   function isActive(item: NavItem) {
     if (item.exact) return pathname === item.href;
     return pathname === item.href || pathname.startsWith(`${item.href}/`);
   }
 
-  function renderNavGroup(title: string, items: NavItem[]) {
+  const activeItem = ALL_NAV.find((item) => isActive(item)) ?? OPS_NAV[0]!;
+
+  function renderNavGroup(title: string, items: NavItem[], isCompact: boolean) {
     return (
       <div>
-        <p className="px-3 text-[10px] font-bold uppercase tracking-[0.18em] text-frf-cream/50">
-          {title}
-        </p>
-        <nav className="mt-2 space-y-1">
+        {!isCompact ? (
+          <p className="px-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-frf-cream/45">
+            {title}
+          </p>
+        ) : (
+          <div className="mx-auto my-1 h-px w-6 bg-white/10" />
+        )}
+        <nav className="mt-1.5 space-y-0.5">
           {items.map((item) => {
             const active = isActive(item);
             const Icon = item.icon;
@@ -68,17 +80,20 @@ export function AdminConsoleShell({
               <Link
                 key={item.href}
                 href={item.href}
+                title={isCompact ? item.label : undefined}
                 onClick={() => setMobileOpen(false)}
-                className={`flex min-h-10 items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                className={`flex h-9 items-center rounded-lg text-[13px] font-medium transition-colors ${
+                  isCompact ? 'justify-center px-0' : 'gap-2.5 px-2.5'
+                } ${
                   active
-                    ? 'bg-frf-ochre/20 font-semibold text-frf-ochre shadow-2xs ring-1 ring-frf-ochre/30'
-                    : 'text-frf-cream/85 hover:bg-white/10 hover:text-white'
+                    ? 'bg-white/12 font-semibold text-frf-ochre ring-1 ring-frf-ochre/25'
+                    : 'text-frf-cream/80 hover:bg-white/8 hover:text-white'
                 }`}
               >
                 <Icon
-                  className={`h-4 w-4 shrink-0 ${active ? 'text-frf-ochre' : 'text-frf-cream/70'}`}
+                  className={`h-4 w-4 shrink-0 ${active ? 'text-frf-ochre' : 'text-frf-cream/65'}`}
                 />
-                <span>{item.label}</span>
+                {!isCompact && <span className="truncate">{item.label}</span>}
               </Link>
             );
           })}
@@ -87,64 +102,97 @@ export function AdminConsoleShell({
     );
   }
 
-  const sidebarContent = (
-    <div className="flex h-full flex-col bg-frf-forest text-frf-cream">
-      {/* Brand Header */}
-      <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
-        <Link href="/admin" onClick={() => setMobileOpen(false)} className="block">
-          <span className="block font-heading text-base font-bold tracking-tight text-frf-ochre">
-            First Rain Farms
-          </span>
-          <span className="block text-[11px] font-medium text-frf-cream/65">
-            Admin &amp; Ops Console
-          </span>
-        </Link>
-        <button
-          type="button"
-          aria-label="Close navigation"
-          onClick={() => setMobileOpen(false)}
-          className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-frf-cream/80 hover:bg-white/10 lg:hidden"
+  function renderSidebar(isCompact: boolean, isMobile = false) {
+    return (
+      <div className="flex h-full flex-col bg-frf-forest text-frf-cream">
+        {/* Brand Header (compact h-12 to align with top console bar) */}
+        <div
+          className={`flex h-12 shrink-0 items-center border-b border-white/10 ${
+            isCompact ? 'justify-center px-2' : 'justify-between px-3.5'
+          }`}
         >
-          <X className="h-5 w-5" />
-        </button>
-      </div>
-
-      {/* Vertical Navigation */}
-      <div className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
-        {renderNavGroup('Operations', OPS_NAV)}
-        {renderNavGroup('Configuration & Security', CONFIG_NAV)}
-      </div>
-
-      {/* Footer: Signed-in Admin + Quick Links */}
-      <div className="border-t border-white/10 p-4 text-xs">
-        <div className="flex items-center gap-2.5 rounded-xl bg-white/5 px-3 py-2.5">
-          <UserCircle2 className="h-7 w-7 shrink-0 text-frf-ochre" />
-          <div className="min-w-0">
-            <p className="truncate font-semibold text-frf-cream">{userName}</p>
-            <p className="truncate text-[11px] text-frf-cream/65">{userEmail}</p>
-          </div>
-        </div>
-        <div className="mt-3 flex items-center justify-between gap-2 px-1 text-[11px] font-semibold">
           <Link
-            href="/"
-            className="inline-flex items-center gap-1 text-frf-ochre hover:underline"
+            href="/admin"
+            onClick={() => setMobileOpen(false)}
+            className="flex min-w-0 items-center gap-2"
+            title="First Rain Farms Console"
           >
-            Storefront
-            <ExternalLink className="h-3 w-3" />
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-frf-ochre/20 font-heading text-xs font-bold text-frf-ochre ring-1 ring-frf-ochre/35">
+              FR
+            </span>
+            {!isCompact && (
+              <div className="min-w-0 leading-tight">
+                <span className="block truncate font-heading text-[13px] font-bold text-frf-cream">
+                  First Rain Farms
+                </span>
+                <span className="block truncate text-[10px] font-medium text-frf-cream/55">
+                  Admin Console
+                </span>
+              </div>
+            )}
           </Link>
-          <Link href="/account" className="text-frf-cream/75 hover:text-white">
-            My Account
-          </Link>
+          {isMobile && (
+            <button
+              type="button"
+              aria-label="Close navigation"
+              onClick={() => setMobileOpen(false)}
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-frf-cream/80 hover:bg-white/10"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
+        {/* Vertical Navigation */}
+        <div className="flex-1 space-y-4 overflow-y-auto px-2 py-3">
+          {renderNavGroup('Operations', OPS_NAV, isCompact)}
+          {renderNavGroup('Configuration', CONFIG_NAV, isCompact)}
+        </div>
+
+        {/* Footer: Signed-in Admin + Quick Links */}
+        <div className="border-t border-white/10 p-2.5 text-xs">
+          <div
+            className={`flex items-center rounded-lg bg-white/5 ${
+              isCompact ? 'justify-center p-1.5' : 'gap-2 px-2.5 py-2'
+            }`}
+            title={isCompact ? `${userName} (${userEmail})` : undefined}
+          >
+            <UserCircle2 className="h-6 w-6 shrink-0 text-frf-ochre" />
+            {!isCompact && (
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-frf-cream">{userName}</p>
+                <p className="truncate text-[10px] text-frf-cream/60">{userEmail}</p>
+              </div>
+            )}
+          </div>
+          {!isCompact && (
+            <div className="mt-2 flex items-center justify-between px-1 text-[11px] font-medium">
+              <Link
+                href="/"
+                className="inline-flex items-center gap-1 text-frf-ochre hover:underline"
+              >
+                Storefront
+                <ExternalLink className="h-3 w-3" />
+              </Link>
+              <Link href="/account" className="text-frf-cream/70 hover:text-white">
+                Account
+              </Link>
+            </div>
+          )}
         </div>
       </div>
-    </div>
-  );
+    );
+  }
 
   return (
-    <div className="min-h-screen bg-[#FAF8F3] lg:flex">
-      {/* Desktop Sticky Left Sidebar */}
-      <aside className="hidden lg:sticky lg:top-0 lg:block lg:h-screen lg:w-64 lg:shrink-0 lg:border-r lg:border-frf-forest/15">
-        {sidebarContent}
+    <div className="min-h-screen w-full bg-[#FAF8F3] lg:flex">
+      {/* Desktop Sticky Collapsible Left Sidebar */}
+      <aside
+        className={`hidden transition-[width] duration-150 lg:sticky lg:top-0 lg:block lg:h-screen lg:shrink-0 lg:border-r lg:border-frf-forest/15 ${
+          collapsed ? 'lg:w-16' : 'lg:w-56'
+        }`}
+      >
+        {renderSidebar(collapsed)}
       </aside>
 
       {/* Mobile Drawer Backdrop + Left Sidebar */}
@@ -154,41 +202,74 @@ export function AdminConsoleShell({
             className="fixed inset-0 bg-black/45 backdrop-blur-2xs"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="relative z-10 h-full w-72 max-w-[85vw] shadow-2xl">
-            {sidebarContent}
+          <aside className="relative z-10 h-full w-64 max-w-[82vw] shadow-2xl">
+            {renderSidebar(false, true)}
           </aside>
         </div>
       )}
 
-      {/* Right Main Content Area */}
+      {/* Right Full-Width Main Workspace */}
       <div className="flex min-w-0 flex-1 flex-col">
-        {/* Mobile Top Bar */}
-        <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-frf-forest/15 bg-frf-forest px-4 text-frf-cream lg:hidden">
-          <div className="flex items-center gap-2.5">
+        {/* Compact Sticky Console Bar (Vercel/AWS-style breadcrumb + rail toggle + quick actions) */}
+        <header className="sticky top-0 z-30 flex h-12 w-full items-center justify-between gap-3 border-b border-frf-forest/12 bg-white/95 px-4 backdrop-blur-xs sm:px-6">
+          <div className="flex min-w-0 items-center gap-2">
+            {/* Mobile Drawer Toggle */}
             <button
               type="button"
               aria-label="Open navigation menu"
               onClick={() => setMobileOpen(true)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-frf-cream hover:bg-white/10"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-frf-forest/15 text-frf-forest hover:bg-frf-cream lg:hidden"
             >
-              <Menu className="h-5 w-5" />
+              <Menu className="h-4 w-4" />
             </button>
-            <Link href="/admin" className="font-heading text-sm font-bold text-frf-ochre">
-              FRF Admin
+
+            {/* Desktop Sidebar Collapse Toggle */}
+            <button
+              type="button"
+              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+              onClick={() => setCollapsed((v) => !v)}
+              className="hidden h-8 w-8 items-center justify-center rounded-md border border-frf-forest/12 text-frf-forest/75 hover:bg-frf-cream hover:text-frf-forest lg:inline-flex"
+            >
+              {collapsed ? (
+                <PanelLeftOpen className="h-4 w-4" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" />
+              )}
+            </button>
+
+            {/* Breadcrumb */}
+            <nav
+              aria-label="Console breadcrumb"
+              className="flex min-w-0 items-center gap-1.5 text-xs text-frf-forest/65"
+            >
+              <Link href="/admin" className="font-medium hover:text-frf-forest">
+                Console
+              </Link>
+              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-frf-forest/40" />
+              <span className="truncate font-semibold text-frf-forest">{activeItem.label}</span>
+            </nav>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
+            <Link
+              href="/admin/orders?queue=pending_payment"
+              className="hidden rounded-md border border-frf-forest/15 bg-frf-cream/60 px-2.5 py-1 text-[11px] font-semibold text-frf-forest hover:border-frf-forest/35 sm:inline-flex"
+            >
+              Orders Queue
+            </Link>
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1 rounded-md border border-frf-forest/15 bg-white px-2.5 py-1 text-[11px] font-semibold text-frf-forest hover:bg-frf-cream"
+            >
+              Storefront
+              <ExternalLink className="h-3 w-3" />
             </Link>
           </div>
-          <Link
-            href="/"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-frf-ochre hover:underline"
-          >
-            Storefront
-            <ExternalLink className="h-3.5 w-3.5" />
-          </Link>
         </header>
 
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          {children}
-        </main>
+        {/* Full-Width Edge-to-Edge Main Content */}
+        <main className="w-full flex-1 px-4 py-5 sm:px-6 lg:px-7">{children}</main>
       </div>
     </div>
   );
