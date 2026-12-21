@@ -1,0 +1,123 @@
+import { eq, sql } from 'drizzle-orm';
+import { NextResponse } from 'next/server';
+import { z } from 'zod';
+import { getDb, schema } from '@/lib/db';
+import { checkSlidingLimit } from '@/lib/security/rate-limit';
+
+export const dynamic = 'force-dynamic';
+
+const trackOrderSchema = z.object({
+  order_number: z.string().trim().min(5).max(40),
+  phone: z.string().trim().min(8).max(25),
+});
+
+/**
+ * Privacy-safe public order tracker:
+ * Requires BOTH matching `order_number` AND matching last 10 digits of the checkout phone,
+ * rate-limited via Upstash Redis, returning only non-PII status & shipment milestones.
+ */
+export async function POST(request: Request) {
+  const ip =
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
+    request.headers.get('x-real-ip') ??
+    'unknown';
+
+  const rl = await checkSlidingLimit({
+    prefix: 'order:track',
+    identifier: ip,
+    requests: 20,
+    window: '10 m',
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      {
+        error: rl.unavailable
+          ? 'Tracking service is temporarily unavailable. Please try again shortly.'
+          : 'Too many tracking attempts. Please wait a few minutes.',
+      },
+      { status: rl.unavailable ? 503 : 429 },
+    );
+  }
+
+  const body = await request.json().catch(() => null);
+  const parsed = trackOrderSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: 'Enter a valid Order Number (e.g. FRF-2026-000001) and phone number.' },
+      { status: 400 },
+    );
+  }
+
+  const orderNoUpper = parsed.data.order_number.toUpperCase();
+  const inputLast10 = parsed.data.phone.replace(/[^\d]/g, '').slice(-10);
+  if (inputLast10.length < 8) {
+    return NextResponse.json({ error: 'Enter the phone number used at checkout.' }, { status: 400 });
+  }
+
+  const db = getDb();
+  const [order] = await db
+    .select({
+      id: schema.orders.id,
+      orderNumber: schema.orders.orderNumber,
+      customerPhoneE164: schema.orders.customerPhoneE164,
+      paymentStatus: schema.orders.paymentStatus,
+      fulfillmentStatus: schema.orders.fulfillmentStatus,
+      returnClaimStatus: schema.orders.returnClaimStatus,
+      isExport: schema.orders.isExport,
+      destinationCountryCode: schema.orders.destinationCountryCode,
+      grandTotalPaise: schema.orders.grandTotalPaise,
+      createdAt: schema.orders.createdAt,
+      paidAt: schema.orders.paidAt,
+    })
+    .from(schema.orders)
+    .where(sql`UPPER(${schema.orders.orderNumber}) = ${orderNoUpper}`)
+    .limit(1);
+
+  const storedLast10 = (order?.customerPhoneE164 ?? '').replace(/[^\d]/g, '').slice(-10);
+  if (!order || storedLast10 !== inputLast10) {
+    return NextResponse.json(
+      { error: 'No matching order found. Please check your Order Number and phone number.' },
+      { status: 404 },
+    );
+  }
+
+  const [shipments, items] = await Promise.all([
+    db
+      .select({
+        id: schema.shipments.id,
+        courierName: schema.shipments.courierName,
+        awbCode: schema.shipments.awbCode,
+        status: schema.shipments.status,
+        trackingUrl: schema.shipments.trackingUrl,
+        updatedAt: schema.shipments.updatedAt,
+      })
+      .from(schema.shipments)
+      .where(eq(schema.shipments.orderId, order.id)),
+    db
+      .select({
+        productTitle: schema.orderItems.productTitleSnapshot,
+        variantLabel: schema.orderItems.variantLabelSnapshot,
+        quantity: schema.orderItems.quantity,
+        batchCode: schema.orderItems.batchCodeSnapshot,
+      })
+      .from(schema.orderItems)
+      .where(eq(schema.orderItems.orderId, order.id)),
+  ]);
+
+  return NextResponse.json({
+    ok: true,
+    order: {
+      order_number: order.orderNumber,
+      payment_status: order.paymentStatus,
+      fulfillment_status: order.fulfillmentStatus,
+      return_claim_status: order.returnClaimStatus,
+      is_export: order.isExport,
+      destination_country_code: order.destinationCountryCode,
+      grand_total_paise: order.grandTotalPaise,
+      created_at: order.createdAt.toISOString(),
+      paid_at: order.paidAt ? order.paidAt.toISOString() : null,
+      shipments,
+      items,
+    },
+  });
+}

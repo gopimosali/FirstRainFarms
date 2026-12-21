@@ -117,8 +117,13 @@ export default function StoreLayout({ children }: { children: React.ReactNode })
                 </Link>
               </li>
               <li>
-                <Link href="/batch/FRF-GHE-2612A" className="hover:text-frf-terracotta">
-                  Trace Your Pack (QR)
+                <Link href="/track" className="hover:text-frf-terracotta">
+                  Track Order &amp; Batch QR
+                </Link>
+              </li>
+              <li>
+                <Link href="/contact" className="hover:text-frf-terracotta">
+                  Contact Us
                 </Link>
               </li>
               <li>

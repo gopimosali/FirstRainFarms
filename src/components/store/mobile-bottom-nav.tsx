@@ -18,7 +18,7 @@ export function MobileBottomNav() {
 
   const isHome = pathname === '/';
   const isShop = pathname.startsWith('/collections');
-  const isTrace = pathname.startsWith('/batch');
+  const isTrack = pathname.startsWith('/track') || pathname.startsWith('/batch');
 
   return (
     <nav
@@ -43,17 +43,17 @@ export function MobileBottomNav() {
           }`}
         >
           <Store className="h-5 w-5" strokeWidth={isShop ? 2.2 : 1.75} />
-          <span>{copy.nav.harvests}</span>
+          <span>Shop Farm</span>
         </Link>
 
         <Link
-          href="/batch/FRF-GHE-2612A"
+          href="/track"
           className={`flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium ${
-            isTrace ? 'text-frf-forest font-semibold' : 'text-frf-forest/55'
+            isTrack ? 'text-frf-forest font-semibold' : 'text-frf-forest/55'
           }`}
         >
-          <QrCode className="h-5 w-5" strokeWidth={isTrace ? 2.2 : 1.75} />
-          <span>{copy.nav.tracePack}</span>
+          <QrCode className="h-5 w-5" strokeWidth={isTrack ? 2.2 : 1.75} />
+          <span>Track</span>
         </Link>
 
         <button
