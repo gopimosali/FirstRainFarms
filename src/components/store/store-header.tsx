@@ -16,13 +16,92 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { usePathname, useRouter } from 'next/navigation';
-import { type FormEvent, useEffect, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { type FormEvent, Suspense, useEffect, useState } from 'react';
 import { getCopy, SUPPORTED_LOCALES } from '@/lib/i18n/translations';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
 import { useDeliveryContextStore } from '@/stores/delivery-context-store';
 import { LanguageSelector } from './language-selector';
+
+function HeaderDesktopSearchInput({
+  initialQuery,
+  onSearch,
+}: {
+  initialQuery: string;
+  onSearch: (nextValue: string) => void;
+}) {
+  const [query, setQuery] = useState(initialQuery);
+
+  function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    onSearch(query);
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="hidden max-w-lg flex-1 lg:block">
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-frf-forest/45" />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search A2 cow ghee, groundnut oil, turmeric, pickles, millets..."
+          aria-label="Search products"
+          className="h-10 w-full rounded-lg border border-frf-forest/18 bg-frf-ivory/80 pl-10 pr-24 text-xs text-frf-forest placeholder:text-frf-forest/45 transition-colors focus:border-frf-forest focus:bg-white focus:outline-none"
+        />
+        {query && (
+          <button
+            type="button"
+            aria-label="Clear search"
+            onClick={() => {
+              setQuery('');
+              onSearch('');
+            }}
+            className="absolute right-[68px] top-1/2 -translate-y-1/2 rounded p-1 text-frf-forest/45 hover:text-frf-terracotta"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        )}
+        <button
+          type="submit"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md bg-frf-cream px-2.5 py-1 text-[11px] font-semibold text-frf-forest transition-colors hover:bg-frf-forest hover:text-white"
+        >
+          Search
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function HeaderDesktopSearch({ pathname }: { pathname: string }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlQuery = searchParams.get('search_query') ?? '';
+
+  function navigateWithQuery(nextValue: string) {
+    const trimmed = nextValue.trim();
+    const basePath = pathname.startsWith('/collections/') ? pathname : '/collections/all';
+    const nextParams = new URLSearchParams(
+      pathname.startsWith('/collections/') ? searchParams.toString() : '',
+    );
+    if (trimmed) {
+      nextParams.set('search_query', trimmed);
+    } else {
+      nextParams.delete('search_query');
+    }
+    const qs = nextParams.toString();
+    router.push(qs ? `${basePath}?${qs}` : basePath);
+  }
+
+  return (
+    <HeaderDesktopSearchInput
+      key={urlQuery}
+      initialQuery={urlQuery}
+      onSearch={navigateWithQuery}
+    />
+  );
+}
 
 export function StoreHeader() {
   const pathname = usePathname();
@@ -112,25 +191,14 @@ export function StoreHeader() {
             </Link>
           </div>
 
-          {/* Center: Prominent E-Commerce Product Search Bar (Desktop) */}
-          <form onSubmit={handleSearchSubmit} className="hidden max-w-lg flex-1 lg:block">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-frf-forest/45" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search A2 cow ghee, groundnut oil, turmeric, pickles, millets..."
-                className="h-10 w-full rounded-lg border border-frf-forest/18 bg-frf-ivory/80 pl-10 pr-20 text-xs text-frf-forest placeholder:text-frf-forest/45 transition-colors focus:border-frf-forest focus:bg-white focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md bg-frf-cream px-2.5 py-1 text-[11px] font-semibold text-frf-forest transition-colors hover:bg-frf-forest hover:text-white"
-              >
-                Search
-              </button>
-            </div>
-          </form>
+          {/* Center: Single Global E-Commerce Search Bar synced with ?search_query= (Desktop) */}
+          <Suspense
+            fallback={
+              <div className="hidden h-10 max-w-lg flex-1 rounded-lg border border-frf-forest/12 bg-frf-ivory/60 lg:block" />
+            }
+          >
+            <HeaderDesktopSearch pathname={pathname} />
+          </Suspense>
 
           {/* Right: Language + Account + Live Cart Button */}
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
