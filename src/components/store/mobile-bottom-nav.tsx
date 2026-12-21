@@ -17,7 +17,7 @@ export function MobileBottomNav() {
   if (pathname.startsWith('/products/')) return null;
 
   const isHome = pathname === '/';
-  const isShop = pathname.startsWith('/collections');
+  const isShop = pathname === '/shop' || pathname.startsWith('/collections');
   const isTrack = pathname.startsWith('/track') || pathname.startsWith('/batch');
 
   return (
@@ -37,13 +37,13 @@ export function MobileBottomNav() {
         </Link>
 
         <Link
-          href="/collections/all"
+          href="/shop"
           className={`flex flex-col items-center justify-center gap-1 py-1 text-[11px] font-medium ${
             isShop ? 'text-frf-forest font-semibold' : 'text-frf-forest/55'
           }`}
         >
           <Store className="h-5 w-5" strokeWidth={isShop ? 2.2 : 1.75} />
-          <span>Shop Farm</span>
+          <span>Shop</span>
         </Link>
 
         <Link

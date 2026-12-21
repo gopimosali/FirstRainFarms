@@ -154,7 +154,7 @@ export function HomeMarketShelf({ products }: { products: StorefrontProduct[] })
           </label>
 
           <Link
-            href="/collections/all"
+            href="/shop"
             className="hidden items-center gap-1 rounded-lg border border-frf-forest/15 bg-white px-3.5 py-2 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta sm:inline-flex"
           >
             View All

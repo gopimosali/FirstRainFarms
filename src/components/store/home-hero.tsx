@@ -41,7 +41,7 @@ export function HomeHero() {
                 <ArrowRight className="h-4 w-4" />
               </a>
               <Link
-                href="/collections/all?is_trial_size=true"
+                href="/shop?is_trial_size=true"
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-frf-forest/20 bg-white px-5 text-sm font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
               >
                 Try Starter Packs · ₹299
