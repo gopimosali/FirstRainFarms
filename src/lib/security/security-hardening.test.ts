@@ -20,6 +20,11 @@ import {
 import { resetEnvCacheForTests } from '@/lib/env';
 import { checkSlidingLimit, resetRedisCacheForTests } from '@/lib/security/rate-limit';
 import { serializeJsonLd, stripMarkdownToPlainText } from '@/lib/security/safe-json';
+import {
+  buildUpiDeepLink,
+  buildWhatsAppLink,
+  paymentSupportSettingsSchema,
+} from '@/lib/settings/storefront-settings';
 import { verifyFileMagicBytes } from '@/lib/storage/r2';
 import {
   calculateBillableWeightGrams,
@@ -203,6 +208,31 @@ describe('Principal Security Review Regression Suite', () => {
       expect(isLineEligibleForPromotionScope(line, 'PRODUCT', ['p2'])).toBe(false);
       expect(isLineEligibleForPromotionScope(line, 'CATEGORY', ['c1'])).toBe(true);
       expect(isLineEligibleForPromotionScope(line, 'VENDOR', ['v2'])).toBe(false);
+    });
+
+    it('builds valid UPI deep links, WhatsApp links, and validates manual payment settings', () => {
+      const upiUrl = buildUpiDeepLink({
+        upiId: 'firstrainfarms@okhdfcbank',
+        payeeName: 'First Rain Farms',
+        amountPaise: 129900,
+        orderNumber: 'FRF-2026-000104',
+      });
+      expect(upiUrl.startsWith('upi://pay?')).toBe(true);
+      expect(upiUrl).toContain('pa=firstrainfarms%40okhdfcbank');
+      expect(upiUrl).toContain('am=1299.00');
+      expect(upiUrl).toContain('cu=INR');
+
+      const waUrl = buildWhatsAppLink('9876543210', 'Order FRF-2026-000104 paid');
+      expect(waUrl).toBe('https://wa.me/919876543210?text=Order%20FRF-2026-000104%20paid');
+
+      const parsed = paymentSupportSettingsSchema.safeParse({
+        upi_id: 'firstrainfarms@okhdfcbank',
+        upi_payee_name: 'First Rain Farms',
+        bank_account_name: 'First Rain Farms',
+        whatsapp_number: '+919876543210',
+        support_email: 'care@firstrainfarms.com',
+      });
+      expect(parsed.success).toBe(true);
     });
   });
 });

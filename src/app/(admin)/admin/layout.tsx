@@ -7,8 +7,9 @@ export const dynamic = 'force-dynamic';
 const ADMIN_NAV = [
   { href: '/admin', label: 'Command Center' },
   { href: '/admin/orders', label: 'Orders' },
-  { href: '/admin/catalog', label: 'Catalog & Approvals' },
+  { href: '/admin/catalog', label: 'Catalog & Stock' },
   { href: '/admin/vendors', label: 'Vendors & Payouts' },
+  { href: '/admin/settings', label: 'Payment & Settings' },
   { href: '/admin/staff', label: 'Staff & Invites' },
   { href: '/admin/audit', label: 'Audit Logs' },
 ];

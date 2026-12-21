@@ -1,0 +1,52 @@
+import { z } from 'zod';
+
+export const PAYMENT_SUPPORT_SETTINGS_KEY = 'manual_payment_and_support';
+
+export const paymentSupportSettingsSchema = z.object({
+  upi_id: z.string().trim().min(3).max(100),
+  upi_payee_name: z.string().trim().min(2).max(120),
+  bank_account_name: z.string().trim().min(2).max(150),
+  bank_account_number: z.string().trim().max(40).default(''),
+  bank_ifsc: z.string().trim().max(20).default(''),
+  bank_name: z.string().trim().max(100).default(''),
+  whatsapp_number: z.string().trim().min(10).max(20),
+  support_email: z.string().trim().email(),
+  payment_note: z.string().trim().max(250).default('Include your Order Number in the UPI remarks.'),
+});
+
+export type PaymentSupportSettings = z.infer<typeof paymentSupportSettingsSchema>;
+
+export const DEFAULT_PAYMENT_SUPPORT_SETTINGS: PaymentSupportSettings = {
+  upi_id: 'firstrainfarms@upi',
+  upi_payee_name: 'First Rain Farms',
+  bank_account_name: 'First Rain Farms',
+  bank_account_number: 'Configure in /admin/settings',
+  bank_ifsc: 'Configure in /admin/settings',
+  bank_name: 'Configure in /admin/settings',
+  whatsapp_number: '+919000000000',
+  support_email: 'care@firstrainfarms.com',
+  payment_note: 'Mention your Order Number (e.g. FRF-2026-000104) in the UPI / bank remark.',
+};
+
+export function buildUpiDeepLink(input: {
+  upiId: string;
+  payeeName: string;
+  amountPaise: number;
+  orderNumber: string;
+}): string {
+  const amountRupees = (input.amountPaise / 100).toFixed(2);
+  const params = new URLSearchParams({
+    pa: input.upiId,
+    pn: input.payeeName,
+    am: amountRupees,
+    cu: 'INR',
+    tn: `First Rain Farms ${input.orderNumber}`,
+  });
+  return `upi://pay?${params.toString()}`;
+}
+
+export function buildWhatsAppLink(phone: string, message: string): string {
+  const digits = phone.replace(/[^\d]/g, '');
+  const normalized = digits.length === 10 ? `91${digits}` : digits;
+  return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
+}

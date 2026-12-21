@@ -137,6 +137,7 @@ export default function CheckoutPage() {
         order_id?: string;
         order_number?: string;
         payment_status?: string;
+        payment_mode?: 'RAZORPAY' | 'MANUAL_UPI' | 'WALLET';
         amount_due_paise?: number;
         currency?: string;
         razorpay_order_id?: string | null;
@@ -149,8 +150,12 @@ export default function CheckoutPage() {
         return;
       }
 
-      // 100% wallet paid order — redirect straight to confirmation
-      if (data.payment_status === 'PAID' || (data.amount_due_paise ?? 0) === 0) {
+      // 100% wallet paid OR Manual UPI / Bank Transfer mode -> redirect straight to order payment/confirmation page
+      if (
+        data.payment_status === 'PAID' ||
+        (data.amount_due_paise ?? 0) === 0 ||
+        data.payment_mode === 'MANUAL_UPI'
+      ) {
         await clearCartOnServer();
         resetCheckout();
         router.push(`/order-success/${data.order_id}`);
@@ -404,15 +409,15 @@ export default function CheckoutPage() {
             <button
               type="submit"
               disabled={isSubmitting || Boolean(quote?.error)}
-              className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-frf-forest px-6 text-sm font-semibold text-frf-cream shadow-md transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/35"
+              className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-frf-forest px-6 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/35"
             >
               <Lock className="h-4 w-4" />
-              {isSubmitting ? 'Reserving Fresh Batches…' : 'Pay Securely via Razorpay'}
+              {isSubmitting ? 'Reserving Fresh Batches…' : 'Place Prepaid Order (UPI / Bank)'}
             </button>
 
             <p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-frf-forest/65">
               <ShieldCheck className="h-3.5 w-3.5 text-frf-sage" />
-              UPI · Cards · Netbanking · Seller of Record: First Rain Farms
+              UPI · Bank Transfer · Seller of Record: First Rain Farms
             </p>
           </div>
         </div>

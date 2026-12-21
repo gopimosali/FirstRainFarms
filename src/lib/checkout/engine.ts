@@ -48,6 +48,7 @@ export interface CreateOrderResult {
   order_id: string;
   order_number: string;
   payment_status: string;
+  payment_mode: 'RAZORPAY' | 'MANUAL_UPI' | 'WALLET';
   grand_total_paise: number;
   wallet_used_paise: number;
   amount_due_paise: number;
@@ -55,6 +56,11 @@ export interface CreateOrderResult {
   razorpay_order_id: string | null;
   razorpay_key_id: string | null;
   is_export: boolean;
+}
+
+export function isRazorpayConfigured(): boolean {
+  const env = getEnv();
+  return Boolean(env.NEXT_PUBLIC_RAZORPAY_KEY_ID && env.RAZORPAY_KEY_SECRET);
 }
 
 async function createRazorpayOrderOutsideTx(input: {
@@ -241,9 +247,16 @@ export async function createPrepaidOrder(
     .where(eq(schema.orders.idempotencyKey, input.idempotency_key))
     .limit(1);
 
+  const razorpayEnabled = isRazorpayConfigured();
+
   if (existingOrder) {
     let rzpId = existingOrder.razorpayOrderId;
-    if (existingOrder.paymentStatus === 'PENDING' && existingOrder.amountDuePaise > 0 && !rzpId) {
+    if (
+      razorpayEnabled &&
+      existingOrder.paymentStatus === 'PENDING' &&
+      existingOrder.amountDuePaise > 0 &&
+      !rzpId
+    ) {
       rzpId = await createRazorpayOrderOutsideTx({
         amountPaise: existingOrder.amountDuePaise,
         currency: existingOrder.presentmentCurrency,
@@ -259,6 +272,12 @@ export async function createPrepaidOrder(
       order_id: existingOrder.id,
       order_number: existingOrder.orderNumber,
       payment_status: existingOrder.paymentStatus,
+      payment_mode:
+        existingOrder.amountDuePaise === 0
+          ? 'WALLET'
+          : razorpayEnabled
+            ? 'RAZORPAY'
+            : 'MANUAL_UPI',
       grand_total_paise: existingOrder.grandTotalPaise,
       wallet_used_paise: existingOrder.walletUsedPaise,
       amount_due_paise: existingOrder.amountDuePaise,
@@ -723,7 +742,11 @@ export async function createPrepaidOrder(
         grandTotalPaise,
         amountDuePaise,
         couponCodeSnapshot: appliedPromo?.code ?? null,
-        paymentMethod: isZeroDueWalletOrder ? 'WALLET' : null,
+        paymentMethod: isZeroDueWalletOrder
+          ? 'WALLET'
+          : razorpayEnabled
+            ? null
+            : 'MANUAL_UPI',
         paymentStatus: isZeroDueWalletOrder ? 'PAID' : 'PENDING',
         fulfillmentStatus:
           isZeroDueWalletOrder && isExport ? 'BATCHED_FOR_EXPORT' : 'UNFULFILLED',
@@ -800,8 +823,9 @@ export async function createPrepaidOrder(
       }
     }
 
-    // 2j. Persist reservations + movements (commit immediately if 100% wallet paid)
-    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+    // 2j. Persist reservations + movements (24h hold for Manual UPI/Bank; 15m for Razorpay)
+    const holdDurationMs = razorpayEnabled ? 15 * 60 * 1000 : 24 * 60 * 60 * 1000;
+    const expiresAt = new Date(Date.now() + holdDurationMs);
     for (const [batchId, qty] of sortedBatchEntries) {
       await tx.insert(schema.inventoryReservations).values({
         orderId: createdOrder.id,
@@ -837,7 +861,9 @@ export async function createPrepaidOrder(
           reasonCode: 'RESERVE',
           referenceType: 'ORDER',
           referenceId: createdOrder.id,
-          note: '15-min checkout reservation hold',
+          note: razorpayEnabled
+            ? '15-min checkout reservation hold'
+            : '24-hour manual UPI/Bank reservation hold',
         });
       }
     }
@@ -904,9 +930,9 @@ export async function createPrepaidOrder(
     return createdOrder;
   });
 
-  // 3. OUTSIDE DB Transaction: Create Razorpay order (compensate immediately on hard failure)
+  // 3. OUTSIDE DB Transaction: Create Razorpay order ONLY when Razorpay is configured
   let razorpayOrderId: string | null = null;
-  if (committed.amountDuePaise > 0) {
+  if (committed.amountDuePaise > 0 && razorpayEnabled) {
     try {
       razorpayOrderId = await createRazorpayOrderOutsideTx({
         amountPaise: committed.amountDuePaise,
@@ -928,6 +954,12 @@ export async function createPrepaidOrder(
     order_id: committed.id,
     order_number: committed.orderNumber,
     payment_status: committed.paymentStatus,
+    payment_mode:
+      committed.amountDuePaise === 0
+        ? 'WALLET'
+        : razorpayEnabled
+          ? 'RAZORPAY'
+          : 'MANUAL_UPI',
     grand_total_paise: committed.grandTotalPaise,
     wallet_used_paise: committed.walletUsedPaise,
     amount_due_paise: committed.amountDuePaise,

@@ -10,6 +10,9 @@ import {
   Sprout,
   Truck,
 } from 'lucide-react';
+import { buildWhatsAppLink, getPaymentSupportSettings } from '@/lib/settings/storefront-settings';
+
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: 'Contact Us',
@@ -17,7 +20,13 @@ export const metadata: Metadata = {
     'Reach First Rain Farms for order support, 48-hour breakage replacements, weekly global shipping queries, bulk gifting, or village farmer partnerships.',
 };
 
-export default function ContactPage() {
+export default async function ContactPage() {
+  const settings = await getPaymentSupportSettings();
+  const waHref = buildWhatsAppLink(
+    settings.whatsapp_number,
+    'Hi First Rain Farms! I have a question about an order or product.',
+  );
+
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
       <div className="max-w-2xl">
@@ -43,12 +52,19 @@ export default function ContactPage() {
             WhatsApp Support
           </h2>
           <p className="mt-1 text-xs leading-relaxed text-frf-forest/70">
-            Fastest response for order updates, PIN checks, and 48-hour breakage photo claims.
+            Fastest response for order updates, UPI screenshots, PIN checks, and 48-hour breakage
+            photo claims.
           </p>
-          <p className="mt-3 font-mono text-xs font-bold text-frf-forest">
-            +91 90000 00000 (WhatsApp)
-          </p>
-          <p className="mt-1 inline-flex items-center gap-1 text-[11px] text-frf-sage">
+          <a
+            href={waHref}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-frf-forest px-3.5 py-1.5 font-mono text-xs font-bold text-frf-cream hover:bg-frf-terracotta"
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            {settings.whatsapp_number}
+          </a>
+          <p className="mt-2 inline-flex items-center gap-1 text-[11px] text-frf-sage">
             <Clock className="h-3 w-3" /> Mon–Sat · 9:00 AM – 7:00 PM IST
           </p>
         </div>
@@ -64,10 +80,10 @@ export default function ContactPage() {
             For GST invoice copies, international customs queries, and order assistance.
           </p>
           <a
-            href="mailto:care@firstrainfarms.com"
+            href={`mailto:${settings.support_email}`}
             className="mt-3 inline-block text-xs font-bold text-frf-terracotta underline underline-offset-4 hover:text-frf-forest"
           >
-            care@firstrainfarms.com
+            {settings.support_email}
           </a>
           <p className="mt-1 text-[11px] text-frf-forest/60">Typically replies within 4 business hours</p>
         </div>

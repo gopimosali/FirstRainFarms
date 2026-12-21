@@ -4,6 +4,10 @@ import { NextResponse } from 'next/server';
 import { getFreshSessionWithPermissions, verifyGuestCookieValue } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
 import { getGuestCookieSecrets } from '@/lib/env';
+import {
+  buildUpiDeepLink,
+  getPaymentSupportSettings,
+} from '@/lib/settings/storefront-settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -41,23 +45,34 @@ export async function GET(
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
-  const items = await db
-    .select({
-      id: schema.orderItems.id,
-      title: schema.orderItems.productTitleSnapshot,
-      variant: schema.orderItems.variantLabelSnapshot,
-      sku: schema.orderItems.skuSnapshot,
-      batch_code: schema.orderItems.batchCodeSnapshot,
-      quantity: schema.orderItems.quantity,
-      line_total_paise: schema.orderItems.lineTotalPaise,
-    })
-    .from(schema.orderItems)
-    .where(eq(schema.orderItems.orderId, order.id));
+  const [items, settings] = await Promise.all([
+    db
+      .select({
+        id: schema.orderItems.id,
+        title: schema.orderItems.productTitleSnapshot,
+        variant: schema.orderItems.variantLabelSnapshot,
+        sku: schema.orderItems.skuSnapshot,
+        batch_code: schema.orderItems.batchCodeSnapshot,
+        quantity: schema.orderItems.quantity,
+        line_total_paise: schema.orderItems.lineTotalPaise,
+      })
+      .from(schema.orderItems)
+      .where(eq(schema.orderItems.orderId, order.id)),
+    getPaymentSupportSettings(),
+  ]);
+
+  const attr = (order.attributionJson ?? {}) as Record<string, unknown>;
+  const isManualPayment =
+    !order.razorpayOrderId &&
+    order.amountDuePaise > 0 &&
+    (order.paymentMethod === 'MANUAL_UPI' || order.paymentMethod === 'MANUAL_BANK');
 
   return NextResponse.json({
     id: order.id,
     order_number: order.orderNumber,
     payment_status: order.paymentStatus,
+    payment_method: order.paymentMethod,
+    payment_mode: isManualPayment ? 'MANUAL_UPI' : order.amountDuePaise === 0 ? 'WALLET' : 'RAZORPAY',
     fulfillment_status: order.fulfillmentStatus,
     return_claim_status: order.returnClaimStatus,
     is_export: order.isExport,
@@ -66,6 +81,26 @@ export async function GET(
     wallet_used_paise: order.walletUsedPaise,
     amount_due_paise: order.amountDuePaise,
     paid_at: order.paidAt?.toISOString() ?? null,
+    manual_utr_submitted:
+      typeof attr.manual_utr_submitted === 'string' ? attr.manual_utr_submitted : null,
+    manual_payment_info: isManualPayment
+      ? {
+          upi_id: settings.upi_id,
+          upi_payee_name: settings.upi_payee_name,
+          upi_deep_link: buildUpiDeepLink({
+            upiId: settings.upi_id,
+            payeeName: settings.upi_payee_name,
+            amountPaise: order.amountDuePaise,
+            orderNumber: order.orderNumber,
+          }),
+          bank_account_name: settings.bank_account_name,
+          bank_account_number: settings.bank_account_number,
+          bank_ifsc: settings.bank_ifsc,
+          bank_name: settings.bank_name,
+          whatsapp_number: settings.whatsapp_number,
+          payment_note: settings.payment_note,
+        }
+      : null,
     items,
   });
 }

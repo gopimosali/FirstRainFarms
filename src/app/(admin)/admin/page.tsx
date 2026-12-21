@@ -14,6 +14,8 @@ export default async function AdminCommandCenterPage() {
     .select({
       totalOrders: sql<number>`count(*)::int`,
       paidGmvPaise: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.paymentStatus} = 'PAID' THEN ${schema.orders.grandTotalPaise} ELSE 0 END), 0)::bigint`,
+      pendingPayment: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.paymentStatus} = 'PENDING' THEN 1 ELSE 0 END), 0)::int`,
+      readyToShip: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.paymentStatus} = 'PAID' AND ${schema.orders.fulfillmentStatus} IN ('UNFULFILLED','BATCHED_FOR_EXPORT','PACKING','READY_TO_SHIP') THEN 1 ELSE 0 END), 0)::int`,
       exportOrders: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.isExport} THEN 1 ELSE 0 END), 0)::int`,
     })
     .from(schema.orders);
@@ -46,14 +48,36 @@ export default async function AdminCommandCenterPage() {
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="font-heading text-2xl font-bold text-frf-forest sm:text-3xl">
-          Command Center
-        </h1>
-        <p className="mt-1 text-sm text-frf-forest/70">
-          Live operational snapshot across domestic orders, Friday international export batches, and
-          village producers.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="font-heading text-2xl font-bold text-frf-forest sm:text-3xl">
+            Command Center
+          </h1>
+          <p className="mt-1 text-sm text-frf-forest/70">
+            Live operational snapshot across domestic orders, Friday international export batches,
+            and village producers.
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/admin/orders?queue=pending_payment"
+            className="rounded-full bg-frf-ochre/25 px-4 py-2 text-xs font-bold text-frf-forest hover:bg-frf-ochre/40"
+          >
+            Pending UPI Verification: {orderStats?.pendingPayment ?? 0} →
+          </Link>
+          <Link
+            href="/admin/orders?queue=to_ship"
+            className="rounded-full bg-frf-terracotta px-4 py-2 text-xs font-bold text-white hover:bg-frf-forest"
+          >
+            Ready to Ship: {orderStats?.readyToShip ?? 0} →
+          </Link>
+          <Link
+            href="/admin/settings"
+            className="rounded-full border border-frf-forest/20 bg-white px-4 py-2 text-xs font-semibold text-frf-forest hover:border-frf-forest"
+          >
+            UPI / Bank Settings
+          </Link>
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
