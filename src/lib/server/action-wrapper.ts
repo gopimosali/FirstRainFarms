@@ -44,15 +44,6 @@ export async function executeGuardedMutation<TSchema extends z.ZodTypeAny, TResu
     ipAddress: string | null;
   }) => Promise<{ data: TResult; audit?: AuditContext | AuditContext[] }>;
 }): Promise<ActionResult<TResult>> {
-  const parsed = opts.schema.safeParse(opts.rawInput);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      code: 'VALIDATION_ERROR',
-      error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
-    };
-  }
-
   let session: SessionWithPermissions;
   try {
     session = STEP_UP_PERMISSIONS.has(opts.permission)
@@ -65,6 +56,15 @@ export async function executeGuardedMutation<TSchema extends z.ZodTypeAny, TResu
 
   if (opts.requireVendor && !session.user.vendorId) {
     return { ok: false, code: 'VENDOR_SCOPE_REQUIRED', error: 'Vendor scope is required' };
+  }
+
+  const parsed = opts.schema.safeParse(opts.rawInput);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      code: 'VALIDATION_ERROR',
+      error: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+    };
   }
 
   const reqHeaders = await headers();

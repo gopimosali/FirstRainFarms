@@ -18,7 +18,7 @@ const cspDirectives = [
 const nextConfig: NextConfig = {
   images: {
     formats: ['image/webp'],
-    qualities: [75, 90, 95],
+    qualities: [75, 90, 92, 95],
     remotePatterns: [
       {
         protocol: 'https',

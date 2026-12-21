@@ -38,6 +38,11 @@ function createAuth() {
 
   return betterAuth({
     baseURL: env.BETTER_AUTH_URL ?? env.NEXT_PUBLIC_APP_URL,
+    trustedOrigins: [
+      'http://localhost:3000',
+      'https://firstrainfarms.com',
+      'https://www.firstrainfarms.com',
+    ],
     secret: env.BETTER_AUTH_SECRET,
     ...(secondaryStorage ? { secondaryStorage } : {}),
     rateLimit: {
@@ -86,6 +91,7 @@ function createAuth() {
       },
     },
     session: {
+      storeSessionInDatabase: true, // Always persist sessions in Supabase public.sessions even with Redis secondaryStorage
       expiresIn: 60 * 60 * 24 * 30, // 30d rolling for customers; staff capped at 8h in requirePermission
       updateAge: 60 * 60 * 24,
       cookieCache: {
