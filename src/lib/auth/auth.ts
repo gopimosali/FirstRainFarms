@@ -92,6 +92,12 @@ function createAuth() {
         enabled: false, // Always validate live DB session so revocations cut access immediately
       },
     },
+    account: {
+      accountLinking: {
+        enabled: true,
+        trustedProviders: ['google'],
+      },
+    },
     socialProviders:
       env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET
         ? {
