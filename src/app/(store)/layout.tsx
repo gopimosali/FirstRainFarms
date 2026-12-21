@@ -6,112 +6,110 @@ import { StoreHeader } from '@/components/store/store-header';
 
 export default function StoreLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col pb-16 md:pb-0">
+    <div className="flex min-h-screen flex-col bg-white pb-16 md:pb-0">
       <StoreHeader />
       <main className="flex-1">{children}</main>
       <CartDrawer />
       <MobileBottomNav />
 
-      <footer className="border-t border-frf-ochre/20 bg-frf-forest-deep text-frf-cream">
-        <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 sm:px-6 md:grid-cols-12 lg:px-8">
+      <footer className="border-t border-frf-forest/12 bg-frf-cream-light text-frf-forest">
+        <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-12 lg:px-8">
           <div className="md:col-span-5">
             <Image
-              src="/brand/logos/logo-horizontal-dark.webp"
+              src="/brand/logos/logo-horizontal-light.webp"
               alt="First Rain Farms"
-              width={220}
-              height={55}
-              className="h-11 w-auto"
+              width={200}
+              height={50}
+              className="h-9 w-auto"
             />
-            <p className="mt-4 font-accent text-base italic text-frf-ochre">
+            <p className="mt-3 font-accent text-sm italic text-frf-terracotta">
               Life Grows Here, Naturally.
             </p>
-            <p className="mt-2.5 max-w-sm text-sm leading-relaxed text-frf-cream/75">
-              Connecting verified Indian village farmers directly with families across India and
-              worldwide via weekly Friday consolidated dispatches. Every pack carries a scannable QR
-              origin certificate.
+            <p className="mt-2 max-w-sm text-xs leading-relaxed text-frf-forest/70">
+              Direct-from-village Indian staples packed in small batches with scannable QR harvest
+              traceability. Shipped across India daily and worldwide every Friday.
             </p>
-            <div className="mt-5 flex flex-wrap gap-2 text-[11px] font-medium text-frf-cream/80">
-              <span className="rounded-full border border-frf-cream/20 px-3 py-1">
-                FSSAI Certified
-              </span>
-              <span className="rounded-full border border-frf-cream/20 px-3 py-1">
-                100% Prepaid Fresh Dispatch
-              </span>
-              <span className="rounded-full border border-frf-cream/20 px-3 py-1">
-                LUT Zero-Rated Exports
-              </span>
-            </div>
+            <p className="mt-4 font-mono text-[11px] uppercase tracking-wider text-frf-forest/55">
+              FSSAI Certified · Prepaid Fresh Dispatch · LUT Zero-Rated Exports
+            </p>
           </div>
 
           <div className="md:col-span-3">
-            <h3 className="font-heading text-xs font-bold uppercase tracking-[0.2em] text-frf-ochre">
-              Village Pantry
+            <h3 className="text-[11px] font-bold uppercase tracking-[0.18em] text-frf-forest/55">
+              Shop Market
             </h3>
-            <ul className="mt-4 space-y-2.5 text-sm text-frf-cream/80">
+            <ul className="mt-3.5 space-y-2 text-xs font-medium text-frf-forest/80">
               <li>
-                <Link href="/collections/ghee-and-oils" className="hover:text-frf-ochre">
-                  Pure Ghee &amp; Cold-Pressed Oils
+                <Link href="/collections/ghee-and-oils" className="hover:text-frf-terracotta">
+                  Ghee &amp; Cold-Pressed Oils
                 </Link>
               </li>
               <li>
-                <Link href="/collections/spices-and-masalas" className="hover:text-frf-ochre">
+                <Link href="/collections/spices-and-masalas" className="hover:text-frf-terracotta">
                   Sun-Dried Spices &amp; Masalas
                 </Link>
               </li>
               <li>
-                <Link href="/collections/pickles-and-homemade" className="hover:text-frf-ochre">
-                  Traditional Pickles &amp; Homemade Foods
+                <Link href="/collections/pickles-and-homemade" className="hover:text-frf-terracotta">
+                  Village Pickles &amp; Homemade
                 </Link>
               </li>
               <li>
-                <Link href="/collections/grains-and-millets" className="hover:text-frf-ochre">
-                  Grains &amp; Heirloom Millets
+                <Link href="/collections/grains-and-millets" className="hover:text-frf-terracotta">
+                  Unpolished Grains &amp; Millets
                 </Link>
               </li>
               <li>
-                <Link href="/collections/fresh-produce" className="hover:text-frf-ochre">
-                  Local Fresh Produce
+                <Link href="/gifting" className="hover:text-frf-terracotta">
+                  Combos &amp; Gifting
                 </Link>
               </li>
             </ul>
           </div>
 
           <div className="md:col-span-4">
-            <h3 className="font-heading text-xs font-bold uppercase tracking-[0.2em] text-frf-ochre">
-              Trust, Compliance &amp; Support
+            <h3 className="text-[11px] font-bold uppercase tracking-[0.18em] text-frf-forest/55">
+              Information &amp; Compliance
             </h3>
-            <ul className="mt-4 space-y-2.5 text-sm text-frf-cream/80">
+            <ul className="mt-3.5 space-y-2 text-xs font-medium text-frf-forest/80">
               <li>
-                <Link href="/policies/shipping" className="hover:text-frf-ochre">
-                  Shipping &amp; Weekly Global Exports
+                <Link href="/global-shipping" className="hover:text-frf-terracotta">
+                  Weekly Friday Global Shipping
                 </Link>
               </li>
               <li>
-                <Link href="/policies/refunds" className="hover:text-frf-ochre">
-                  48-Hour Freshness &amp; Safe-Delivery Promise
+                <Link href="/our-villages" className="hover:text-frf-terracotta">
+                  Our Village Producers
                 </Link>
               </li>
               <li>
-                <Link href="/policies/privacy" className="hover:text-frf-ochre">
-                  Privacy Policy (India DPDP Aligned)
+                <Link href="/policies/shipping" className="hover:text-frf-terracotta">
+                  Shipping &amp; Dispatch Policy
                 </Link>
               </li>
               <li>
-                <Link href="/policies/terms" className="hover:text-frf-ochre">
-                  Terms &amp; FSSAI Compliance
+                <Link href="/policies/refunds" className="hover:text-frf-terracotta">
+                  48-Hour Freshness &amp; Replacement
                 </Link>
               </li>
               <li>
-                <Link href="/design-system" className="hover:text-frf-ochre">
-                  Brand Design System
+                <Link href="/policies/privacy" className="hover:text-frf-terracotta">
+                  Privacy Policy (DPDP)
+                </Link>
+              </li>
+              <li>
+                <Link href="/policies/terms" className="hover:text-frf-terracotta">
+                  Terms &amp; FSSAI Details
                 </Link>
               </li>
             </ul>
           </div>
         </div>
-        <div className="border-t border-frf-cream/12 px-4 py-4 text-center text-xs text-frf-cream/60">
-          © {new Date().getFullYear()} First Rain Farms · FirstRainFarms.com · Seller of Record:
-          First Rain Farms
+        <div className="border-t border-frf-forest/10 px-4 py-4">
+          <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 text-[11px] text-frf-forest/55 sm:flex-row sm:px-6 lg:px-8">
+            <span>© {new Date().getFullYear()} First Rain Farms · FirstRainFarms.com</span>
+            <span>Seller of Record: First Rain Farms</span>
+          </div>
         </div>
       </footer>
     </div>

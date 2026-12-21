@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { Globe, MapPin, QrCode, ShoppingBag } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { type StorefrontProduct } from '@/lib/catalog/sample-catalog';
 import { formatInrFromPaise } from '@/lib/tax/gst';
@@ -11,6 +11,7 @@ import { useDeliveryContextStore } from '@/stores/delivery-context-store';
 
 export function ProductCard({ product }: { product: StorefrontProduct }) {
   const [selectedVariantId, setSelectedVariantId] = useState(product.variants[0]?.id ?? '');
+  const [justAdded, setJustAdded] = useState(false);
   const destinationCountry = useDeliveryContextStore((s) => s.destination_country_code);
   const { addItemToServer, openDrawer } = useCartDrawerStore();
 
@@ -38,82 +39,58 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
   async function handleQuickAdd() {
     if (!selectedVariant || isBlockedInCountry || availableQty <= 0) return;
     await addItemToServer({ variant_id: selectedVariant.id, sku: selectedVariant.sku, quantity: 1 });
+    setJustAdded(true);
     openDrawer();
+    setTimeout(() => setJustAdded(false), 1200);
   }
 
   return (
-    <article className="frf-paper-card group flex flex-col overflow-hidden rounded-3xl transition-all duration-300 hover:-translate-y-0.5 hover:shadow-xl">
-      {/* 3:4 Native Editorial Portrait Image (zero crop loss, crisp WebP) */}
+    <article className="group flex flex-col border border-frf-forest/12 bg-white transition-colors hover:border-frf-forest/30">
+      {/* Unobstructed Crisp Studio Product Frame (No dark gradient or badge clutter) */}
       <Link
         href={`/products/${product.slug}?variant_sku=${encodeURIComponent(selectedVariant.sku)}`}
-        className="relative block aspect-[3/4] overflow-hidden bg-frf-cream-dark"
+        className="relative block aspect-[4/5] overflow-hidden border-b border-frf-forest/10 bg-frf-cream-light"
       >
         <Image
           src={selectedVariant.imageUrl ?? product.imageUrls[0] ?? '/brand/banners/hero-banner.webp'}
           alt={product.title}
           fill
           quality={90}
-          sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 32vw"
-          className="object-cover transition-transform duration-700 ease-out group-hover:scale-[1.03]"
+          sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 24vw"
+          className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]"
         />
 
-        {/* Subtle bottom-only edge gradient so bright branded labels stay 100% clear */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-frf-forest-deep/55 to-transparent" />
-
-        {/* Top Badges */}
-        <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
-          <span className="inline-flex items-center gap-1 rounded-full bg-frf-cream/92 px-2.5 py-1 text-[11px] font-semibold text-frf-forest backdrop-blur-sm">
-            <MapPin className="h-3 w-3 text-frf-terracotta" />
-            {product.villageOrigin}
+        {/* Single quiet top-left tag only when discounted or trial */}
+        {selectedVariant.isTrialSize ? (
+          <span className="absolute left-2.5 top-2.5 bg-frf-terracotta px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-white">
+            Trial
           </span>
-          {selectedVariant.isTrialSize ? (
-            <span className="rounded-full bg-frf-terracotta px-2.5 py-1 text-[11px] font-bold text-frf-cream shadow-sm">
-              Trial Pack
-            </span>
-          ) : savingsPct > 0 ? (
-            <span className="rounded-full bg-frf-forest/90 px-2.5 py-1 text-[11px] font-bold text-frf-ochre">
-              Save {savingsPct}%
-            </span>
-          ) : null}
-        </div>
-
-        {/* Bottom Overlay: QR Batch + Export Ready */}
-        <div className="absolute inset-x-3 bottom-3 flex items-center justify-between gap-2 text-[11px] text-frf-cream">
-          {activeBatch && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-frf-forest-deep/80 px-2.5 py-1 font-mono font-medium backdrop-blur-sm">
-              <QrCode className="h-3 w-3 text-frf-ochre" />
-              {activeBatch.batchCode}
-            </span>
-          )}
-          {product.isExportEligible && !isBlockedInCountry && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-frf-forest-deep/80 px-2.5 py-1 font-medium backdrop-blur-sm">
-              <Globe className="h-3 w-3 text-frf-ochre" />
-              Export
-            </span>
-          )}
-        </div>
+        ) : savingsPct > 0 ? (
+          <span className="absolute left-2.5 top-2.5 bg-white/95 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-frf-forest">
+            -{savingsPct}%
+          </span>
+        ) : null}
       </Link>
 
-      {/* Card Body */}
-      <div className="flex flex-1 flex-col p-4 sm:p-5">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-frf-terracotta">
-          {product.categoryName}
-        </p>
+      {/* Clean Studio Metadata & Quick-Add Controls */}
+      <div className="flex flex-1 flex-col p-4">
+        <div className="flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-wider text-frf-forest/55">
+          <span className="truncate">{product.villageOrigin}</span>
+          {activeBatch && <span className="shrink-0">{activeBatch.batchCode}</span>}
+        </div>
 
         <Link
           href={`/products/${product.slug}?variant_sku=${encodeURIComponent(selectedVariant.sku)}`}
-          className="mt-1 font-heading text-lg font-bold leading-snug text-frf-forest transition-colors hover:text-frf-terracotta"
+          className="mt-1.5 font-heading text-[16px] font-bold leading-snug text-frf-forest transition-colors hover:text-frf-terracotta"
         >
           {product.title}
         </Link>
 
-        <p className="mt-1.5 line-clamp-2 font-accent text-xs leading-relaxed text-frf-forest/75">
-          {product.subtitle}
-        </p>
+        <p className="mt-1 line-clamp-1 text-xs text-frf-forest/65">{product.subtitle}</p>
 
-        {/* Inline Variant Chips (Mobile-First 1-Tap Switcher) */}
+        {/* Sharp Inline Pack-Size Switcher */}
         {product.variants.length > 1 ? (
-          <div className="mt-3.5 flex flex-wrap gap-1.5">
+          <div className="mt-3 flex flex-wrap gap-1.5">
             {product.variants.map((v) => {
               const active = v.id === selectedVariant.id;
               return (
@@ -121,51 +98,62 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
                   key={v.id}
                   type="button"
                   onClick={() => setSelectedVariantId(v.id)}
-                  className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                  className={`min-h-7 border px-2 text-[11px] font-medium transition-colors ${
                     active
-                      ? 'border-frf-forest bg-frf-forest text-frf-cream'
-                      : 'border-frf-forest/20 bg-white/70 text-frf-forest/80 hover:border-frf-terracotta'
+                      ? 'border-frf-forest bg-frf-forest text-white'
+                      : 'border-frf-forest/18 bg-white text-frf-forest/80 hover:border-frf-forest'
                   }`}
                 >
-                  {v.label.replace(' (Leak-Proof)', '').replace(' Glass Jar', '').replace(' Trial', ' Trial')}
+                  {v.label
+                    .replace(' (Leak-Proof)', '')
+                    .replace(' Glass Jar', '')
+                    .replace(' Export Food-Grade Tin', ' Tin')
+                    .replace(' Trial', ' Trial')}
                 </button>
               );
             })}
           </div>
         ) : (
-          <p className="mt-3.5 text-xs font-medium text-frf-sage">{selectedVariant.label}</p>
+          <p className="mt-3 text-[11px] font-medium text-frf-forest/60">{selectedVariant.label}</p>
         )}
 
-        {/* Price + 44px Thumb-Friendly CTA */}
-        <div className="mt-auto flex items-center justify-between gap-3 border-t border-frf-forest/10 pt-4">
-          <div>
+        {/* Price + Clean Full-Width Rectangular Quick-Add */}
+        <div className="mt-auto pt-4">
+          <div className="flex items-baseline justify-between gap-2 border-t border-frf-forest/10 pt-3">
             <div className="flex items-baseline gap-1.5">
-              <span className="font-heading text-xl font-bold tabular-nums text-frf-forest">
+              <span className="text-base font-bold tabular-nums text-frf-forest">
                 {formatInrFromPaise(selectedVariant.salePricePaise)}
               </span>
               {savingsPct > 0 && (
-                <span className="text-xs tabular-nums text-frf-forest/45 line-through">
+                <span className="text-xs tabular-nums text-frf-forest/40 line-through">
                   {formatInrFromPaise(selectedVariant.mrpPaise)}
                 </span>
               )}
             </div>
-            <p className="text-[10px] text-frf-forest/60">
-              {isExport ? 'Ships every Friday' : 'Price includes GST'}
-            </p>
+            <span className="text-[10px] text-frf-forest/50">
+              {isExport ? 'Fri Export' : 'Incl. GST'}
+            </span>
           </div>
 
           <button
             type="button"
             disabled={isBlockedInCountry || availableQty <= 0}
             onClick={handleQuickAdd}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-frf-forest px-4 text-xs font-semibold text-frf-cream shadow-sm transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/30"
+            className="mt-2.5 flex min-h-11 w-full items-center justify-center gap-1.5 bg-frf-forest px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/25"
           >
-            <ShoppingBag className="h-3.5 w-3.5" />
-            {isBlockedInCountry
-              ? `No ${destinationCountry}`
-              : availableQty <= 0
-                ? 'Sold Out'
-                : 'Add'}
+            {isBlockedInCountry ? (
+              `Not available in ${destinationCountry}`
+            ) : availableQty <= 0 ? (
+              'Out of Stock'
+            ) : justAdded ? (
+              <>
+                <Check className="h-3.5 w-3.5" /> Added to Bag
+              </>
+            ) : (
+              <>
+                <Plus className="h-3.5 w-3.5" /> Add to Bag
+              </>
+            )}
           </button>
         </div>
       </div>
