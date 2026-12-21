@@ -64,7 +64,7 @@ export function MobileBottomNav() {
           <span className="relative">
             <ShoppingBag className="h-5 w-5" strokeWidth={1.75} />
             {totalQuantity > 0 && (
-              <span className="absolute -right-2 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center bg-frf-terracotta px-1 text-[10px] font-bold tabular-nums text-white">
+              <span className="absolute -right-2 -top-1.5 inline-flex h-4 min-w-4 items-center justify-center rounded-md bg-frf-terracotta px-1 text-[10px] font-bold tabular-nums text-white">
                 {totalQuantity}
               </span>
             )}

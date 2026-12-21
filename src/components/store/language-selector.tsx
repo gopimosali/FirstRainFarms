@@ -37,7 +37,7 @@ export function LanguageSelector({ compact = false }: { compact?: boolean }) {
         aria-expanded={open}
         aria-label="Select storefront language"
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-10 items-center gap-1.5 border border-frf-forest/18 bg-white px-2.5 text-xs font-medium text-frf-forest transition-colors hover:border-frf-forest sm:px-3"
+        className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-frf-forest/15 bg-white px-2.5 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-forest hover:bg-frf-ivory sm:px-3"
       >
         <Languages className="h-3.5 w-3.5 text-frf-terracotta" />
         <span>{compact ? activeMeta.shortLabel : activeMeta.nativeLabel}</span>
@@ -47,7 +47,7 @@ export function LanguageSelector({ compact = false }: { compact?: boolean }) {
         <div
           role="listbox"
           aria-label="Available languages"
-          className="absolute right-0 top-11 z-50 w-44 overflow-hidden border border-frf-forest/15 bg-white py-1 shadow-lg"
+          className="absolute right-0 top-11 z-50 w-44 overflow-hidden rounded-xl border border-frf-forest/15 bg-white py-1 shadow-lg"
         >
           {SUPPORTED_LOCALES.map((loc) => {
             const isSelected = loc.code === language;

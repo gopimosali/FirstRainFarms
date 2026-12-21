@@ -1,24 +1,51 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { type StorefrontProduct } from '@/lib/catalog/sample-catalog';
 import { ProductCard } from './product-card';
 
-const MARKET_TABS = [
-  { key: 'all', label: 'All Harvests' },
-  { key: 'ghee-and-oils', label: 'Ghee & Oils' },
-  { key: 'spices-and-masalas', label: 'Spices' },
-  { key: 'pickles-and-homemade', label: 'Pickles' },
-  { key: 'grains-and-millets', label: 'Millets & Grains' },
-  { key: 'export', label: 'Export Ready' },
+const CATEGORY_TILES = [
+  {
+    key: 'all',
+    label: 'All Harvests',
+    thumb: '/brand/banners/hero-banner.webp',
+  },
+  {
+    key: 'ghee-and-oils',
+    label: 'Ghee & Oils',
+    thumb: '/brand/products/a2-cow-ghee.webp',
+  },
+  {
+    key: 'spices-and-masalas',
+    label: 'Spices',
+    thumb: '/brand/products/salem-turmeric.webp',
+  },
+  {
+    key: 'pickles-and-homemade',
+    label: 'Pickles',
+    thumb: '/brand/products/avakaya-pickle.webp',
+  },
+  {
+    key: 'grains-and-millets',
+    label: 'Millets',
+    thumb: '/brand/products/foxtail-millets.webp',
+  },
+  {
+    key: 'export',
+    label: 'Export Ready',
+    thumb: '/brand/products/groundnut-oil.webp',
+  },
 ] as const;
 
-type TabKey = (typeof MARKET_TABS)[number]['key'];
+type TabKey = (typeof CATEGORY_TILES)[number]['key'];
+type SortKey = 'featured' | 'price_asc' | 'price_desc';
 
 export function HomeMarketShelf({ products }: { products: StorefrontProduct[] }) {
   const [activeTab, setActiveTab] = useState<TabKey>('all');
+  const [sortBy, setSortBy] = useState<SortKey>('featured');
 
   const counts = useMemo(() => {
     const map: Record<TabKey, number> = {
@@ -32,73 +59,115 @@ export function HomeMarketShelf({ products }: { products: StorefrontProduct[] })
     return map;
   }, [products]);
 
-  const filtered = useMemo(() => {
-    if (activeTab === 'all') return products;
-    if (activeTab === 'export') return products.filter((p) => p.isExportEligible);
-    return products.filter((p) => p.categorySlug === activeTab);
-  }, [products, activeTab]);
+  const displayedProducts = useMemo(() => {
+    const list =
+      activeTab === 'all'
+        ? [...products]
+        : activeTab === 'export'
+          ? products.filter((p) => p.isExportEligible)
+          : products.filter((p) => p.categorySlug === activeTab);
+
+    if (sortBy === 'price_asc') {
+      list.sort(
+        (a, b) =>
+          (a.variants[0]?.salePricePaise ?? 0) - (b.variants[0]?.salePricePaise ?? 0),
+      );
+    } else if (sortBy === 'price_desc') {
+      list.sort(
+        (a, b) =>
+          (b.variants[0]?.salePricePaise ?? 0) - (a.variants[0]?.salePricePaise ?? 0),
+      );
+    }
+    return list;
+  }, [products, activeTab, sortBy]);
 
   return (
-    <section id="market-shelf" className="mx-auto max-w-7xl scroll-mt-20 px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
-      {/* Crisp Underline Category Tabs + View Full Catalog */}
-      <div className="flex flex-col gap-3 border-b border-frf-forest/12 sm:flex-row sm:items-end sm:justify-between">
-        <div
-          role="tablist"
-          aria-label="Filter harvests by category"
-          className="no-scrollbar -mx-4 flex items-center gap-6 overflow-x-auto px-4 sm:mx-0 sm:px-0"
-        >
-          {MARKET_TABS.map((tab) => {
-            const count = counts[tab.key];
-            if (tab.key !== 'all' && count === 0) return null;
-            const active = activeTab === tab.key;
-            return (
-              <button
-                key={tab.key}
-                role="tab"
-                aria-selected={active}
-                type="button"
-                onClick={() => setActiveTab(tab.key)}
-                className={`relative shrink-0 whitespace-nowrap pb-3 text-xs font-semibold uppercase tracking-[0.12em] transition-colors ${
-                  active
-                    ? 'text-frf-forest'
-                    : 'text-frf-forest/50 hover:text-frf-forest'
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span className="ml-1.5 font-mono text-[10px] text-frf-forest/45">{count}</span>
-                {active && (
-                  <span className="absolute inset-x-0 bottom-0 h-[2px] bg-frf-forest" />
-                )}
-              </button>
-            );
-          })}
+    <section
+      id="shop-harvests"
+      className="mx-auto max-w-7xl scroll-mt-24 px-4 py-8 sm:px-6 lg:px-8 lg:py-10"
+    >
+      {/* Visual Quick-Shop Category Bar */}
+      <div className="no-scrollbar -mx-4 flex items-center gap-2.5 overflow-x-auto px-4 pb-2 sm:mx-0 sm:flex-wrap sm:px-0">
+        {CATEGORY_TILES.map((cat) => {
+          const count = counts[cat.key];
+          if (cat.key !== 'all' && count === 0) return null;
+          const active = activeTab === cat.key;
+          return (
+            <button
+              key={cat.key}
+              type="button"
+              onClick={() => setActiveTab(cat.key)}
+              className={`inline-flex shrink-0 items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-all ${
+                active
+                  ? 'border-frf-forest bg-frf-forest text-white shadow-xs'
+                  : 'border-frf-forest/12 bg-white text-frf-forest hover:border-frf-terracotta'
+              }`}
+            >
+              <span className="relative h-8 w-8 shrink-0 overflow-hidden rounded-lg bg-frf-cream">
+                <Image
+                  src={cat.thumb}
+                  alt={cat.label}
+                  fill
+                  sizes="32px"
+                  className="object-cover"
+                />
+              </span>
+              <span>
+                <span className="block text-xs font-bold leading-tight">{cat.label}</span>
+                <span
+                  className={`block text-[10px] ${
+                    active ? 'text-frf-cream/80' : 'text-frf-forest/55'
+                  }`}
+                >
+                  {count} {count === 1 ? 'item' : 'items'}
+                </span>
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Section Title + E-Commerce Sort Control */}
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="font-heading text-xl font-bold text-frf-forest sm:text-2xl">
+            {CATEGORY_TILES.find((c) => c.key === activeTab)?.label ?? 'All Harvests'}
+          </h2>
+          <p className="text-xs text-frf-forest/65">
+            Showing {displayedProducts.length} fresh small-batch village harvests
+          </p>
         </div>
 
-        <Link
-          href="/collections/all"
-          className="hidden items-center gap-1 pb-3 text-xs font-semibold uppercase tracking-[0.12em] text-frf-terracotta transition-colors hover:text-frf-forest sm:inline-flex"
-        >
-          Full Catalog
-          <ArrowRight className="h-3.5 w-3.5" />
-        </Link>
+        <div className="flex items-center gap-2.5">
+          <label className="inline-flex items-center gap-1.5 rounded-lg border border-frf-forest/15 bg-white px-3 py-2 text-xs font-medium text-frf-forest">
+            <SlidersHorizontal className="h-3.5 w-3.5 text-frf-terracotta" />
+            <span className="sr-only">Sort products</span>
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as SortKey)}
+              className="bg-transparent text-xs font-semibold text-frf-forest focus:outline-none"
+            >
+              <option value="featured">Sort: Featured</option>
+              <option value="price_asc">Price: Low to High</option>
+              <option value="price_desc">Price: High to Low</option>
+            </select>
+          </label>
+
+          <Link
+            href="/collections/all"
+            className="hidden items-center gap-1 rounded-lg border border-frf-forest/15 bg-white px-3.5 py-2 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta sm:inline-flex"
+          >
+            View All
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </div>
       </div>
 
-      {/* Studio Product Grid */}
-      <div className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        {filtered.map((product) => (
+      {/* Responsive E-Commerce Product Grid */}
+      <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        {displayedProducts.map((product) => (
           <ProductCard key={product.id} product={product} />
         ))}
-      </div>
-
-      {/* Mobile Full Catalog Link */}
-      <div className="mt-6 sm:hidden">
-        <Link
-          href="/collections/all"
-          className="flex min-h-11 w-full items-center justify-center gap-1.5 border border-frf-forest/20 text-xs font-semibold uppercase tracking-[0.12em] text-frf-forest"
-        >
-          Browse Full Catalog
-          <ArrowRight className="h-3.5 w-3.5" />
-        </Link>
       </div>
     </section>
   );

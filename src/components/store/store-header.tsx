@@ -4,7 +4,6 @@ import Image from 'next/image';
 import Link from 'next/link';
 import {
   ArrowRight,
-  ChevronDown,
   Gift,
   Globe,
   Leaf,
@@ -13,12 +12,14 @@ import {
   Search,
   ShoppingBag,
   Sprout,
+  Truck,
   User,
   X,
 } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
 import { getCopy, SUPPORTED_LOCALES } from '@/lib/i18n/translations';
+import { formatInrFromPaise } from '@/lib/tax/gst';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
 import { useDeliveryContextStore } from '@/stores/delivery-context-store';
 import { LanguageSelector } from './language-selector';
@@ -27,294 +28,190 @@ export function StoreHeader() {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [shopMenuOpen, setShopMenuOpen] = useState(false);
-  const [mobileShopExpanded, setMobileShopExpanded] = useState(false);
-  const [drawerQuery, setDrawerQuery] = useState('');
-  const shopMenuRef = useRef<HTMLDivElement>(null);
+  const [searchQuery, setSearchQuery] = useState('');
 
   const { language, setLanguage } = useDeliveryContextStore();
   const openDrawer = useCartDrawerStore((s) => s.openDrawer);
   const totalQuantity = useCartDrawerStore((s) => s.getTotalQuantity());
+  const subtotalPaise = useCartDrawerStore((s) => s.getSubtotalPaise());
 
   const copy = getCopy(language);
 
-  const primaryNavLinks = [
-    { href: '/gifting', label: copy.nav.combosGifting, icon: Gift },
-    { href: '/our-villages', label: copy.nav.ourStory, icon: Sprout },
-    { href: '/global-shipping', label: copy.nav.globalShipping, icon: Globe },
-  ];
-
-  const pantryAisles = [
-    {
-      href: '/collections/ghee-and-oils',
-      label: copy.nav.gheeOils,
-      hint: 'Bilona cow ghee & wood-pressed oils',
-    },
-    {
-      href: '/collections/spices-and-masalas',
-      label: copy.nav.spices,
-      hint: 'Single-origin sun-dried spices',
-    },
-    {
-      href: '/collections/pickles-and-homemade',
-      label: copy.nav.pickles,
-      hint: 'Sun-cured village recipes',
-    },
-    {
-      href: '/collections/grains-and-millets',
-      label: copy.nav.millets,
-      hint: 'Rain-fed unpolished grains',
-    },
-  ];
-
-  const waysToShop = [
-    { href: '/seasonal', label: copy.nav.seasonal, badge: 'Fresh' },
-    { href: '/collections/all?is_trial_size=true', label: copy.nav.trialPacks, badge: 'From ₹299' },
-    {
-      href: '/collections/all?shipping_type=intl_export',
-      label: copy.nav.exportReady,
-      badge: 'US · UK · UAE',
-    },
-    { href: '/batch/FRF-GHE-2612A', label: copy.nav.tracePack, badge: 'QR' },
+  const categoryBarLinks = [
+    { href: '/collections/all', label: 'All Products' },
+    { href: '/collections/ghee-and-oils', label: copy.nav.gheeOils },
+    { href: '/collections/spices-and-masalas', label: copy.nav.spices },
+    { href: '/collections/pickles-and-homemade', label: copy.nav.pickles },
+    { href: '/collections/grains-and-millets', label: copy.nav.millets },
+    { href: '/gifting', label: copy.nav.combosGifting },
+    { href: '/global-shipping', label: copy.nav.globalShipping },
+    { href: '/our-villages', label: copy.nav.ourStory },
   ];
 
   useEffect(() => {
-    function handleOutsideClick(event: MouseEvent) {
-      if (shopMenuRef.current && !shopMenuRef.current.contains(event.target as Node)) {
-        setShopMenuOpen(false);
-      }
-    }
     function handleEscape(event: KeyboardEvent) {
-      if (event.key === 'Escape') {
-        setShopMenuOpen(false);
-        setMobileMenuOpen(false);
-      }
+      if (event.key === 'Escape') setMobileMenuOpen(false);
     }
-    document.addEventListener('mousedown', handleOutsideClick);
     document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.removeEventListener('mousedown', handleOutsideClick);
-      document.removeEventListener('keydown', handleEscape);
-    };
+    return () => document.removeEventListener('keydown', handleEscape);
   }, []);
 
-  function handleDrawerSearch(e: FormEvent) {
+  function handleSearchSubmit(e: FormEvent) {
     e.preventDefault();
-    const q = drawerQuery.trim();
+    const q = searchQuery.trim();
     setMobileMenuOpen(false);
     router.push(q ? `/collections/all?search_query=${encodeURIComponent(q)}` : '/collections/all');
   }
 
-  const isShopActive =
-    pathname.startsWith('/collections') ||
-    pathname.startsWith('/products') ||
-    pathname === '/seasonal';
-
   return (
-    <header className="sticky top-0 z-40 border-b border-frf-forest/12 bg-white/96 backdrop-blur-md">
-      <div className="mx-auto flex h-15 max-w-7xl items-center justify-between gap-3 px-4 sm:h-[68px] sm:px-6 lg:px-8">
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          <button
-            type="button"
-            aria-label="Open menu"
-            onClick={() => setMobileMenuOpen(true)}
-            className="inline-flex h-10 w-10 items-center justify-center text-frf-forest transition-colors hover:bg-frf-cream-light lg:hidden"
-          >
-            <Menu className="h-5 w-5" />
-          </button>
-
-          <Link href="/" className="flex items-center">
-            <Image
-              src="/brand/logos/logo-horizontal-light.webp"
-              alt="First Rain Farms"
-              width={200}
-              height={50}
-              priority
-              className="h-8 w-auto sm:h-10"
-            />
-          </Link>
-        </div>
-
-        {/* Clean 4-item studio nav */}
-        <nav aria-label="Main navigation" className="hidden items-center gap-8 lg:flex">
-          <div ref={shopMenuRef} className="relative">
-            <button
-              type="button"
-              aria-expanded={shopMenuOpen}
-              aria-haspopup="menu"
-              onClick={() => setShopMenuOpen((v) => !v)}
-              className={`inline-flex items-center gap-1 whitespace-nowrap py-1 text-[13px] font-medium tracking-wide transition-colors ${
-                isShopActive || shopMenuOpen
-                  ? 'text-frf-terracotta'
-                  : 'text-frf-forest hover:text-frf-terracotta'
-              }`}
-            >
-              <span>{copy.nav.shop}</span>
-              <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform ${shopMenuOpen ? 'rotate-180' : ''}`}
-              />
-            </button>
-
-            {shopMenuOpen && (
-              <div
-                role="menu"
-                className="absolute -left-6 top-full z-50 mt-4 w-[680px] border border-frf-forest/15 bg-white p-6 shadow-lg"
-              >
-                <div className="grid grid-cols-12 gap-6">
-                  <div className="col-span-5">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-frf-forest/50">
-                      {copy.nav.pantryAisles}
-                    </p>
-                    <ul className="mt-3 divide-y divide-frf-forest/8">
-                      {pantryAisles.map((aisle) => (
-                        <li key={aisle.href}>
-                          <Link
-                            href={aisle.href}
-                            role="menuitem"
-                            onClick={() => setShopMenuOpen(false)}
-                            className="group block py-2.5 transition-colors"
-                          >
-                            <div className="flex items-center justify-between text-sm font-medium text-frf-forest group-hover:text-frf-terracotta">
-                              <span>{aisle.label}</span>
-                              <ArrowRight className="h-3.5 w-3.5 opacity-0 transition-opacity group-hover:opacity-100" />
-                            </div>
-                            <p className="mt-0.5 text-[11px] text-frf-forest/55">{aisle.hint}</p>
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                    <Link
-                      href="/collections/all"
-                      role="menuitem"
-                      onClick={() => setShopMenuOpen(false)}
-                      className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-frf-forest underline underline-offset-4 hover:text-frf-terracotta"
-                    >
-                      {copy.nav.shopAll}
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                  </div>
-
-                  <div className="col-span-4 border-l border-frf-forest/10 pl-5">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-frf-forest/50">
-                      {copy.nav.waysToShop}
-                    </p>
-                    <ul className="mt-3 space-y-1">
-                      {waysToShop.map((way) => (
-                        <li key={way.href}>
-                          <Link
-                            href={way.href}
-                            role="menuitem"
-                            onClick={() => setShopMenuOpen(false)}
-                            className="flex items-center justify-between py-2 text-sm text-frf-forest hover:text-frf-terracotta"
-                          >
-                            <span>{way.label}</span>
-                            {way.badge && (
-                              <span className="border border-frf-forest/15 px-1.5 py-0.5 font-mono text-[10px] text-frf-forest/70">
-                                {way.badge}
-                              </span>
-                            )}
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <div className="col-span-3 border-l border-frf-forest/10 pl-5">
-                    <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-frf-forest/50">
-                      {copy.nav.featuredHarvest}
-                    </p>
-                    <Link
-                      href="/products/a2-bilona-cultured-cow-ghee"
-                      role="menuitem"
-                      onClick={() => setShopMenuOpen(false)}
-                      className="group mt-3 block"
-                    >
-                      <div className="relative aspect-[3/4] w-full overflow-hidden border border-frf-forest/10 bg-frf-cream-light">
-                        <Image
-                          src="/brand/products/a2-cow-ghee.webp"
-                          alt="A2 Bilona Cow Ghee from Tenali Village"
-                          fill
-                          sizes="180px"
-                          className="object-cover transition-transform duration-500 group-hover:scale-103"
-                        />
-                      </div>
-                      <p className="mt-2 font-heading text-xs font-bold text-frf-forest group-hover:text-frf-terracotta">
-                        Tenali A2 Cow Ghee
-                      </p>
-                      <p className="mt-0.5 font-mono text-[10px] text-frf-forest/55">
-                        FRF-GHE-2612A
-                      </p>
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            )}
+    <header className="sticky top-0 z-40 bg-white shadow-[0_1px_4px_rgba(30,63,50,0.06)]">
+      {/* Warm Light Info Strip (Helpful shipping threshold — never dark/loud) */}
+      <div className="border-b border-frf-forest/8 bg-frf-cream/80 px-4 py-1.5 text-[11px] text-frf-forest/85">
+        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 sm:px-2 lg:px-4">
+          <p className="flex items-center gap-1.5 truncate font-medium">
+            <Truck className="h-3.5 w-3.5 shrink-0 text-frf-terracotta" />
+            <span>Free India delivery above ₹999 · Fresh small-batch dispatch</span>
+          </p>
+          <div className="hidden items-center gap-4 text-[11px] font-medium md:flex">
+            <Link href="/batch/FRF-GHE-2612A" className="inline-flex items-center gap-1 hover:text-frf-terracotta">
+              <QrCode className="h-3 w-3 text-frf-terracotta" />
+              Trace a Batch
+            </Link>
+            <span className="text-frf-forest/25">|</span>
+            <Link href="/global-shipping" className="inline-flex items-center gap-1 hover:text-frf-terracotta">
+              <Globe className="h-3 w-3 text-frf-terracotta" />
+              Ships Worldwide Every Friday
+            </Link>
           </div>
-
-          {primaryNavLinks.map((item) => {
-            const active = pathname === item.href;
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={`whitespace-nowrap py-1 text-[13px] tracking-wide transition-colors ${
-                  active
-                    ? 'font-semibold text-frf-terracotta underline underline-offset-8'
-                    : 'font-medium text-frf-forest hover:text-frf-terracotta'
-                }`}
-              >
-                {item.label}
-              </Link>
-            );
-          })}
-        </nav>
-
-        {/* Right Utility Controls */}
-        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-          <Link
-            href="/collections/all"
-            aria-label="Search harvests"
-            className="hidden h-10 w-10 items-center justify-center text-frf-forest/80 transition-colors hover:bg-frf-cream-light hover:text-frf-terracotta sm:inline-flex"
-          >
-            <Search className="h-4 w-4" />
-          </Link>
-
-          <Link
-            href="/account"
-            aria-label="Account"
-            className="hidden h-10 w-10 items-center justify-center text-frf-forest/80 transition-colors hover:bg-frf-cream-light hover:text-frf-terracotta sm:inline-flex"
-          >
-            <User className="h-4 w-4" />
-          </Link>
-
-          <div className="sm:hidden">
-            <LanguageSelector compact />
-          </div>
-          <div className="hidden sm:block">
-            <LanguageSelector />
-          </div>
-
-          <button
-            type="button"
-            onClick={openDrawer}
-            aria-label="Open bag"
-            className="inline-flex h-10 items-center gap-2 bg-frf-forest px-3.5 text-xs font-semibold tracking-wide text-white transition-colors hover:bg-frf-terracotta sm:px-4"
-          >
-            <ShoppingBag className="h-4 w-4" />
-            <span className="hidden sm:inline">{copy.nav.basket}</span>
-            <span className="font-mono text-xs tabular-nums">({totalQuantity})</span>
-          </button>
         </div>
       </div>
 
-      {/* Crisp Mobile Drawer Menu */}
+      {/* Main E-Commerce Header Row: Logo + Visible Search Bar + Account + Cart */}
+      <div className="border-b border-frf-forest/10">
+        <div className="mx-auto flex h-15 max-w-7xl items-center justify-between gap-3 px-4 sm:h-[68px] sm:px-6 lg:px-8">
+          {/* Left: Mobile Menu + Logo */}
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              aria-label="Open menu"
+              onClick={() => setMobileMenuOpen(true)}
+              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-frf-forest hover:bg-frf-cream/70 lg:hidden"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
+
+            <Link href="/" className="flex items-center">
+              <Image
+                src="/brand/logos/logo-horizontal-light.webp"
+                alt="First Rain Farms"
+                width={200}
+                height={50}
+                priority
+                className="h-8 w-auto sm:h-10"
+              />
+            </Link>
+          </div>
+
+          {/* Center: Prominent E-Commerce Product Search Bar (Desktop) */}
+          <form onSubmit={handleSearchSubmit} className="hidden max-w-lg flex-1 lg:block">
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-frf-forest/45" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search A2 cow ghee, groundnut oil, turmeric, pickles, millets..."
+                className="h-10 w-full rounded-lg border border-frf-forest/18 bg-frf-ivory/80 pl-10 pr-20 text-xs text-frf-forest placeholder:text-frf-forest/45 transition-colors focus:border-frf-forest focus:bg-white focus:outline-none"
+              />
+              <button
+                type="submit"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md bg-frf-cream px-2.5 py-1 text-[11px] font-semibold text-frf-forest transition-colors hover:bg-frf-forest hover:text-white"
+              >
+                Search
+              </button>
+            </div>
+          </form>
+
+          {/* Right: Language + Account + Live Cart Button */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+            <div className="sm:hidden">
+              <LanguageSelector compact />
+            </div>
+            <div className="hidden sm:block">
+              <LanguageSelector />
+            </div>
+
+            <Link
+              href="/account"
+              className="hidden h-10 items-center gap-1.5 rounded-lg border border-frf-forest/15 px-3 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-forest hover:bg-frf-ivory sm:inline-flex"
+            >
+              <User className="h-4 w-4 text-frf-terracotta" />
+              <span>Account</span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={openDrawer}
+              aria-label="Open shopping cart"
+              className="inline-flex h-10 items-center gap-2 rounded-lg bg-frf-forest px-3.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-frf-terracotta sm:px-4"
+            >
+              <ShoppingBag className="h-4 w-4" />
+              <span className="hidden sm:inline">
+                {subtotalPaise > 0 ? formatInrFromPaise(subtotalPaise) : copy.nav.basket}
+              </span>
+              <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-frf-ochre px-1.5 text-[11px] font-bold tabular-nums text-frf-forest-deep">
+                {totalQuantity}
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* Desktop E-Commerce Category Navigation Row (All Aisles Directly Accessible) */}
+      <nav
+        aria-label="Shop categories"
+        className="hidden border-b border-frf-forest/10 bg-white lg:block"
+      >
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-8">
+          <ul className="flex items-center gap-7">
+            {categoryBarLinks.map((item) => {
+              const active = pathname === item.href;
+              return (
+                <li key={item.href}>
+                  <Link
+                    href={item.href}
+                    className={`relative block py-2.5 text-[13px] transition-colors ${
+                      active
+                        ? 'font-bold text-frf-terracotta'
+                        : 'font-medium text-frf-forest/85 hover:text-frf-terracotta'
+                    }`}
+                  >
+                    {item.label}
+                    {active && (
+                      <span className="absolute inset-x-0 bottom-0 h-0.5 bg-frf-terracotta" />
+                    )}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <Link
+            href="/collections/all?is_trial_size=true"
+            className="rounded-md bg-frf-terracotta/10 px-2.5 py-1 text-[11px] font-bold text-frf-terracotta transition-colors hover:bg-frf-terracotta hover:text-white"
+          >
+            Trial Packs from ₹299
+          </Link>
+        </div>
+      </nav>
+
+      {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-frf-forest/35 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-frf-forest/40 backdrop-blur-[2px]"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 flex h-full w-[86vw] max-w-sm flex-col bg-white shadow-xl">
+          <aside className="relative z-10 flex h-full w-[86vw] max-w-sm flex-col bg-white shadow-2xl">
             <div className="flex items-center justify-between border-b border-frf-forest/12 px-5 py-4">
               <Image
                 src="/brand/logos/logo-horizontal-light.webp"
@@ -327,127 +224,82 @@ export function StoreHeader() {
                 type="button"
                 aria-label="Close menu"
                 onClick={() => setMobileMenuOpen(false)}
-                className="inline-flex h-10 w-10 items-center justify-center text-frf-forest hover:bg-frf-cream-light"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-frf-forest hover:bg-frf-cream"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <nav className="flex-1 overflow-y-auto px-5 py-4">
-              <form onSubmit={handleDrawerSearch} className="mb-4">
+            <nav className="flex-1 overflow-y-auto px-4 py-4">
+              <form onSubmit={handleSearchSubmit} className="mb-4">
                 <div className="relative">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-frf-forest/45" />
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-frf-forest/45" />
                   <input
                     type="search"
-                    value={drawerQuery}
-                    onChange={(e) => setDrawerQuery(e.target.value)}
-                    placeholder="Search ghee, turmeric, batch..."
-                    className="h-11 w-full border border-frf-forest/20 bg-frf-cream-light/60 pl-9 pr-3 text-sm text-frf-forest placeholder:text-frf-forest/45 focus:border-frf-forest focus:bg-white focus:outline-none"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search ghee, oils, spices..."
+                    className="h-11 w-full rounded-lg border border-frf-forest/20 bg-frf-ivory pl-10 pr-4 text-sm text-frf-forest focus:border-frf-forest focus:bg-white focus:outline-none"
                   />
                 </div>
               </form>
 
-              <div className="border-y border-frf-forest/12">
-                <button
-                  type="button"
-                  onClick={() => setMobileShopExpanded((v) => !v)}
-                  className="flex min-h-12 w-full items-center justify-between text-left text-sm font-semibold text-frf-forest"
-                >
-                  <span>{copy.nav.shop}</span>
-                  <ChevronDown
-                    className={`h-4 w-4 transition-transform ${
-                      mobileShopExpanded ? 'rotate-180' : ''
-                    }`}
-                  />
-                </button>
-                {mobileShopExpanded && (
-                  <ul className="space-y-1 border-t border-frf-forest/8 py-2">
-                    {pantryAisles.map((aisle) => (
-                      <li key={aisle.href}>
-                        <Link
-                          href={aisle.href}
-                          onClick={() => setMobileMenuOpen(false)}
-                          className="flex min-h-10 items-center justify-between text-sm text-frf-forest/85 hover:text-frf-terracotta"
-                        >
-                          <span>{aisle.label}</span>
-                          <ArrowRight className="h-3.5 w-3.5 text-frf-forest/35" />
-                        </Link>
-                      </li>
-                    ))}
-                    <li>
-                      <Link
-                        href="/collections/all"
-                        onClick={() => setMobileMenuOpen(false)}
-                        className="flex min-h-10 items-center justify-between text-sm font-semibold text-frf-terracotta"
-                      >
-                        <span>{copy.nav.shopAll}</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </Link>
-                    </li>
-                  </ul>
-                )}
-              </div>
-
-              <ul className="divide-y divide-frf-forest/10 border-b border-frf-forest/10">
-                {primaryNavLinks.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        onClick={() => setMobileMenuOpen(false)}
-                        className="flex min-h-12 items-center justify-between text-sm font-medium text-frf-forest hover:text-frf-terracotta"
-                      >
-                        <span className="inline-flex items-center gap-2.5">
-                          <Icon className="h-4 w-4 text-frf-terracotta" />
-                          <span>{item.label}</span>
-                        </span>
-                        <ArrowRight className="h-4 w-4 text-frf-forest/30" />
-                      </Link>
-                    </li>
-                  );
-                })}
-                <li>
-                  <Link
-                    href="/account"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="flex min-h-12 items-center justify-between text-sm font-medium text-frf-forest hover:text-frf-terracotta"
-                  >
-                    <span className="inline-flex items-center gap-2.5">
-                      <User className="h-4 w-4 text-frf-terracotta" />
-                      <span>Account &amp; Orders</span>
-                    </span>
-                    <ArrowRight className="h-4 w-4 text-frf-forest/30" />
-                  </Link>
-                </li>
+              <p className="px-2 text-[11px] font-bold uppercase tracking-wider text-frf-terracotta">
+                Shop Categories
+              </p>
+              <ul className="mt-2 space-y-1">
+                {categoryBarLinks.map((item) => (
+                  <li key={item.href}>
+                    <Link
+                      href={item.href}
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="flex min-h-11 items-center justify-between rounded-lg px-3 text-sm font-medium text-frf-forest hover:bg-frf-ivory"
+                    >
+                      <span>{item.label}</span>
+                      <ArrowRight className="h-3.5 w-3.5 text-frf-forest/35" />
+                    </Link>
+                  </li>
+                ))}
               </ul>
 
-              <div className="mt-5">
-                <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-frf-forest/50">
-                  {copy.nav.waysToShop}
-                </p>
-                <div className="mt-2.5 flex flex-wrap gap-2">
-                  <Link
-                    href="/seasonal"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="inline-flex min-h-9 items-center gap-1.5 border border-frf-forest/20 px-3 text-xs font-medium text-frf-forest"
-                  >
-                    <Leaf className="h-3.5 w-3.5 text-frf-terracotta" />
-                    {copy.nav.seasonal}
-                  </Link>
-                  <Link
-                    href="/batch/FRF-GHE-2612A"
-                    onClick={() => setMobileMenuOpen(false)}
-                    className="inline-flex min-h-9 items-center gap-1.5 border border-frf-forest/20 px-3 text-xs font-medium text-frf-forest"
-                  >
-                    <QrCode className="h-3.5 w-3.5 text-frf-terracotta" />
-                    {copy.nav.tracePack}
-                  </Link>
-                </div>
+              <div className="mt-4 grid grid-cols-2 gap-2 border-t border-frf-forest/10 pt-4">
+                <Link
+                  href="/account"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-frf-forest/15 text-xs font-semibold text-frf-forest"
+                >
+                  <User className="h-3.5 w-3.5 text-frf-terracotta" />
+                  Account
+                </Link>
+                <Link
+                  href="/batch/FRF-GHE-2612A"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-frf-forest/15 text-xs font-semibold text-frf-forest"
+                >
+                  <QrCode className="h-3.5 w-3.5 text-frf-terracotta" />
+                  Trace Batch
+                </Link>
+                <Link
+                  href="/seasonal"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-frf-forest/15 text-xs font-semibold text-frf-forest"
+                >
+                  <Leaf className="h-3.5 w-3.5 text-frf-terracotta" />
+                  Seasonal
+                </Link>
+                <Link
+                  href="/gifting"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-frf-forest/15 text-xs font-semibold text-frf-forest"
+                >
+                  <Gift className="h-3.5 w-3.5 text-frf-terracotta" />
+                  Combos
+                </Link>
               </div>
 
-              <div className="mt-5 border-t border-frf-forest/10 pt-4">
-                <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-frf-forest/50">
+              <div className="mt-4 border-t border-frf-forest/10 pt-4">
+                <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-frf-forest/60">
+                  <Sprout className="mr-1 inline h-3.5 w-3.5 text-frf-terracotta" />
                   Language / भाषा / భాష
                 </p>
                 <div className="mt-2 flex flex-wrap gap-1.5">
@@ -456,10 +308,10 @@ export function StoreHeader() {
                       key={loc.code}
                       type="button"
                       onClick={() => setLanguage(loc.code)}
-                      className={`min-h-9 border px-3 text-xs font-medium transition-colors ${
+                      className={`min-h-9 rounded-lg border px-3 text-xs font-semibold transition-colors ${
                         language === loc.code
                           ? 'border-frf-forest bg-frf-forest text-white'
-                          : 'border-frf-forest/20 bg-white text-frf-forest'
+                          : 'border-frf-forest/15 bg-frf-ivory text-frf-forest'
                       }`}
                     >
                       {loc.nativeLabel}

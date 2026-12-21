@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { Check, Plus } from 'lucide-react';
+import { Check, Globe, MapPin, QrCode, ShoppingBag, Star } from 'lucide-react';
 import { useState } from 'react';
 import { type StorefrontProduct } from '@/lib/catalog/sample-catalog';
 import { formatInrFromPaise } from '@/lib/tax/gst';
@@ -27,13 +27,10 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
 
   const availableQty = selectedVariant.batches.reduce((sum, b) => sum + b.available, 0);
   const activeBatch = selectedVariant.batches[0];
+  const savingsPaise = Math.max(0, selectedVariant.mrpPaise - selectedVariant.salePricePaise);
   const savingsPct =
     selectedVariant.mrpPaise > selectedVariant.salePricePaise
-      ? Math.round(
-          ((selectedVariant.mrpPaise - selectedVariant.salePricePaise) /
-            selectedVariant.mrpPaise) *
-            100,
-        )
+      ? Math.round((savingsPaise / selectedVariant.mrpPaise) * 100)
       : 0;
 
   async function handleQuickAdd() {
@@ -45,11 +42,11 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
   }
 
   return (
-    <article className="group flex flex-col border border-frf-forest/12 bg-white transition-colors hover:border-frf-forest/30">
-      {/* Unobstructed Crisp Studio Product Frame (No dark gradient or badge clutter) */}
+    <article className="group flex flex-col overflow-hidden rounded-xl border border-frf-forest/10 bg-white shadow-[0_2px_8px_rgba(30,63,50,0.04)] transition-all duration-200 hover:border-frf-forest/25 hover:shadow-[0_10px_24px_rgba(30,63,50,0.09)]">
+      {/* Bright Appetizing Product Image */}
       <Link
         href={`/products/${product.slug}?variant_sku=${encodeURIComponent(selectedVariant.sku)}`}
-        className="relative block aspect-[4/5] overflow-hidden border-b border-frf-forest/10 bg-frf-cream-light"
+        className="relative block aspect-[4/5] overflow-hidden bg-frf-cream/55"
       >
         <Image
           src={selectedVariant.imageUrl ?? product.imageUrls[0] ?? '/brand/banners/hero-banner.webp'}
@@ -57,28 +54,47 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
           fill
           quality={90}
           sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 24vw"
-          className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.02]"
+          className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
         />
 
-        {/* Single quiet top-left tag only when discounted or trial */}
-        {selectedVariant.isTrialSize ? (
-          <span className="absolute left-2.5 top-2.5 bg-frf-terracotta px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-white">
-            Trial
-          </span>
-        ) : savingsPct > 0 ? (
-          <span className="absolute left-2.5 top-2.5 bg-white/95 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-frf-forest">
-            -{savingsPct}%
-          </span>
-        ) : null}
+        {/* Top E-Commerce Conversion Badges */}
+        <div className="absolute inset-x-2.5 top-2.5 flex items-start justify-between gap-2">
+          {selectedVariant.isTrialSize ? (
+            <span className="rounded-md bg-frf-forest px-2 py-1 text-[11px] font-bold text-white shadow-xs">
+              Trial Pack
+            </span>
+          ) : savingsPct > 0 ? (
+            <span className="rounded-md bg-frf-terracotta px-2 py-1 text-[11px] font-bold text-white shadow-xs">
+              {savingsPct}% OFF
+            </span>
+          ) : (
+            <span />
+          )}
+
+          {product.isExportEligible && !isBlockedInCountry && (
+            <span className="inline-flex items-center gap-1 rounded-md bg-white/95 px-2 py-1 text-[10px] font-semibold text-frf-forest shadow-xs">
+              <Globe className="h-3 w-3 text-frf-terracotta" />
+              Export
+            </span>
+          )}
+        </div>
       </Link>
 
-      {/* Clean Studio Metadata & Quick-Add Controls */}
+      {/* Rich E-Commerce Product Info */}
       <div className="flex flex-1 flex-col p-4">
-        <div className="flex items-center justify-between gap-2 font-mono text-[10px] uppercase tracking-wider text-frf-forest/55">
-          <span className="truncate">{product.villageOrigin}</span>
-          {activeBatch && <span className="shrink-0">{activeBatch.batchCode}</span>}
+        {/* Origin + Rating Row */}
+        <div className="flex items-center justify-between gap-2 text-[11px]">
+          <span className="inline-flex items-center gap-1 truncate font-medium text-frf-forest/65">
+            <MapPin className="h-3 w-3 shrink-0 text-frf-terracotta" />
+            {product.villageOrigin}
+          </span>
+          <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-frf-forest">
+            <Star className="h-3 w-3 fill-frf-ochre text-frf-ochre" />
+            4.9
+          </span>
         </div>
 
+        {/* Title */}
         <Link
           href={`/products/${product.slug}?variant_sku=${encodeURIComponent(selectedVariant.sku)}`}
           className="mt-1.5 font-heading text-[16px] font-bold leading-snug text-frf-forest transition-colors hover:text-frf-terracotta"
@@ -86,9 +102,28 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
           {product.title}
         </Link>
 
-        <p className="mt-1 line-clamp-1 text-xs text-frf-forest/65">{product.subtitle}</p>
+        {/* Key Craft / Purity Summary */}
+        <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-frf-forest/70">
+          {product.subtitle}
+        </p>
 
-        {/* Sharp Inline Pack-Size Switcher */}
+        {/* Freshness & QR Batch Indicator */}
+        {activeBatch && (
+          <div className="mt-2.5 flex items-center gap-1.5 text-[11px] text-frf-sage">
+            <span className="h-1.5 w-1.5 rounded-full bg-frf-sage" />
+            <span className="font-medium">Fresh Batch</span>
+            <span className="text-frf-forest/30">·</span>
+            <Link
+              href={`/batch/${activeBatch.batchCode}`}
+              className="inline-flex items-center gap-0.5 font-mono text-[10px] font-semibold text-frf-forest/70 hover:text-frf-terracotta"
+            >
+              <QrCode className="h-3 w-3" />
+              {activeBatch.batchCode}
+            </Link>
+          </div>
+        )}
+
+        {/* Pack-Size Selector */}
         {product.variants.length > 1 ? (
           <div className="mt-3 flex flex-wrap gap-1.5">
             {product.variants.map((v) => {
@@ -98,10 +133,10 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
                   key={v.id}
                   type="button"
                   onClick={() => setSelectedVariantId(v.id)}
-                  className={`min-h-7 border px-2 text-[11px] font-medium transition-colors ${
+                  className={`min-h-8 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
                     active
                       ? 'border-frf-forest bg-frf-forest text-white'
-                      : 'border-frf-forest/18 bg-white text-frf-forest/80 hover:border-frf-forest'
+                      : 'border-frf-forest/15 bg-frf-ivory/70 text-frf-forest hover:border-frf-terracotta'
                   }`}
                 >
                   {v.label
@@ -114,32 +149,36 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
             })}
           </div>
         ) : (
-          <p className="mt-3 text-[11px] font-medium text-frf-forest/60">{selectedVariant.label}</p>
+          <p className="mt-3 text-xs font-medium text-frf-forest/65">{selectedVariant.label}</p>
         )}
 
-        {/* Price + Clean Full-Width Rectangular Quick-Add */}
+        {/* Price + Savings + Add to Cart */}
         <div className="mt-auto pt-4">
-          <div className="flex items-baseline justify-between gap-2 border-t border-frf-forest/10 pt-3">
+          <div className="flex items-center justify-between gap-2 border-t border-frf-forest/10 pt-3">
             <div className="flex items-baseline gap-1.5">
-              <span className="text-base font-bold tabular-nums text-frf-forest">
+              <span className="text-lg font-bold tabular-nums text-frf-forest">
                 {formatInrFromPaise(selectedVariant.salePricePaise)}
               </span>
-              {savingsPct > 0 && (
-                <span className="text-xs tabular-nums text-frf-forest/40 line-through">
+              {savingsPaise > 0 && (
+                <span className="text-xs tabular-nums text-frf-forest/45 line-through">
                   {formatInrFromPaise(selectedVariant.mrpPaise)}
                 </span>
               )}
             </div>
-            <span className="text-[10px] text-frf-forest/50">
-              {isExport ? 'Fri Export' : 'Incl. GST'}
-            </span>
+            {savingsPaise > 0 ? (
+              <span className="rounded-md bg-frf-sage/12 px-2 py-0.5 text-[10px] font-bold text-frf-sage">
+                Save {formatInrFromPaise(savingsPaise)}
+              </span>
+            ) : (
+              <span className="text-[10px] text-frf-forest/55">Incl. GST</span>
+            )}
           </div>
 
           <button
             type="button"
             disabled={isBlockedInCountry || availableQty <= 0}
             onClick={handleQuickAdd}
-            className="mt-2.5 flex min-h-11 w-full items-center justify-center gap-1.5 bg-frf-forest px-4 text-xs font-semibold uppercase tracking-[0.12em] text-white transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/25"
+            className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-frf-forest px-4 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/30"
           >
             {isBlockedInCountry ? (
               `Not available in ${destinationCountry}`
@@ -147,11 +186,11 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
               'Out of Stock'
             ) : justAdded ? (
               <>
-                <Check className="h-3.5 w-3.5" /> Added to Bag
+                <Check className="h-4 w-4" /> Added to Cart
               </>
             ) : (
               <>
-                <Plus className="h-3.5 w-3.5" /> Add to Bag
+                <ShoppingBag className="h-4 w-4" /> Add to Cart
               </>
             )}
           </button>

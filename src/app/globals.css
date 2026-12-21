@@ -1,15 +1,16 @@
 @import "tailwindcss";
 
 @theme inline {
+  --color-frf-ivory: #FAF8F3;
   --color-frf-cream: #F4EEE1;
-  --color-frf-cream-light: #FAF8F4;
-  --color-frf-cream-dark: #ECE6DA;
+  --color-frf-cream-light: #FCFBF8;
+  --color-frf-cream-dark: #EAE1CE;
   --color-frf-forest: #1E3F32;
   --color-frf-forest-deep: #152D23;
   --color-frf-forest-light: #2B5544;
   --color-frf-terracotta: #A65A38;
   --color-frf-terracotta-dark: #8A4729;
-  --color-frf-sage: #6E8473;
+  --color-frf-sage: #4F735B;
   --color-frf-ochre: #C98A4B;
 
   --font-heading: var(--font-libre-baskerville), Georgia, serif;
@@ -18,11 +19,12 @@
 }
 
 :root {
+  --frf-ivory: #FAF8F3;
   --frf-cream: #F4EEE1;
-  --frf-cream-light: #FAF8F4;
+  --frf-cream-light: #FCFBF8;
   --frf-forest: #1E3F32;
   --frf-terracotta: #A65A38;
-  --frf-sage: #6E8473;
+  --frf-sage: #4F735B;
   --frf-ochre: #C98A4B;
   --font-libre-baskerville: 'Libre Baskerville';
   --font-dm-sans: 'DM Sans';
@@ -34,7 +36,7 @@ html {
 }
 
 body {
-  background-color: #ffffff;
+  background-color: var(--frf-ivory);
   color: var(--frf-forest);
   font-family: var(--font-dm-sans), -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -44,13 +46,14 @@ h1, h2, h3, h4 {
   font-family: var(--font-libre-baskerville), Georgia, serif;
 }
 
-/* Crisp studio surface — hairline borders, zero heavy shadows */
+/* Warm, inviting e-commerce card surface */
 .frf-paper-card {
   background-color: #ffffff;
-  border: 1px solid rgba(30, 63, 50, 0.13);
+  border: 1px solid rgba(30, 63, 50, 0.1);
+  box-shadow: 0 1px 3px rgba(30, 63, 50, 0.04), 0 6px 16px -10px rgba(30, 63, 50, 0.09);
 }
 
-/* Hide scrollbars cleanly for mobile horizontal tab strips */
+/* Hide scrollbars cleanly for mobile horizontal strips */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
