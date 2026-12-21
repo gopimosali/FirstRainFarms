@@ -29,6 +29,13 @@
       "when": 1797799898043,
       "tag": "0003_hardening_triggers_constraints_rls_backfill",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797882032661,
+      "tag": "0004_add_account_password_for_better_auth",
+      "breakpoints": true
     }
   ]
 }
