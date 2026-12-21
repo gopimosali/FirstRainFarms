@@ -1,7 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { SlidersHorizontal, X } from 'lucide-react';
+import {
+  ChevronDown,
+  LayoutGrid,
+  List,
+  Search,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import {
   parseAsBoolean,
   parseAsInteger,
@@ -29,11 +36,11 @@ const clientParsers = {
   sort_by: parseAsStringLiteral(SORT_BY_VALUES).withDefault('featured'),
 };
 
-const PRICE_BUCKETS = [
-  { key: 'any', label: 'Any Price', min: null, max: null },
-  { key: 'under_500', label: 'Under ₹500', min: null, max: 500 },
-  { key: '500_1000', label: '₹500 – ₹1,000', min: 500, max: 1000 },
-  { key: 'over_1000', label: 'Above ₹1,000', min: 1000, max: null },
+const PRICE_PRESETS = [
+  { label: 'Under ₹500', min: null, max: 500 },
+  { label: '₹500–₹1k', min: 500, max: 1000 },
+  { label: '₹1k–₹2k', min: 1000, max: 2000 },
+  { label: '₹2k+', min: 2000, max: null },
 ] as const;
 
 const PACKAGING_OPTIONS: Array<{
@@ -56,16 +63,19 @@ export interface ShopCatalogShellProps {
 
 export function ShopCatalogShell({
   title,
-  description,
   activeCategorySlug,
   products,
   categoryCounts,
   totalCatalogCount,
 }: ShopCatalogShellProps) {
+  const [sortOpen, setSortOpen] = useState(true);
+  const [filtersOpen, setFiltersOpen] = useState(true);
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+
   const [params, setParams] = useQueryStates(clientParsers, {
     shallow: false,
-    throttleMs: 150,
+    throttleMs: 250,
   });
 
   useEffect(() => {
@@ -77,22 +87,12 @@ export function ShopCatalogShell({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [mobileFiltersOpen]);
 
-  const activePriceKey =
-    params.min_price == null && params.max_price === 500
-      ? 'under_500'
-      : params.min_price === 500 && params.max_price === 1000
-        ? '500_1000'
-        : params.min_price === 1000 && params.max_price == null
-          ? 'over_1000'
-          : 'any';
-
   const activeFilterCount =
-    (params.search_query ? 1 : 0) +
     (params.is_trial_size ? 1 : 0) +
     (params.shipping_type ? 1 : 0) +
     (params.packaging_type ? 1 : 0) +
     (params.in_stock_only ? 1 : 0) +
-    (activePriceKey !== 'any' ? 1 : 0);
+    (params.min_price != null || params.max_price != null ? 1 : 0);
 
   function clearAllFilters() {
     void setParams({
@@ -107,167 +107,229 @@ export function ShopCatalogShell({
     });
   }
 
-  function renderFilterSections(onNavigate?: () => void) {
+  function renderSidebarCards() {
+    const deliveryMode =
+      params.shipping_type === 'intl_export'
+        ? 'export'
+        : params.shipping_type === 'pan_india'
+          ? 'india'
+          : 'all';
+
     return (
-      <div className="space-y-6">
-        {/* 1. Category */}
-        <div>
-          <h3 className="text-[11px] font-bold uppercase tracking-[0.16em] text-frf-forest/55">
-            Category
-          </h3>
-          <ul className="mt-2.5 space-y-1">
-            <li>
-              <Link
-                href="/shop"
-                onClick={onNavigate}
-                className={`flex items-center justify-between rounded-lg px-2.5 py-2 text-xs transition-colors ${
-                  activeCategorySlug === 'all'
-                    ? 'bg-frf-forest font-bold text-white'
-                    : 'font-medium text-frf-forest/85 hover:bg-frf-ivory'
-                }`}
-              >
-                <span>All Products</span>
-                <span
-                  className={`font-mono text-[11px] ${
-                    activeCategorySlug === 'all' ? 'text-frf-cream/85' : 'text-frf-forest/45'
-                  }`}
+      <div className="space-y-4">
+        {/* Card 1: Collapsible Sort Card (Filmbase style) */}
+        <div className="overflow-hidden rounded-xl border border-frf-forest/12 bg-white shadow-[0_1px_4px_rgba(30,63,50,0.04)]">
+          <button
+            type="button"
+            aria-expanded={sortOpen}
+            onClick={() => setSortOpen((v) => !v)}
+            className="flex w-full items-center justify-between px-4 py-3.5 text-left text-sm font-bold text-frf-forest"
+          >
+            <span>Sort</span>
+            <ChevronDown
+              className={`h-4 w-4 text-frf-forest/60 transition-transform ${
+                sortOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {sortOpen && (
+            <div className="border-t border-frf-forest/10 px-4 pb-4 pt-3">
+              <label className="block">
+                <span className="text-xs font-medium text-frf-forest/70">Sort Results By</span>
+                <select
+                  aria-label="Sort results by"
+                  value={params.sort_by}
+                  onChange={(e) =>
+                    setParams({ sort_by: e.target.value as (typeof SORT_BY_VALUES)[number] })
+                  }
+                  className="mt-2 h-10 w-full rounded-lg border border-frf-forest/18 bg-white px-3 text-xs font-semibold text-frf-forest focus:border-frf-forest focus:outline-none"
                 >
-                  {totalCatalogCount}
+                  <option value="featured">Most Popular</option>
+                  <option value="price_asc">Price: Low to High</option>
+                  <option value="price_desc">Price: High to Low</option>
+                  <option value="newest">Newest Harvest</option>
+                </select>
+              </label>
+            </div>
+          )}
+        </div>
+
+        {/* Card 2: Collapsible Filters Card (Filmbase style) */}
+        <div className="overflow-hidden rounded-xl border border-frf-forest/12 bg-white shadow-[0_1px_4px_rgba(30,63,50,0.04)]">
+          <button
+            type="button"
+            aria-expanded={filtersOpen}
+            onClick={() => setFiltersOpen((v) => !v)}
+            className="flex w-full items-center justify-between px-4 py-3.5 text-left text-sm font-bold text-frf-forest"
+          >
+            <span className="inline-flex items-center gap-2">
+              <span>Filters</span>
+              {activeFilterCount > 0 && (
+                <span className="rounded-full bg-frf-terracotta px-2 py-0.5 text-[10px] font-bold text-white">
+                  {activeFilterCount}
                 </span>
-              </Link>
-            </li>
-            {CORE_CATEGORIES.map((c) => {
-              const count = categoryCounts[c.slug] ?? 0;
-              if (count === 0 && activeCategorySlug !== c.slug) return null;
-              const active = activeCategorySlug === c.slug;
-              return (
-                <li key={c.slug}>
-                  <Link
-                    href={`/collections/${c.slug}`}
-                    onClick={onNavigate}
-                    className={`flex items-center justify-between rounded-lg px-2.5 py-2 text-xs transition-colors ${
-                      active
-                        ? 'bg-frf-forest font-bold text-white'
-                        : 'font-medium text-frf-forest/85 hover:bg-frf-ivory'
-                    }`}
+              )}
+            </span>
+            <ChevronDown
+              className={`h-4 w-4 text-frf-forest/60 transition-transform ${
+                filtersOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+
+          {filtersOpen && (
+            <div className="divide-y divide-frf-forest/10 border-t border-frf-forest/10">
+              {/* 1. Segmented Delivery Toggle (All | India | Export) */}
+              <div className="p-4">
+                <p className="text-xs font-medium text-frf-forest/70">Shipping</p>
+                <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+                  {[
+                    { key: 'all', label: 'All', val: null },
+                    { key: 'india', label: 'India', val: 'pan_india' as const },
+                    { key: 'export', label: 'Export', val: 'intl_export' as const },
+                  ].map((opt) => {
+                    const active = deliveryMode === opt.key;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() => setParams({ shipping_type: opt.val })}
+                        className={`min-h-9 rounded-lg border text-xs font-semibold transition-colors ${
+                          active
+                            ? 'border-frf-terracotta bg-frf-terracotta text-white shadow-2xs'
+                            : 'border-frf-forest/15 bg-white text-frf-forest hover:border-frf-forest/40'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 2. Price Range (Min to Max + Quick Presets) */}
+              <div className="p-4">
+                <p className="text-xs font-medium text-frf-forest/70">Price (₹)</p>
+                <div className="mt-2.5 flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={0}
+                    inputMode="numeric"
+                    placeholder="Min"
+                    aria-label="Minimum price in rupees"
+                    value={params.min_price ?? ''}
+                    onChange={(e) => {
+                      const val = e.target.value.trim();
+                      setParams({ min_price: val === '' ? null : Math.max(0, Number(val)) });
+                    }}
+                    className="h-9 w-full rounded-lg border border-frf-forest/18 bg-white px-2.5 text-xs text-frf-forest placeholder:text-frf-forest/40 focus:border-frf-forest focus:outline-none"
+                  />
+                  <span className="text-xs text-frf-forest/45">to</span>
+                  <input
+                    type="number"
+                    min={0}
+                    inputMode="numeric"
+                    placeholder="Max"
+                    aria-label="Maximum price in rupees"
+                    value={params.max_price ?? ''}
+                    onChange={(e) => {
+                      const val = e.target.value.trim();
+                      setParams({ max_price: val === '' ? null : Math.max(0, Number(val)) });
+                    }}
+                    className="h-9 w-full rounded-lg border border-frf-forest/18 bg-white px-2.5 text-xs text-frf-forest placeholder:text-frf-forest/40 focus:border-frf-forest focus:outline-none"
+                  />
+                </div>
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {PRICE_PRESETS.map((preset) => {
+                    const active =
+                      params.min_price === preset.min && params.max_price === preset.max;
+                    return (
+                      <button
+                        key={preset.label}
+                        type="button"
+                        onClick={() =>
+                          setParams(
+                            active
+                              ? { min_price: null, max_price: null }
+                              : { min_price: preset.min, max_price: preset.max },
+                          )
+                        }
+                        className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
+                          active
+                            ? 'bg-frf-forest text-white'
+                            : 'bg-frf-ivory text-frf-forest/75 hover:bg-frf-cream'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 3. Packaging Dropdown */}
+              <div className="p-4">
+                <label className="block">
+                  <span className="text-xs font-medium text-frf-forest/70">Packaging</span>
+                  <select
+                    aria-label="Packaging type"
+                    value={params.packaging_type ?? ''}
+                    onChange={(e) =>
+                      setParams({
+                        packaging_type: (e.target.value || null) as
+                          | (typeof PACKAGING_TYPE_VALUES)[number]
+                          | null,
+                      })
+                    }
+                    className="mt-2 h-10 w-full rounded-lg border border-frf-forest/18 bg-white px-3 text-xs font-semibold text-frf-forest focus:border-frf-forest focus:outline-none"
                   >
-                    <span className="truncate pr-2">{c.name}</span>
-                    <span
-                      className={`font-mono text-[11px] ${
-                        active ? 'text-frf-cream/85' : 'text-frf-forest/45'
-                      }`}
-                    >
-                      {count}
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
+                    <option value="">All Packaging</option>
+                    {PACKAGING_OPTIONS.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
 
-        {/* 2. Delivery & Packs */}
-        <div className="border-t border-frf-forest/10 pt-5">
-          <h3 className="text-[11px] font-bold uppercase tracking-[0.16em] text-frf-forest/55">
-            Delivery &amp; Packs
-          </h3>
-          <div className="mt-3 space-y-2.5">
-            <label className="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-frf-forest">
-              <input
-                type="checkbox"
-                checked={params.shipping_type === 'intl_export'}
-                onChange={() =>
-                  setParams({
-                    shipping_type: params.shipping_type === 'intl_export' ? null : 'intl_export',
-                  })
-                }
-                className="h-4 w-4 rounded border-frf-forest/30 accent-frf-forest"
-              />
-              <span>Weekly Export Ready (US/UK/UAE)</span>
-            </label>
-
-            <label className="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-frf-forest">
-              <input
-                type="checkbox"
-                checked={params.is_trial_size}
-                onChange={() => setParams({ is_trial_size: !params.is_trial_size })}
-                className="h-4 w-4 rounded border-frf-forest/30 accent-frf-forest"
-              />
-              <span>Trial Packs (from ₹299)</span>
-            </label>
-
-            <label className="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-frf-forest">
-              <input
-                type="checkbox"
-                checked={params.in_stock_only}
-                onChange={() => setParams({ in_stock_only: !params.in_stock_only })}
-                className="h-4 w-4 rounded border-frf-forest/30 accent-frf-forest"
-              />
-              <span>In Stock Only</span>
-            </label>
-          </div>
-        </div>
-
-        {/* 3. Packaging */}
-        <div className="border-t border-frf-forest/10 pt-5">
-          <h3 className="text-[11px] font-bold uppercase tracking-[0.16em] text-frf-forest/55">
-            Packaging
-          </h3>
-          <div className="mt-3 space-y-2.5">
-            {PACKAGING_OPTIONS.map((opt) => {
-              const checked = params.packaging_type === opt.value;
-              return (
-                <label
-                  key={opt.value}
-                  className="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-frf-forest"
-                >
+              {/* 4. Checkbox Rows (Filmbase bottom toggles) */}
+              <div className="space-y-3 p-4">
+                <label className="flex cursor-pointer items-center justify-between text-xs font-medium text-frf-forest">
+                  <span>Trial Packs Only</span>
                   <input
                     type="checkbox"
-                    checked={checked}
-                    onChange={() =>
-                      setParams({
-                        packaging_type: checked ? null : opt.value,
-                      })
-                    }
-                    className="h-4 w-4 rounded border-frf-forest/30 accent-frf-forest"
+                    checked={params.is_trial_size}
+                    onChange={() => setParams({ is_trial_size: !params.is_trial_size })}
+                    className="h-4 w-4 rounded border-frf-forest/30 accent-frf-terracotta"
                   />
-                  <span>{opt.label}</span>
                 </label>
-              );
-            })}
-          </div>
-        </div>
 
-        {/* 4. Price Range */}
-        <div className="border-t border-frf-forest/10 pt-5">
-          <h3 className="text-[11px] font-bold uppercase tracking-[0.16em] text-frf-forest/55">
-            Price Range
-          </h3>
-          <div className="mt-3 space-y-2">
-            {PRICE_BUCKETS.map((bucket) => {
-              const checked = activePriceKey === bucket.key;
-              return (
-                <label
-                  key={bucket.key}
-                  className="flex cursor-pointer items-center gap-2.5 text-xs font-medium text-frf-forest"
-                >
+                <label className="flex cursor-pointer items-center justify-between text-xs font-medium text-frf-forest">
+                  <span>In Stock Only</span>
                   <input
-                    type="radio"
-                    name="price-range"
-                    checked={checked}
-                    onChange={() =>
-                      setParams({
-                        min_price: bucket.min,
-                        max_price: bucket.max,
-                      })
-                    }
-                    className="h-4 w-4 accent-frf-forest"
+                    type="checkbox"
+                    checked={params.in_stock_only}
+                    onChange={() => setParams({ in_stock_only: !params.in_stock_only })}
+                    className="h-4 w-4 rounded border-frf-forest/30 accent-frf-terracotta"
                   />
-                  <span>{bucket.label}</span>
                 </label>
-              );
-            })}
-          </div>
+              </div>
+
+              {(activeFilterCount > 0 || params.search_query || params.sort_by !== 'featured') && (
+                <div className="p-3.5">
+                  <button
+                    type="button"
+                    onClick={clearAllFilters}
+                    className="flex min-h-9 w-full items-center justify-center rounded-lg border border-frf-terracotta/30 text-xs font-bold text-frf-terracotta transition-colors hover:bg-frf-terracotta hover:text-white"
+                  >
+                    Reset All Filters
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     );
@@ -275,181 +337,158 @@ export function ShopCatalogShell({
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-      {/* Page Title */}
-      <div className="border-b border-frf-forest/10 pb-5">
+      {/* 1. Title + Inline Count Badge (Filmbase style: "Shop Harvests  5 of 5") */}
+      <div className="flex flex-wrap items-center gap-3">
         <h1 className="font-heading text-2xl font-bold text-frf-forest sm:text-3xl">{title}</h1>
-        <p className="mt-1.5 max-w-2xl text-xs leading-relaxed text-frf-forest/70 sm:text-sm">
-          {description}
-        </p>
+        <span className="rounded-full bg-frf-cream px-3 py-1 font-mono text-xs font-semibold text-frf-forest/75">
+          {products.length} of {totalCatalogCount}
+        </span>
       </div>
 
-      {/* Mobile Sticky Filter + Sort Action Bar (< lg) */}
-      <div className="mt-4 flex items-center gap-2.5 lg:hidden">
-        <button
-          type="button"
-          onClick={() => setMobileFiltersOpen(true)}
-          className="inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg border border-frf-forest/18 bg-white px-4 text-xs font-bold text-frf-forest shadow-2xs"
+      {/* 2. Horizontal Category Pill Bar directly under Title */}
+      <div className="no-scrollbar -mx-4 mt-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
+        <Link
+          href="/shop"
+          className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            activeCategorySlug === 'all'
+              ? 'border-frf-forest bg-frf-forest text-white shadow-2xs'
+              : 'border-frf-forest/15 bg-white text-frf-forest/85 hover:border-frf-terracotta hover:text-frf-terracotta'
+          }`}
         >
-          <SlidersHorizontal className="h-4 w-4 text-frf-terracotta" />
-          <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
-        </button>
-
-        <label className="inline-flex min-h-11 flex-1 items-center justify-center rounded-lg border border-frf-forest/18 bg-white px-3 text-xs font-bold text-frf-forest shadow-2xs">
-          <span className="sr-only">Sort products</span>
-          <select
-            value={params.sort_by}
-            onChange={(e) =>
-              setParams({ sort_by: e.target.value as (typeof SORT_BY_VALUES)[number] })
-            }
-            className="w-full bg-transparent text-center text-xs font-bold text-frf-forest focus:outline-none"
-          >
-            <option value="featured">Sort: Featured</option>
-            <option value="price_asc">Price: Low to High</option>
-            <option value="price_desc">Price: High to Low</option>
-            <option value="newest">Newest Harvest</option>
-          </select>
-        </label>
+          All Harvests
+        </Link>
+        {CORE_CATEGORIES.map((c) => {
+          const count = categoryCounts[c.slug] ?? 0;
+          if (count === 0 && activeCategorySlug !== c.slug) return null;
+          const active = activeCategorySlug === c.slug;
+          return (
+            <Link
+              key={c.slug}
+              href={`/collections/${c.slug}`}
+              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+                active
+                  ? 'border-frf-forest bg-frf-forest text-white shadow-2xs'
+                  : 'border-frf-forest/15 bg-white text-frf-forest/85 hover:border-frf-terracotta hover:text-frf-terracotta'
+              }`}
+            >
+              {c.name}
+            </Link>
+          );
+        })}
+        <Link
+          href="/gifting"
+          className="shrink-0 rounded-full border border-frf-forest/15 bg-white px-3.5 py-1.5 text-xs font-semibold text-frf-forest/85 transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
+        >
+          Combos &amp; Gifting
+        </Link>
       </div>
 
-      {/* Main 2-Column E-Commerce Layout: Sticky Left Filter Sidebar + 3-Col Product Grid */}
-      <div className="mt-6 flex items-start gap-7">
-        {/* Desktop Sticky Left Filter Rail */}
-        <aside
-          aria-label="Product filters"
-          className="sticky top-28 hidden w-[252px] shrink-0 rounded-xl border border-frf-forest/10 bg-white p-5 shadow-2xs lg:block"
-        >
-          <div className="mb-4 flex items-center justify-between border-b border-frf-forest/10 pb-3">
-            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-frf-forest">
-              <SlidersHorizontal className="h-3.5 w-3.5 text-frf-terracotta" />
-              Filters
-            </span>
-            {activeFilterCount > 0 && (
-              <button
-                type="button"
-                onClick={clearAllFilters}
-                className="text-[11px] font-bold text-frf-terracotta hover:text-frf-forest"
-              >
-                Clear all
-              </button>
-            )}
-          </div>
-          {renderFilterSections()}
+      {/* 3. Main 2-Column Layout (260px Left Collapsible Cards + Right Search/View Toolbar & Grid) */}
+      <div className="mt-6 flex items-start gap-6">
+        {/* Desktop Sticky Left Sidebar (Sort Card + Filters Card) */}
+        <aside aria-label="Sort and filter products" className="sticky top-24 hidden w-[260px] shrink-0 lg:block">
+          {renderSidebarCards()}
         </aside>
 
-        {/* Right Product Catalog Area */}
+        {/* Right Column: Search Input + Grid/List Toggle + Product Grid */}
         <div className="min-w-0 flex-1">
-          {/* Desktop Results Count + Active Chips + Sort */}
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs font-semibold text-frf-forest/70">
-                Showing <strong className="text-frf-forest">{products.length}</strong>{' '}
-                {products.length === 1 ? 'product' : 'products'}
-              </span>
+          {/* Top Search Bar + Mobile Filters Button + Grid/List Toggle */}
+          <div className="mb-5 flex items-center gap-2.5">
+            {/* Mobile Filter Trigger */}
+            <button
+              type="button"
+              onClick={() => setMobileFiltersOpen(true)}
+              className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-xl border border-frf-forest/15 bg-white px-3.5 text-xs font-bold text-frf-forest shadow-2xs lg:hidden"
+            >
+              <SlidersHorizontal className="h-4 w-4 text-frf-terracotta" />
+              <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}</span>
+            </button>
 
+            {/* Full-Width Filmbase-Style Live Search Input */}
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-frf-forest/45" />
+              <input
+                type="search"
+                value={params.search_query}
+                onChange={(e) => setParams({ search_query: e.target.value || null })}
+                placeholder="Search by product name, spice, village, or batch..."
+                aria-label="Search harvests"
+                className="h-11 w-full rounded-xl border border-frf-forest/12 bg-white pl-10 pr-10 text-sm text-frf-forest shadow-[0_1px_4px_rgba(30,63,50,0.04)] placeholder:text-frf-forest/45 focus:border-frf-forest focus:outline-none"
+              />
               {params.search_query && (
                 <button
                   type="button"
+                  aria-label="Clear search"
                   onClick={() => setParams({ search_query: null })}
-                  className="inline-flex items-center gap-1 rounded-md bg-frf-cream px-2.5 py-1 text-[11px] font-semibold text-frf-forest hover:bg-frf-terracotta/15 hover:text-frf-terracotta"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded p-1 text-frf-forest/45 hover:text-frf-terracotta"
                 >
-                  &ldquo;{params.search_query}&rdquo;
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-
-              {params.shipping_type === 'intl_export' && (
-                <button
-                  type="button"
-                  onClick={() => setParams({ shipping_type: null })}
-                  className="inline-flex items-center gap-1 rounded-md bg-frf-cream px-2.5 py-1 text-[11px] font-semibold text-frf-forest hover:bg-frf-terracotta/15 hover:text-frf-terracotta"
-                >
-                  Export Ready <X className="h-3 w-3" />
-                </button>
-              )}
-
-              {params.is_trial_size && (
-                <button
-                  type="button"
-                  onClick={() => setParams({ is_trial_size: false })}
-                  className="inline-flex items-center gap-1 rounded-md bg-frf-cream px-2.5 py-1 text-[11px] font-semibold text-frf-forest hover:bg-frf-terracotta/15 hover:text-frf-terracotta"
-                >
-                  Trial Packs <X className="h-3 w-3" />
-                </button>
-              )}
-
-              {params.packaging_type && (
-                <button
-                  type="button"
-                  onClick={() => setParams({ packaging_type: null })}
-                  className="inline-flex items-center gap-1 rounded-md bg-frf-cream px-2.5 py-1 text-[11px] font-semibold text-frf-forest hover:bg-frf-terracotta/15 hover:text-frf-terracotta"
-                >
-                  {PACKAGING_OPTIONS.find((o) => o.value === params.packaging_type)?.label ??
-                    params.packaging_type}
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-
-              {activePriceKey !== 'any' && (
-                <button
-                  type="button"
-                  onClick={() => setParams({ min_price: null, max_price: null })}
-                  className="inline-flex items-center gap-1 rounded-md bg-frf-cream px-2.5 py-1 text-[11px] font-semibold text-frf-forest hover:bg-frf-terracotta/15 hover:text-frf-terracotta"
-                >
-                  {PRICE_BUCKETS.find((b) => b.key === activePriceKey)?.label}
-                  <X className="h-3 w-3" />
-                </button>
-              )}
-
-              {activeFilterCount > 1 && (
-                <button
-                  type="button"
-                  onClick={clearAllFilters}
-                  className="text-[11px] font-bold text-frf-terracotta underline underline-offset-2"
-                >
-                  Reset all
+                  <X className="h-4 w-4" />
                 </button>
               )}
             </div>
 
-            <label className="hidden items-center gap-2 rounded-lg border border-frf-forest/15 bg-white px-3 py-2 text-xs font-semibold text-frf-forest lg:inline-flex">
-              <span className="text-frf-forest/55">Sort:</span>
-              <select
-                aria-label="Sort products"
-                value={params.sort_by}
-                onChange={(e) =>
-                  setParams({ sort_by: e.target.value as (typeof SORT_BY_VALUES)[number] })
-                }
-                className="bg-transparent text-xs font-bold text-frf-forest focus:outline-none"
+            {/* Grid / List View Toggle (Filmbase top-right toggle) */}
+            <div
+              role="group"
+              aria-label="Switch product layout"
+              className="hidden h-11 shrink-0 items-center gap-1 rounded-xl border border-frf-forest/12 bg-white p-1 shadow-[0_1px_4px_rgba(30,63,50,0.04)] sm:inline-flex"
+            >
+              <button
+                type="button"
+                aria-label="Grid view"
+                aria-pressed={viewMode === 'grid'}
+                onClick={() => setViewMode('grid')}
+                className={`inline-flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${
+                  viewMode === 'grid'
+                    ? 'bg-frf-terracotta text-white shadow-2xs'
+                    : 'text-frf-forest/60 hover:bg-frf-ivory hover:text-frf-forest'
+                }`}
               >
-                <option value="featured">Featured</option>
-                <option value="price_asc">Price: Low to High</option>
-                <option value="price_desc">Price: High to Low</option>
-                <option value="newest">Newest Harvest</option>
-              </select>
-            </label>
+                <LayoutGrid className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="List view"
+                aria-pressed={viewMode === 'list'}
+                onClick={() => setViewMode('list')}
+                className={`inline-flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${
+                  viewMode === 'list'
+                    ? 'bg-frf-terracotta text-white shadow-2xs'
+                    : 'text-frf-forest/60 hover:bg-frf-ivory hover:text-frf-forest'
+                }`}
+              >
+                <List className="h-4 w-4" />
+              </button>
+            </div>
           </div>
 
-          {/* Product Grid */}
+          {/* Product Grid or List */}
           {products.length === 0 ? (
             <div className="rounded-2xl border border-frf-forest/10 bg-white px-6 py-14 text-center shadow-2xs">
               <h2 className="font-heading text-xl font-bold text-frf-forest">
                 No matching harvests found
               </h2>
               <p className="mt-2 text-xs text-frf-forest/70 sm:text-sm">
-                Try adjusting or clearing one of your filters to see all available village harvests.
+                Try clearing a filter or broadening your price range.
               </p>
               <button
                 type="button"
                 onClick={clearAllFilters}
                 className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-frf-forest px-5 text-xs font-bold text-white hover:bg-frf-terracotta"
               >
-                Clear All Filters
+                Reset Filters
               </button>
+            </div>
+          ) : viewMode === 'list' ? (
+            <div className="space-y-4">
+              {products.map((product) => (
+                <ProductCard key={product.id} product={product} layout="list" />
+              ))}
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
               {products.map((product) => (
-                <ProductCard key={product.id} product={product} />
+                <ProductCard key={product.id} product={product} layout="grid" />
               ))}
             </div>
           )}
@@ -461,40 +500,29 @@ export function ShopCatalogShell({
         <div
           role="dialog"
           aria-modal="true"
-          aria-label="Filter products"
+          aria-label="Sort and filter products"
           className="fixed inset-0 z-50 flex justify-end lg:hidden"
         >
           <div
             className="fixed inset-0 bg-frf-forest/40 backdrop-blur-[2px]"
             onClick={() => setMobileFiltersOpen(false)}
           />
-          <aside className="relative z-10 flex h-full w-[86vw] max-w-sm flex-col bg-white shadow-2xl">
-            <div className="flex items-center justify-between border-b border-frf-forest/12 px-5 py-4">
-              <span className="font-heading text-base font-bold text-frf-forest">Filters</span>
-              <div className="flex items-center gap-3">
-                {activeFilterCount > 0 && (
-                  <button
-                    type="button"
-                    onClick={clearAllFilters}
-                    className="text-xs font-bold text-frf-terracotta"
-                  >
-                    Clear all
-                  </button>
-                )}
-                <button
-                  type="button"
-                  aria-label="Close filters"
-                  onClick={() => setMobileFiltersOpen(false)}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-frf-forest hover:bg-frf-ivory"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
+          <aside className="relative z-10 flex h-full w-[88vw] max-w-sm flex-col bg-frf-ivory shadow-2xl">
+            <div className="flex items-center justify-between border-b border-frf-forest/12 bg-white px-5 py-4">
+              <span className="font-heading text-base font-bold text-frf-forest">
+                Sort &amp; Filters
+              </span>
+              <button
+                type="button"
+                aria-label="Close filters"
+                onClick={() => setMobileFiltersOpen(false)}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-frf-forest hover:bg-frf-ivory"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-5 py-5">
-              {renderFilterSections(() => setMobileFiltersOpen(false))}
-            </div>
+            <div className="flex-1 overflow-y-auto p-4">{renderSidebarCards()}</div>
 
             <div className="border-t border-frf-forest/12 bg-white p-4">
               <button
@@ -502,7 +530,7 @@ export function ShopCatalogShell({
                 onClick={() => setMobileFiltersOpen(false)}
                 className="flex min-h-11 w-full items-center justify-center rounded-lg bg-frf-forest text-xs font-bold text-white hover:bg-frf-terracotta"
               >
-                Show {products.length} {products.length === 1 ? 'Product' : 'Products'}
+                Show {products.length} of {totalCatalogCount} Harvests
               </button>
             </div>
           </aside>

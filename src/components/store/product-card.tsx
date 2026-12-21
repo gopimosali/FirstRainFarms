@@ -9,7 +9,13 @@ import { formatInrFromPaise } from '@/lib/tax/gst';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
 import { useDeliveryContextStore } from '@/stores/delivery-context-store';
 
-export function ProductCard({ product }: { product: StorefrontProduct }) {
+export function ProductCard({
+  product,
+  layout = 'grid',
+}: {
+  product: StorefrontProduct;
+  layout?: 'grid' | 'list';
+}) {
   const [selectedVariantId, setSelectedVariantId] = useState(product.variants[0]?.id ?? '');
   const [justAdded, setJustAdded] = useState(false);
   const destinationCountry = useDeliveryContextStore((s) => s.destination_country_code);
@@ -39,6 +45,129 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
     setJustAdded(true);
     openDrawer();
     setTimeout(() => setJustAdded(false), 1200);
+  }
+
+  if (layout === 'list') {
+    return (
+      <article className="group flex flex-col gap-4 overflow-hidden rounded-xl border border-frf-forest/10 bg-white p-3.5 shadow-[0_2px_8px_rgba(30,63,50,0.04)] transition-all hover:border-frf-forest/25 hover:shadow-md sm:flex-row sm:items-center sm:p-4">
+        <Link
+          href={`/products/${product.slug}?variant_sku=${encodeURIComponent(selectedVariant.sku)}`}
+          className="relative aspect-[4/3] w-full shrink-0 overflow-hidden rounded-lg bg-frf-cream/55 sm:aspect-[4/5] sm:w-32"
+        >
+          <Image
+            src={selectedVariant.imageUrl ?? product.imageUrls[0] ?? '/brand/banners/hero-banner.webp'}
+            alt={product.title}
+            fill
+            quality={90}
+            sizes="140px"
+            className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+          />
+          {savingsPct > 0 && (
+            <span className="absolute left-2 top-2 rounded-md bg-frf-terracotta px-1.5 py-0.5 text-[10px] font-bold text-white">
+              {savingsPct}% OFF
+            </span>
+          )}
+        </Link>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2 text-[11px]">
+            <span className="inline-flex items-center gap-1 font-medium text-frf-forest/65">
+              <MapPin className="h-3 w-3 text-frf-terracotta" />
+              {product.villageOrigin}
+            </span>
+            <span className="inline-flex items-center gap-0.5 font-semibold text-frf-forest">
+              <Star className="h-3 w-3 fill-frf-ochre text-frf-ochre" />
+              4.9
+            </span>
+            {product.isExportEligible && (
+              <span className="inline-flex items-center gap-1 rounded bg-frf-cream px-1.5 py-0.5 text-[10px] font-semibold text-frf-forest">
+                <Globe className="h-2.5 w-2.5 text-frf-terracotta" />
+                Export Ready
+              </span>
+            )}
+            {activeBatch && (
+              <Link
+                href={`/batch/${activeBatch.batchCode}`}
+                className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-frf-sage hover:text-frf-terracotta"
+              >
+                <QrCode className="h-3 w-3" />
+                {activeBatch.batchCode}
+              </Link>
+            )}
+          </div>
+
+          <Link
+            href={`/products/${product.slug}?variant_sku=${encodeURIComponent(selectedVariant.sku)}`}
+            className="mt-1 block font-heading text-lg font-bold text-frf-forest hover:text-frf-terracotta"
+          >
+            {product.title}
+          </Link>
+          <p className="mt-1 line-clamp-2 text-xs text-frf-forest/70">{product.subtitle}</p>
+
+          {product.variants.length > 1 && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {product.variants.map((v) => {
+                const active = v.id === selectedVariant.id;
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    onClick={() => setSelectedVariantId(v.id)}
+                    className={`min-h-7 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
+                      active
+                        ? 'border-frf-forest bg-frf-forest text-white'
+                        : 'border-frf-forest/15 bg-frf-ivory/70 text-frf-forest hover:border-frf-terracotta'
+                    }`}
+                  >
+                    {v.label
+                      .replace(' (Leak-Proof)', '')
+                      .replace(' Glass Jar', '')
+                      .replace(' Export Food-Grade Tin', ' Tin')}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        <div className="flex shrink-0 items-center justify-between gap-3 border-t border-frf-forest/10 pt-3 sm:w-44 sm:flex-col sm:items-end sm:border-l sm:border-t-0 sm:pl-4 sm:pt-0">
+          <div className="sm:text-right">
+            <div className="flex items-baseline gap-1.5 sm:justify-end">
+              <span className="text-lg font-bold tabular-nums text-frf-forest">
+                {formatInrFromPaise(selectedVariant.salePricePaise)}
+              </span>
+              {savingsPaise > 0 && (
+                <span className="text-xs tabular-nums text-frf-forest/45 line-through">
+                  {formatInrFromPaise(selectedVariant.mrpPaise)}
+                </span>
+              )}
+            </div>
+            {savingsPaise > 0 && (
+              <span className="inline-block rounded bg-frf-sage/12 px-1.5 py-0.5 text-[10px] font-bold text-frf-sage">
+                Save {formatInrFromPaise(savingsPaise)}
+              </span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            disabled={isBlockedInCountry || availableQty <= 0}
+            onClick={handleQuickAdd}
+            className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-frf-forest px-4 text-xs font-bold text-white transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/30 sm:w-full"
+          >
+            {justAdded ? (
+              <>
+                <Check className="h-3.5 w-3.5" /> Added
+              </>
+            ) : (
+              <>
+                <ShoppingBag className="h-3.5 w-3.5" /> Add to Cart
+              </>
+            )}
+          </button>
+        </div>
+      </article>
+    );
   }
 
   return (
@@ -82,7 +211,6 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
 
       {/* Rich E-Commerce Product Info */}
       <div className="flex flex-1 flex-col p-4">
-        {/* Origin + Rating Row */}
         <div className="flex items-center justify-between gap-2 text-[11px]">
           <span className="inline-flex items-center gap-1 truncate font-medium text-frf-forest/65">
             <MapPin className="h-3 w-3 shrink-0 text-frf-terracotta" />
@@ -94,7 +222,6 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
           </span>
         </div>
 
-        {/* Title */}
         <Link
           href={`/products/${product.slug}?variant_sku=${encodeURIComponent(selectedVariant.sku)}`}
           className="mt-1.5 font-heading text-[16px] font-bold leading-snug text-frf-forest transition-colors hover:text-frf-terracotta"
@@ -102,12 +229,10 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
           {product.title}
         </Link>
 
-        {/* Key Craft / Purity Summary */}
         <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-frf-forest/70">
           {product.subtitle}
         </p>
 
-        {/* Freshness & QR Batch Indicator */}
         {activeBatch && (
           <div className="mt-2.5 flex items-center gap-1.5 text-[11px] text-frf-sage">
             <span className="h-1.5 w-1.5 rounded-full bg-frf-sage" />
@@ -123,7 +248,6 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
           </div>
         )}
 
-        {/* Pack-Size Selector */}
         {product.variants.length > 1 ? (
           <div className="mt-3 flex flex-wrap gap-1.5">
             {product.variants.map((v) => {
@@ -152,7 +276,6 @@ export function ProductCard({ product }: { product: StorefrontProduct }) {
           <p className="mt-3 text-xs font-medium text-frf-forest/65">{selectedVariant.label}</p>
         )}
 
-        {/* Price + Savings + Add to Cart */}
         <div className="mt-auto pt-4">
           <div className="flex items-center justify-between gap-2 border-t border-frf-forest/10 pt-3">
             <div className="flex items-baseline gap-1.5">

@@ -16,114 +16,20 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { type FormEvent, Suspense, useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { type FormEvent, useEffect, useState } from 'react';
 import { getCopy, SUPPORTED_LOCALES } from '@/lib/i18n/translations';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
 import { useDeliveryContextStore } from '@/stores/delivery-context-store';
 import { LanguageSelector } from './language-selector';
 
-function HeaderSearchInput({
-  initialQuery,
-  onSearch,
-  compact = false,
-  autoFocus = false,
-}: {
-  initialQuery: string;
-  onSearch: (nextValue: string) => void;
-  compact?: boolean;
-  autoFocus?: boolean;
-}) {
-  const [query, setQuery] = useState(initialQuery);
-
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    onSearch(query);
-  }
-
-  return (
-    <form onSubmit={handleSubmit} className={compact ? 'w-full' : 'hidden max-w-lg flex-1 lg:block'}>
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-frf-forest/45" />
-        <input
-          type="search"
-          autoFocus={autoFocus}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search A2 cow ghee, groundnut oil, turmeric, pickles, millets..."
-          aria-label="Search products"
-          className="h-10 w-full rounded-lg border border-frf-forest/18 bg-frf-ivory/80 pl-10 pr-24 text-xs text-frf-forest placeholder:text-frf-forest/45 transition-colors focus:border-frf-forest focus:bg-white focus:outline-none sm:text-xs"
-        />
-        {query && (
-          <button
-            type="button"
-            aria-label="Clear search"
-            onClick={() => {
-              setQuery('');
-              onSearch('');
-            }}
-            className="absolute right-[68px] top-1/2 -translate-y-1/2 rounded p-1 text-frf-forest/45 hover:text-frf-terracotta"
-          >
-            <X className="h-3.5 w-3.5" />
-          </button>
-        )}
-        <button
-          type="submit"
-          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-md bg-frf-cream px-2.5 py-1 text-[11px] font-semibold text-frf-forest transition-colors hover:bg-frf-forest hover:text-white"
-        >
-          Search
-        </button>
-      </div>
-    </form>
-  );
-}
-
-function SyncedHeaderSearch({
-  pathname,
-  compact = false,
-  autoFocus = false,
-  onSubmitted,
-}: {
-  pathname: string;
-  compact?: boolean;
-  autoFocus?: boolean;
-  onSubmitted?: () => void;
-}) {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const urlQuery = searchParams.get('search_query') ?? '';
-
-  function navigateWithQuery(nextValue: string) {
-    const trimmed = nextValue.trim();
-    const isCatalogPath = pathname === '/shop' || pathname.startsWith('/collections/');
-    const basePath = isCatalogPath ? pathname : '/shop';
-    const nextParams = new URLSearchParams(isCatalogPath ? searchParams.toString() : '');
-    if (trimmed) {
-      nextParams.set('search_query', trimmed);
-    } else {
-      nextParams.delete('search_query');
-    }
-    const qs = nextParams.toString();
-    router.push(qs ? `${basePath}?${qs}` : basePath);
-    onSubmitted?.();
-  }
-
-  return (
-    <HeaderSearchInput
-      key={`${pathname}:${urlQuery}`}
-      initialQuery={urlQuery}
-      onSearch={navigateWithQuery}
-      compact={compact}
-      autoFocus={autoFocus}
-    />
-  );
-}
-
 export function StoreHeader() {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [quickSearchOpen, setQuickSearchOpen] = useState(false);
+  const [quickQuery, setQuickQuery] = useState('');
 
   const { language, setLanguage } = useDeliveryContextStore();
   const openDrawer = useCartDrawerStore((s) => s.openDrawer);
@@ -131,8 +37,8 @@ export function StoreHeader() {
   const subtotalPaise = useCartDrawerStore((s) => s.getSubtotalPaise());
 
   const copy = getCopy(language);
+  const isCatalogPage = pathname === '/shop' || pathname.startsWith('/collections/');
 
-  // Clean 2-Zone Primary Navigation (Zero dropdowns, zero duplicate category links)
   const discoveryLinks = [
     { href: '/shop', label: 'Shop', icon: Store },
     { href: '/seasonal', label: 'Seasonal', icon: Leaf },
@@ -149,12 +55,20 @@ export function StoreHeader() {
     function handleEscape(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         setMobileMenuOpen(false);
-        setMobileSearchOpen(false);
+        setQuickSearchOpen(false);
       }
     }
     document.addEventListener('keydown', handleEscape);
     return () => document.removeEventListener('keydown', handleEscape);
   }, []);
+
+  function handleQuickSearch(e: FormEvent) {
+    e.preventDefault();
+    const q = quickQuery.trim();
+    setQuickSearchOpen(false);
+    setQuickQuery('');
+    router.push(q ? `/shop?search_query=${encodeURIComponent(q)}` : '/shop');
+  }
 
   function isLinkActive(href: string) {
     if (href === '/shop') {
@@ -173,10 +87,11 @@ export function StoreHeader() {
         Free India delivery above ₹999 · QR-traced fresh batches · Worldwide dispatch every Friday
       </div>
 
-      {/* Main Row: Logo + Single Synced Search Bar + Mobile 1-Tap Search + Account + Cart */}
+      {/* Sleek Single-Row Header: Logo | 2-Zone Nav | Quick Search + Language + Account + Cart */}
       <div className="border-b border-frf-forest/10">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-2 px-3 sm:h-[66px] sm:gap-3 sm:px-6 lg:px-8">
-          <div className="flex shrink-0 items-center gap-1.5">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-3 sm:h-[68px] sm:px-6 lg:px-8">
+          {/* Left: Mobile Menu + Logo + Primary Nav (Desktop) */}
+          <div className="flex items-center gap-2 lg:gap-8">
             <button
               type="button"
               aria-label="Open menu"
@@ -186,7 +101,7 @@ export function StoreHeader() {
               <Menu className="h-5 w-5" />
             </button>
 
-            <Link href="/" className="flex items-center">
+            <Link href="/" className="flex shrink-0 items-center">
               <Image
                 src="/brand/logos/logo-horizontal-light.webp"
                 alt="First Rain Farms"
@@ -196,27 +111,64 @@ export function StoreHeader() {
                 className="h-8 w-auto sm:h-10"
               />
             </Link>
+
+            <nav aria-label="Primary navigation" className="hidden items-center gap-6 lg:flex">
+              {discoveryLinks.map((item) => {
+                const active = isLinkActive(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? 'page' : undefined}
+                    className={`relative whitespace-nowrap py-1 text-[13px] transition-colors ${
+                      active
+                        ? 'font-bold text-frf-terracotta'
+                        : 'font-semibold text-frf-forest hover:text-frf-terracotta'
+                    }`}
+                  >
+                    {item.label}
+                    {active && (
+                      <span className="absolute inset-x-0 -bottom-1 h-0.5 rounded-full bg-frf-terracotta" />
+                    )}
+                  </Link>
+                );
+              })}
+            </nav>
           </div>
 
-          <Suspense
-            fallback={
-              <div className="hidden h-10 max-w-lg flex-1 rounded-lg border border-frf-forest/12 bg-frf-ivory/60 lg:block" />
-            }
-          >
-            <SyncedHeaderSearch pathname={pathname} />
-          </Suspense>
+          {/* Right: Support Links + Quick Search (hidden on /shop where full search lives) + Language + Account + Cart */}
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
+            <div className="mr-1 hidden items-center gap-4 border-r border-frf-forest/12 pr-4 xl:flex">
+              {supportLinks.map((item) => {
+                const active = isLinkActive(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={active ? 'page' : undefined}
+                    className={`whitespace-nowrap text-xs transition-colors ${
+                      active
+                        ? 'font-bold text-frf-terracotta'
+                        : 'font-medium text-frf-forest/70 hover:text-frf-terracotta'
+                    }`}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </div>
 
-          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
-            {/* Mobile 1-Tap Search Toggle */}
-            <button
-              type="button"
-              aria-label="Toggle product search"
-              aria-expanded={mobileSearchOpen}
-              onClick={() => setMobileSearchOpen((v) => !v)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-frf-forest hover:bg-frf-ivory lg:hidden"
-            >
-              {mobileSearchOpen ? <X className="h-5 w-5" /> : <Search className="h-5 w-5" />}
-            </button>
+            {!isCatalogPage && (
+              <button
+                type="button"
+                aria-label="Search harvests"
+                aria-expanded={quickSearchOpen}
+                onClick={() => setQuickSearchOpen((v) => !v)}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-frf-forest/15 text-frf-forest transition-colors hover:border-frf-forest hover:bg-frf-ivory"
+              >
+                {quickSearchOpen ? <X className="h-4 w-4" /> : <Search className="h-4 w-4" />}
+              </button>
+            )}
 
             <div className="sm:hidden">
               <LanguageSelector compact />
@@ -227,10 +179,11 @@ export function StoreHeader() {
 
             <Link
               href="/account"
+              aria-label="Account"
               className="hidden h-10 items-center gap-1.5 rounded-lg border border-frf-forest/15 px-3 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-forest hover:bg-frf-ivory sm:inline-flex"
             >
               <User className="h-4 w-4 text-frf-terracotta" />
-              <span>Account</span>
+              <span className="hidden md:inline">Account</span>
             </Link>
 
             <button
@@ -250,76 +203,31 @@ export function StoreHeader() {
           </div>
         </div>
 
-        {/* Mobile Expandable Instant Search Bar */}
-        {mobileSearchOpen && (
-          <div className="border-t border-frf-forest/10 bg-white px-4 py-2.5 lg:hidden">
-            <Suspense fallback={<div className="h-10 rounded-lg bg-frf-ivory" />}>
-              <SyncedHeaderSearch
-                pathname={pathname}
-                compact
-                autoFocus
-                onSubmitted={() => setMobileSearchOpen(false)}
-              />
-            </Suspense>
+        {/* Clean Expandable Quick-Search Bar (Only on non-shop pages — zero duplication on /shop!) */}
+        {!isCatalogPage && quickSearchOpen && (
+          <div className="border-t border-frf-forest/10 bg-frf-ivory/75 px-4 py-3">
+            <form onSubmit={handleQuickSearch} className="mx-auto max-w-2xl">
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-frf-forest/45" />
+                <input
+                  type="search"
+                  autoFocus
+                  value={quickQuery}
+                  onChange={(e) => setQuickQuery(e.target.value)}
+                  placeholder="Search A2 cow ghee, groundnut oil, turmeric, pickles, millets..."
+                  className="h-11 w-full rounded-xl border border-frf-forest/18 bg-white pl-10 pr-24 text-sm text-frf-forest focus:border-frf-forest focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg bg-frf-forest px-3.5 py-1.5 text-xs font-bold text-white hover:bg-frf-terracotta"
+                >
+                  Search
+                </button>
+              </div>
+            </form>
           </div>
         )}
       </div>
-
-      {/* Desktop 2-Zone Primary Nav: Discovery (Left) + Order Support (Right) */}
-      <nav
-        aria-label="Main navigation"
-        className="hidden border-b border-frf-forest/10 bg-white lg:block"
-      >
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-8">
-          <ul className="flex items-center gap-8">
-            {discoveryLinks.map((item) => {
-              const active = isLinkActive(item.href);
-              return (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    aria-current={active ? 'page' : undefined}
-                    className={`relative block py-2.5 text-[13px] transition-colors ${
-                      active
-                        ? 'font-bold text-frf-terracotta'
-                        : 'font-semibold text-frf-forest hover:text-frf-terracotta'
-                    }`}
-                  >
-                    {item.label}
-                    {active && (
-                      <span className="absolute inset-x-0 bottom-0 h-0.5 bg-frf-terracotta" />
-                    )}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-
-          <ul className="flex items-center gap-6">
-            {supportLinks.map((item) => {
-              const active = isLinkActive(item.href);
-              return (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    aria-current={active ? 'page' : undefined}
-                    className={`relative block py-2.5 text-xs transition-colors ${
-                      active
-                        ? 'font-bold text-frf-terracotta'
-                        : 'font-medium text-frf-forest/70 hover:text-frf-terracotta'
-                    }`}
-                  >
-                    {item.label}
-                    {active && (
-                      <span className="absolute inset-x-0 bottom-0 h-0.5 bg-frf-terracotta" />
-                    )}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      </nav>
 
       {/* Mobile Drawer Menu */}
       {mobileMenuOpen && (
