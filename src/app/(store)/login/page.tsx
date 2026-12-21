@@ -1,6 +1,5 @@
 'use client';
 
-import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Script from 'next/script';
 import { ArrowRight, Lock, Phone, ShieldCheck } from 'lucide-react';
@@ -36,6 +35,7 @@ export default function LoginPage() {
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileReady, setTurnstileReady] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
@@ -122,6 +122,32 @@ export default function LoginPage() {
       setError('Network error verifying OTP.');
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleGoogleSignIn() {
+    setError(null);
+    setGoogleLoading(true);
+    try {
+      const res = await fetch('/api/auth/sign-in/social', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          provider: 'google',
+          callbackURL: '/account',
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { url?: string; message?: string; error?: string };
+      if (!res.ok || !data.url) {
+        setError(data.message ?? data.error ?? 'Could not start Google sign-in. Please try again.');
+        setGoogleLoading(false);
+        return;
+      }
+      window.location.href = data.url;
+    } catch {
+      setError('Network error starting Google sign-in.');
+      setGoogleLoading(false);
     }
   }
 
@@ -229,12 +255,16 @@ export default function LoginPage() {
           <span className="h-px flex-1 bg-frf-forest/15" />
         </div>
 
-        <Link
-          href="/api/auth/sign-in/social?provider=google&callbackURL=/account"
-          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-frf-forest/25 bg-white px-6 text-sm font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
+        <button
+          type="button"
+          disabled={googleLoading}
+          onClick={handleGoogleSignIn}
+          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-frf-forest/25 bg-white px-6 text-sm font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta disabled:opacity-60"
         >
-          Continue with Google (Customers, Staff &amp; Farmers)
-        </Link>
+          {googleLoading
+            ? 'Redirecting to Google…'
+            : 'Continue with Google (Customers, Staff & Farmers)'}
+        </button>
 
         <p className="mt-5 flex items-center justify-center gap-1.5 text-[11px] text-frf-forest/65">
           <ShieldCheck className="h-3.5 w-3.5 text-frf-sage" />

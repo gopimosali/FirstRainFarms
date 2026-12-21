@@ -36,7 +36,7 @@ export async function POST(request: Request) {
       {
         error: 'Please re-authenticate with Google to complete step-up verification.',
         code: 'REAUTH_REQUIRED',
-        reauth_url: '/api/auth/sign-in/social?provider=google&callbackURL=/admin/orders',
+        reauth_url: '/login?next=/admin/orders',
       },
       { status: 403 },
     );
