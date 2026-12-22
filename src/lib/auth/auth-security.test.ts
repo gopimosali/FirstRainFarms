@@ -40,10 +40,10 @@ describe('Auth, Phone-Only Email Guard, RBAC & R2 Upload Security', () => {
 
   it('enforces least-privilege separation across role templates', () => {
     expect(ALL_PERMISSIONS.size).toBe(21);
-    expect(new Set(ROLE_TEMPLATES.super_admin.permissions).size).toBe(ALL_PERMISSIONS.size);
+    expect(new Set(ROLE_TEMPLATES.super_admin?.permissions ?? []).size).toBe(ALL_PERMISSIONS.size);
 
     // Vendors must never receive global taxonomy, settings, payment verification, or customer directory keys
-    const vendorPerms = new Set(ROLE_TEMPLATES.vendor.permissions);
+    const vendorPerms = new Set(ROLE_TEMPLATES.vendor?.permissions ?? []);
     expect(vendorPerms.has(PERMISSIONS.MEDIA_MANAGE)).toBe(true);
     expect(vendorPerms.has(PERMISSIONS.CATEGORIES_MANAGE)).toBe(false);
     expect(vendorPerms.has(PERMISSIONS.SETTINGS_MANAGE)).toBe(false);
@@ -52,7 +52,7 @@ describe('Auth, Phone-Only Email Guard, RBAC & R2 Upload Security', () => {
     expect(vendorPerms.has(PERMISSIONS.PRODUCTS_APPROVE)).toBe(false);
 
     // Warehouse fulfillment staff can pack/dispatch, but cannot verify manual UPI payments or edit store settings
-    const fulfillPerms = new Set(ROLE_TEMPLATES.fulfillment_staff.permissions);
+    const fulfillPerms = new Set(ROLE_TEMPLATES.fulfillment_staff?.permissions ?? []);
     expect(fulfillPerms.has(PERMISSIONS.ORDERS_FULFILL)).toBe(true);
     expect(fulfillPerms.has(PERMISSIONS.PAYMENTS_VERIFY)).toBe(false);
     expect(fulfillPerms.has(PERMISSIONS.SETTINGS_MANAGE)).toBe(false);
