@@ -91,7 +91,7 @@ export async function createStaffInvitationAction(formData: FormData) {
         .returning();
 
       return {
-        data: { id: invite!.id },
+        data: { id: invite!.id, email: input.email.toLowerCase() },
         audit: {
           action: 'STAFF_INVITATION_CREATED',
           entityType: 'INVITATION',
@@ -108,6 +108,7 @@ export async function createStaffInvitationAction(formData: FormData) {
 
   if (result.ok) {
     revalidatePath('/admin/staff');
+    redirect(`/admin/staff?invited=${encodeURIComponent(result.data.email)}`);
   }
 }
 

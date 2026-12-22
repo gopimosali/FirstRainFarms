@@ -1,17 +1,23 @@
 import { desc, eq, sql } from 'drizzle-orm';
-import { ArrowRight, UserPlus } from 'lucide-react';
+import { ArrowRight, CheckCircle2, UserPlus } from 'lucide-react';
 import Link from 'next/link';
 import {
   ConsolePageHeader,
   StatusBadge,
 } from '@/components/console/ConsolePrimitives';
 import { requirePermission } from '@/lib/auth/guards';
+import { ALL_PERMISSIONS, ROLE_TEMPLATES } from '@/lib/auth/permissions';
 import { getDb, schema } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminStaffPage() {
+export default async function AdminStaffPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ invited?: string }>;
+}) {
   await requirePermission('users:manage');
+  const sp = await searchParams;
   const db = getDb();
 
   const [staffMembers, invites] = await Promise.all([
@@ -35,23 +41,32 @@ export default async function AdminStaffPage() {
     <div className="space-y-6">
       <ConsolePageHeader
         title="Team & Access Control"
-        description="Manage privileged internal staff & vendor accounts via verified Google OAuth invites and granular permission_user keys."
+        description="Invite team members or village vendors by Google email and control exactly what each person can view or edit."
         actions={
           <Link
             href="/admin/staff/invite"
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-frf-forest px-3.5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
           >
             <UserPlus className="h-4 w-4" />
-            Invite Staff / Vendor
+            Invite Member / Vendor
           </Link>
         }
       />
 
-      {/* Active Privileged Accounts */}
+      {sp.invited && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-900">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+          Invite created for <strong>{sp.invited}</strong> (valid for 7 days). Ask them to sign in
+          with Google at <code className="rounded bg-white px-1">/login</code> to activate their
+          access.
+        </div>
+      )}
+
+      {/* Active Team & Vendor Accounts */}
       <section className="overflow-hidden rounded-xl border border-frf-forest/12 bg-white shadow-2xs">
         <div className="border-b border-frf-forest/10 px-4 py-3">
           <h2 className="font-heading text-sm font-bold text-frf-forest">
-            Active Privileged Accounts ({staffMembers.length})
+            Active Team &amp; Vendor Accounts ({staffMembers.length})
           </h2>
         </div>
         <div className="overflow-x-auto">
@@ -60,7 +75,7 @@ export default async function AdminStaffPage() {
               <tr>
                 <th className="px-4 py-2.5">Name</th>
                 <th className="px-4 py-2.5">Google Email</th>
-                <th className="px-4 py-2.5">Scope</th>
+                <th className="px-4 py-2.5">Account Type</th>
                 <th className="px-4 py-2.5 text-right">Permissions</th>
                 <th className="px-4 py-2.5">Status</th>
                 <th className="px-4 py-2.5 text-right">Manage</th>
@@ -74,15 +89,17 @@ export default async function AdminStaffPage() {
                   <td className="px-4 py-3">
                     {u.vendorId ? (
                       <span className="rounded bg-frf-cream px-2 py-0.5 text-[10px] font-bold text-frf-terracotta">
-                        Vendor Scoped
+                        Vendor Account
                       </span>
                     ) : (
                       <span className="rounded bg-frf-forest/10 px-2 py-0.5 text-[10px] font-bold text-frf-forest">
-                        Internal Staff / Admin
+                        Team / Admin
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-3 text-right font-mono font-bold">{u.permCount} / 15</td>
+                  <td className="px-4 py-3 text-right font-mono font-bold">
+                    {u.permCount} / {ALL_PERMISSIONS.size}
+                  </td>
                   <td className="px-4 py-3">
                     <StatusBadge status={u.status} />
                   </td>
@@ -117,8 +134,8 @@ export default async function AdminStaffPage() {
             <thead className="border-b border-frf-forest/10 bg-frf-cream/55 text-[11px] font-semibold uppercase text-frf-forest/65">
               <tr>
                 <th className="px-4 py-2.5">Invited Email</th>
-                <th className="px-4 py-2.5">Role Template</th>
-                <th className="px-4 py-2.5">Expires</th>
+                <th className="px-4 py-2.5">Role</th>
+                <th className="px-4 py-2.5">Expires On</th>
                 <th className="px-4 py-2.5">Status</th>
               </tr>
             </thead>
@@ -133,7 +150,9 @@ export default async function AdminStaffPage() {
                 invites.map((inv) => (
                   <tr key={inv.id}>
                     <td className="px-4 py-2.5 font-medium">{inv.email}</td>
-                    <td className="px-4 py-2.5 font-mono text-[11px]">{inv.templateSlug}</td>
+                    <td className="px-4 py-2.5 text-xs font-medium text-frf-forest">
+                      {ROLE_TEMPLATES[inv.templateSlug]?.label ?? inv.templateSlug}
+                    </td>
                     <td className="px-4 py-2.5 font-mono text-[11px]">
                       {inv.expiresAt.toISOString().slice(0, 10)}
                     </td>

@@ -36,10 +36,10 @@ export default async function AdminInviteStaffPage({
   return (
     <div className="space-y-6">
       <ConsolePageHeader
-        title="Invite Staff Member or Village Producer"
-        description="Privileged access requires a verified Google OAuth email matching an active 7-day invitation. Phone OTP accounts are blocked from staff elevation."
+        title="Invite Team Member or Vendor"
+        description="Pre-approve a Google email and pick their role. Once invited, they sign in with Google to activate access."
         backHref="/admin/staff"
-        backLabel="Back to Staff & Permissions"
+        backLabel="Back to Team & Access"
       />
 
       <form
@@ -49,7 +49,7 @@ export default async function AdminInviteStaffPage({
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <label className="mb-1 block font-semibold text-frf-forest">
-              Verified Google Email Address *
+              Google Email Address *
             </label>
             <input
               required
@@ -58,9 +58,13 @@ export default async function AdminInviteStaffPage({
               placeholder="teammate@gmail.com"
               className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 text-sm"
             />
+            <p className="mt-1 text-[11px] text-frf-forest/60">
+              Team members and vendors must sign in with Google (phone-only logins cannot access the
+              console).
+            </p>
           </div>
           <div>
-            <label className="mb-1 block font-semibold text-frf-forest">Role Template *</label>
+            <label className="mb-1 block font-semibold text-frf-forest">Role *</label>
             <select
               name="template_slug"
               defaultValue={sp.vendor ? 'vendor' : 'order_manager'}
@@ -71,7 +75,7 @@ export default async function AdminInviteStaffPage({
                 if (!tpl) return null;
                 return (
                   <option key={slug} value={slug}>
-                    {tpl.label} ({tpl.permissions.length} perms)
+                    {tpl.label} ({tpl.permissions.length} permissions)
                   </option>
                 );
               })}
@@ -79,14 +83,14 @@ export default async function AdminInviteStaffPage({
           </div>
           <div>
             <label className="mb-1 block font-semibold text-frf-forest">
-              Vendor Row Scope (Required only for Vendor role)
+              Farm / Vendor Account (Only for Vendor role)
             </label>
             <select
               name="vendor_id"
               defaultValue={sp.vendor ?? ''}
               className="h-10 w-full rounded-lg border border-frf-forest/20 bg-white px-2.5"
             >
-              <option value="">Internal Platform Staff (No vendor scope)</option>
+              <option value="">None — First Rain Team Member</option>
               {vendors.map((v) => (
                 <option key={v.id} value={v.id}>
                   {v.name}
@@ -97,7 +101,7 @@ export default async function AdminInviteStaffPage({
         </div>
 
         <div className="rounded-lg bg-frf-cream/55 p-3.5">
-          <p className="font-bold text-frf-forest">Available Role Templates</p>
+          <p className="font-bold text-frf-forest">What Each Role Can Do</p>
           <ul className="mt-2 grid gap-1.5 sm:grid-cols-2">
             {primaryTemplates.map((slug) => {
               const tpl = ROLE_TEMPLATES[slug];
@@ -111,12 +115,16 @@ export default async function AdminInviteStaffPage({
           </ul>
         </div>
 
-        <div className="flex justify-end border-t border-frf-forest/10 pt-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-frf-forest/10 pt-4">
+          <p className="text-[11px] text-frf-forest/65">
+            Invites expire automatically after 7 days if unused. Ask them to sign in with Google at{' '}
+            <code className="rounded bg-frf-cream px-1">/login</code>.
+          </p>
           <button
             type="submit"
             className="h-10 rounded-lg bg-frf-forest px-5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
           >
-            Create 7-Day Invitation
+            Create Invite
           </button>
         </div>
       </form>
