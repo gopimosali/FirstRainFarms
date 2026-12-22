@@ -38,7 +38,7 @@ export const metadata: Metadata = {
     title: 'Our Villages — First Rain Farms',
     description:
       'Every village has a story. Explore traditional Indian food practices, farming communities, and transparent batch traceability.',
-    images: [{ url: '/brand/story/village-first-rain-hero-v2.webp', width: 1344, height: 756 }],
+    images: [{ url: '/brand/story/village-monsoon-clouds.webp', width: 1344, height: 756 }],
   },
 };
 
@@ -271,8 +271,8 @@ export default async function OurVillagesPage() {
       <header className="relative overflow-hidden bg-frf-forest-deep text-frf-cream">
         <div className="relative min-h-[76vh] w-full sm:min-h-[82vh] lg:min-h-[86vh]">
           <Image
-            src="/brand/story/village-first-rain-hero-v2.webp"
-            alt="First monsoon rain falling from layered clouds onto sunlit Indian village farmland, wet terracotta soil furrows, coconut palms, and a tiled village home"
+            src="/brand/story/village-monsoon-clouds.webp"
+            alt="Layered monsoon rain clouds gathering over sunlit Indian village farmland, wet terracotta soil furrows, coconut palms, and a tiled village home"
             fill
             priority
             quality={92}
