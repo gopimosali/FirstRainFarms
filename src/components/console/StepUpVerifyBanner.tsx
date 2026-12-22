@@ -25,7 +25,7 @@ export function StepUpVerifyBanner({ returnPath }: { returnPath: string }) {
         return;
       }
       if (json.code === 'REAUTH_REQUIRED') {
-        window.location.href = `/login?next=${encodeURIComponent(returnPath)}`;
+        router.push(`/login?next=${encodeURIComponent(returnPath)}`);
         return;
       }
       setStatusMsg(json.error ?? 'Verification failed. Please sign in with Google again.');
