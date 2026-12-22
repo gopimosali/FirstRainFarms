@@ -148,6 +148,13 @@ export async function requireVendorScope(
   return { session, vendorId: session.user.vendorId! };
 }
 
+export async function requireAnyVendorScope(
+  required: Permission[],
+): Promise<{ session: SessionWithPermissions; vendorId: string }> {
+  const session = await requireSessionWith(required, 'vendor');
+  return { session, vendorId: session.user.vendorId! };
+}
+
 /**
  * S11: Versioned, expiring, rotation-ready HMAC-SHA256 guest cookie format:
  *   v1.<kid>.<expEpochSec>.<base64urlPayload>.<hmac>

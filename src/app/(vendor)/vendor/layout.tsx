@@ -12,7 +12,7 @@ export default async function VendorLayout({ children }: { children: React.React
   const session = await getFreshSessionWithPermissions().catch(() => null);
   if (!session) redirect('/login');
 
-  if (!session.user.vendorId || !session.permissions.has('orders:read')) {
+  if (!session.user.vendorId || session.permissions.size === 0) {
     return (
       <div className="mx-auto max-w-lg px-4 py-20 text-center">
         <h1 className="font-heading text-2xl font-bold text-frf-forest">
@@ -50,7 +50,7 @@ export default async function VendorLayout({ children }: { children: React.React
       ),
   ]);
 
-  const navGroups = buildVendorNavGroups({
+  const navGroups = buildVendorNavGroups(session.permissions, {
     pendingOrders: pendingOrderCount?.cnt ?? 0,
   });
 

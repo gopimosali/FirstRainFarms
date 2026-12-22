@@ -116,7 +116,15 @@ export default function LoginPage() {
         setError(errData.error ?? 'Invalid or expired OTP code. Please try again.');
         return;
       }
-      router.push('/account');
+      const nextParam =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('next')
+          : null;
+      const safeNext =
+        nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')
+          ? nextParam
+          : '/account';
+      router.push(safeNext);
       router.refresh();
     } catch {
       setError('Network error verifying OTP.');
@@ -129,13 +137,22 @@ export default function LoginPage() {
     setError(null);
     setGoogleLoading(true);
     try {
+      const nextParam =
+        typeof window !== 'undefined'
+          ? new URLSearchParams(window.location.search).get('next')
+          : null;
+      const safeNext =
+        nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')
+          ? nextParam
+          : '/account';
+
       const res = await fetch('/api/auth/sign-in/social', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           provider: 'google',
-          callbackURL: '/account',
+          callbackURL: safeNext,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as { url?: string; message?: string; error?: string };

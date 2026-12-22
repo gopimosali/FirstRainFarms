@@ -44,18 +44,24 @@ When adding or refining a permission key:
    - Explicitly confirm `fulfillment_staff` never receives payment verification, refund, payout, or store settings keys.
 4. Decide whether high-risk financial or RBAC mutations must be added to `STEP_UP_PERMISSIONS` in `src/lib/server/action-wrapper.ts`.
 
-### 4. Enforce Defense in Depth (Server + Navigation + UI)
-Verify all four layers match the exact same permission key(s):
-1. **Server Components (Pages & Layouts):** Call `requirePermission(...)`, `requireAnyPermission([...])`, or `requireVendorScope(...)` at the top of every page.
-2. **Server Actions & Route Handlers:** Use `executeGuardedMutation({ permission: ... })` or call `requirePermission` / `requireVendorScope` **before** Zod input validation so unauthenticated/unauthorized requests return `401`/`403` (never `400`). Log every privileged mutation to `audit_logs`.
-3. **Console Navigation:** Update `src/lib/console/navigation.ts` (`requiredPermission` or `requiredAnyPermission`) so sidebar links match page guards exactly.
-4. **Client UI Controls:** Pass explicit boolean capability flags from Server Components into Client Components (e.g., `canVerifyPayment`, `canFulfill`, `canRefund`, `canManagePromos`, `canModerateReviews`) so unauthorized buttons are hidden in addition to being server-blocked.
-5. **Vendor Row Scoping:** Every `/vendor/*` query and mutation must filter by `WHERE vendor_id = session.user.vendorId`.
+### 4. Enforce Defense in Depth (Server + Navigation + UI + Contracts)
+Verify every layer matches the exact same permission key(s) and audience boundary:
+1. **Strict Platform vs. Vendor Gate Split:** Because vendors share keys (`products:read`, `products:write`, `media:manage`, `orders:read`, `orders:fulfill`) with internal staff, **a permission key alone never proves platform staff access**:
+   - Admin/Staff pages & APIs MUST call `requirePermission(...)` or `requireAnyPermission([...])` (platform-only — rejects any user with `vendor_id`).
+   - Vendor pages & APIs MUST call `requireVendorScope(...)` or `requireAnyVendorScope([...])` (vendor-only — requires `vendor_id`) and filter every SQL query/mutation by `WHERE vendor_id = session.user.vendorId`.
+   - `executeGuardedMutation` enforces `requireVendor: true` (vendor-only) vs default (platform-only).
+   - Any route handler checking `session.permissions.has(...)` directly MUST also check `!session.user.vendorId` for any staff/moderator branch.
+2. **Auth Before Validation + Error Boundaries:** Always enforce auth/permission checks **before** Zod validation (`401`/`403`, never `400`). Ensure every console route group (`/admin`, `/vendor`, `/staff`, and root `/`) keeps a friendly `error.tsx` boundary so denied access never falls back to Next.js's generic error screen. Log every privileged mutation to `audit_logs`.
+3. **1:1 Sidebar-to-Page Parity Check:** Every nav link in `src/lib/console/navigation.ts` (`buildAdminNavGroups`, `buildStaffNavGroups`, `buildVendorNavGroups`) MUST match its target page's exact guard (including `requiredAnyPermission` and partial custom permission combinations). Never show a link a user cannot open, and never gate a page tighter than its sidebar link.
+4. **Client-to-API Schema Contract Check:** Whenever adding or editing a client `fetch('/api/...')` call, read the target API route's Zod input schema and JSON response shape side-by-side—never guess field names (e.g., `content_length` vs `size_bytes`, `promote_to_public` vs `promote`), and verify what happens for both moderator/admin and non-moderator/vendor callers.
+5. **Client UI Capability Flags:** Pass explicit boolean flags from Server Components into Client Components (e.g., `canVerifyPayment`, `canFulfill`, `canRefund`, `canPromotePublic`, `canManagePromos`, `canModerateReviews`) so unauthorized buttons/actions are hidden in addition to being server-blocked.
 
-### 5. Sync Live Accounts, Automated Tests & Docs
-Whenever `PERMISSIONS` or route guards change:
+### 5. Sync Live Accounts, Runtime Tests & Docs
+Whenever `PERMISSIONS`, guards, or protected endpoints change:
 1. **Sync Live Super-Admin Grants:** Run `npm run admin:bootstrap -- <founder-email>` (or remind the operator to run it in production) so existing `super_admin` users receive any newly added `permission_user` rows immediately.
-2. **Update Unit Tests:** Update `src/lib/auth/auth-security.test.ts` with the exact `ALL_PERMISSIONS.size` count and positive/negative least-privilege assertions for new keys across `super_admin`, `vendor`, and staff templates.
+2. **Add Runtime Guard & Route Tests (Not Just Static Arrays):**
+   - Update `src/lib/auth/auth-security.test.ts` (`ALL_PERMISSIONS.size`, `validatePermissions`, and `ROLE_TEMPLATES` negative boundaries).
+   - Add/update runtime tests in `src/lib/auth/guards.test.ts` testing actual `requirePermission`, `requireAnyPermission`, `requireVendorScope`, `requireAnyVendorScope`, `executeGuardedMutation`, real route handlers, and sidebar nav builders across **staff, vendor, partial custom permissions, unauthenticated, and step-up** paths.
 3. **Update Documentation:** Keep these files in sync in the same commit:
    - `docs/modules/02-auth-rbac-and-permissions.md` (`PERMISSIONS` list & role template matrix)
    - `docs/modules/10-dashboards-and-portals.md` (Admin/Vendor/Staff route-to-permission table)

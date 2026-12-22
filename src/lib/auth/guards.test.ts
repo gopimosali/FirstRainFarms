@@ -62,7 +62,11 @@ vi.mock('@/lib/db', async (importOriginal) => {
   return { ...actual, getDb: () => db };
 });
 
-const { requireAnyPermission, requirePermission, requireVendorScope } = await import('./guards');
+const { requireAnyPermission, requireAnyVendorScope, requirePermission, requireVendorScope } =
+  await import('./guards');
+const { buildAdminNavGroups, buildStaffNavGroups, buildVendorNavGroups } = await import(
+  '@/lib/console/navigation'
+);
 const { executeGuardedMutation } = await import('@/lib/server/action-wrapper');
 const { GET: getInvoice } = await import('@/app/api/admin/orders/[id]/invoice/route');
 const { POST: dispatchOrder } = await import('@/app/api/admin/orders/dispatch/route');
@@ -155,5 +159,32 @@ describe('Permission gates', () => {
     await expect(
       requireAnyPermission(['products:read', 'inventory:adjust']),
     ).rejects.toThrow('FORBIDDEN');
+  });
+
+  it('keeps sidebar nav items aligned with partial custom permissions across Admin, Staff & Vendor consoles', async () => {
+    const invOnly = new Set<Permission>(['inventory:adjust']);
+    const adminHrefs = buildAdminNavGroups(invOnly).flatMap((g) => g.items.map((i) => i.href));
+    const staffHrefs = buildStaffNavGroups(invOnly).flatMap((g) => g.items.map((i) => i.href));
+    expect(adminHrefs).toContain('/admin/inventory');
+    expect(staffHrefs).toContain('/admin/inventory');
+    expect(adminHrefs).not.toContain('/admin/orders');
+
+    const vendorProductsOnly = new Set<Permission>(['products:read', 'products:write']);
+    const vendorHrefs = buildVendorNavGroups(vendorProductsOnly).flatMap((g) =>
+      g.items.map((i) => i.href),
+    );
+    expect(vendorHrefs).toContain('/vendor/products');
+    expect(vendorHrefs).toContain('/vendor/media');
+    expect(vendorHrefs).not.toContain('/vendor/orders');
+    expect(vendorHrefs).not.toContain('/vendor/payouts');
+
+    state.account = { vendorId: 'vendor-1', permissions: ['media:manage'] };
+    await expect(requireAnyVendorScope(['products:read', 'media:manage'])).resolves.toMatchObject({
+      vendorId: 'vendor-1',
+    });
+    state.account = fulfillmentStaff;
+    await expect(requireAnyVendorScope(['products:read', 'media:manage'])).rejects.toThrow(
+      'VENDOR_SCOPE_REQUIRED',
+    );
   });
 });

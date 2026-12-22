@@ -4,13 +4,13 @@ import {
   StatusBadge,
 } from '@/components/console/ConsolePrimitives';
 import { MediaUploadDropzone } from '@/components/console/MediaUploadDropzone';
-import { requireVendorScope } from '@/lib/auth/guards';
+import { requireAnyVendorScope } from '@/lib/auth/guards';
 import { getCentralMediaLibrary } from '@/lib/media/library';
 
 export const dynamic = 'force-dynamic';
 
 export default async function VendorMediaPage() {
-  const { session, vendorId } = await requireVendorScope('products:read');
+  const { session, vendorId } = await requireAnyVendorScope(['products:read', 'media:manage']);
   const canUpload =
     session.permissions.has('media:manage') || session.permissions.has('products:write');
   const assets = await getCentralMediaLibrary({ vendorId });

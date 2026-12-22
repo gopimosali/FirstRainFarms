@@ -6,7 +6,8 @@ import {
   MetricCard,
   StatusBadge,
 } from '@/components/console/ConsolePrimitives';
-import { requireVendorScope } from '@/lib/auth/guards';
+import { requireAnyVendorScope } from '@/lib/auth/guards';
+import { VENDOR_ALLOWED_PERMISSIONS } from '@/lib/auth/permissions';
 import { getDb, schema } from '@/lib/db';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { advanceVendorOrderStatusAction } from './actions';
@@ -14,7 +15,7 @@ import { advanceVendorOrderStatusAction } from './actions';
 export const dynamic = 'force-dynamic';
 
 export default async function VendorDashboardPage() {
-  const { vendorId } = await requireVendorScope('orders:read');
+  const { vendorId } = await requireAnyVendorScope(Array.from(VENDOR_ALLOWED_PERMISSIONS));
   const db = getDb();
 
   const [[vendor], orders, [ledgerBal], [productStats], [revStats]] = await Promise.all([

@@ -1,13 +1,14 @@
 import { eq } from 'drizzle-orm';
 import { vendorUpdateProfileAction } from '@/app/(vendor)/vendor/actions';
 import { ConsolePageHeader } from '@/components/console/ConsolePrimitives';
-import { requireVendorScope } from '@/lib/auth/guards';
+import { requireAnyVendorScope } from '@/lib/auth/guards';
+import { VENDOR_ALLOWED_PERMISSIONS } from '@/lib/auth/permissions';
 import { getDb, schema } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
 export default async function VendorProfilePage() {
-  const { vendorId } = await requireVendorScope('orders:read');
+  const { vendorId } = await requireAnyVendorScope(Array.from(VENDOR_ALLOWED_PERMISSIONS));
   const db = getDb();
   const [vendor] = await db
     .select()

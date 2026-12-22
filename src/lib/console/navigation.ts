@@ -245,8 +245,11 @@ export function buildStaffNavGroups(
     .filter((group) => group.items.length > 0);
 }
 
-export function buildVendorNavGroups(badges?: { pendingOrders?: number }): ConsoleNavGroup[] {
-  return [
+export function buildVendorNavGroups(
+  permissions: Set<Permission>,
+  badges?: { pendingOrders?: number },
+): ConsoleNavGroup[] {
+  const rawGroups: ConsoleNavGroup[] = [
     {
       title: 'Overview',
       items: [{ href: '/vendor', label: 'Dashboard', icon: 'dashboard', exact: true }],
@@ -254,8 +257,18 @@ export function buildVendorNavGroups(badges?: { pendingOrders?: number }): Conso
     {
       title: 'Catalog & Media',
       items: [
-        { href: '/vendor/products', label: 'My Products', icon: 'products' },
-        { href: '/vendor/media', label: 'Photos & Media', icon: 'media' },
+        {
+          href: '/vendor/products',
+          label: 'My Products',
+          icon: 'products',
+          requiredPermission: 'products:read',
+        },
+        {
+          href: '/vendor/media',
+          label: 'Photos & Media',
+          icon: 'media',
+          requiredAnyPermission: ['products:read', 'media:manage'],
+        },
       ],
     },
     {
@@ -265,9 +278,15 @@ export function buildVendorNavGroups(badges?: { pendingOrders?: number }): Conso
           href: '/vendor/orders',
           label: 'My Orders',
           icon: 'orders',
+          requiredPermission: 'orders:read',
           badgeCount: badges?.pendingOrders,
         },
-        { href: '/vendor/payouts', label: 'Earnings & Statements', icon: 'payouts' },
+        {
+          href: '/vendor/payouts',
+          label: 'Earnings & Statements',
+          icon: 'payouts',
+          requiredPermission: 'orders:read',
+        },
       ],
     },
     {
@@ -275,4 +294,11 @@ export function buildVendorNavGroups(badges?: { pendingOrders?: number }): Conso
       items: [{ href: '/vendor/profile', label: 'Farm Profile', icon: 'profile' }],
     },
   ];
+
+  return rawGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => hasItemAccess(item, permissions)),
+    }))
+    .filter((group) => group.items.length > 0);
 }

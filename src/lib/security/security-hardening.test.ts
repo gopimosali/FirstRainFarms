@@ -258,7 +258,10 @@ describe('Principal Security Review Regression Suite', () => {
       expect(staffHrefs).not.toContain('/staff/approvals');
       expect(staffHrefs).not.toContain('/staff/fulfillment');
 
-      const vendorNav = buildVendorNavGroups({ pendingOrders: 3 });
+      const vendorNav = buildVendorNavGroups(
+        new Set(['products:read', 'products:write', 'media:manage', 'orders:read', 'orders:fulfill']),
+        { pendingOrders: 3 },
+      );
       const vendorHrefs = vendorNav.flatMap((g) => g.items.map((i) => i.href));
       expect(vendorHrefs).toEqual([
         '/vendor',
