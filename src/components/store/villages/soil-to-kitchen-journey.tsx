@@ -27,8 +27,8 @@ const STAGES: JourneyStage[] = [
       'Every traditional Indian crop belongs to a soil and a season. From monsoon-fed millets to winter turmeric rhizomes and summer raw mangoes, the rhythm of the village calendar sets the harvest — never a factory quota.',
     whyItMatters:
       'Crops harvested in their natural season carry deeper aroma, richer colour, and authentic flavour without artificial ripening or heavy processing.',
-    image: '/brand/banners/about-us-banner.webp',
-    imageAlt: 'Monsoon sunlight over Indian village farmland with dark terracotta soil',
+    image: '/brand/story/village-first-rain-hero.webp',
+    imageAlt: 'First monsoon rain falling from layered clouds over Indian village farmland and wet terracotta soil',
     caption: 'Natural rain-fed and seasonal growing cycles set the pace of every harvest.',
     icon: Sun,
   },
