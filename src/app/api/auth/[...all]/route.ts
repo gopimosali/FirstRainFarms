@@ -6,9 +6,57 @@ import { enforceOtpVerifyRateLimits } from '@/lib/security/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
+const LEGACY_DOMAIN_COOKIE_NAMES = [
+  '__Secure-better-auth.session_token',
+  '__Secure-better-auth.state',
+  '__Secure-better-auth.session_data',
+  '__Secure-better-auth.dont_remember',
+] as const;
+
+function shouldClearLegacyDomainCookies(request: Request, pathname: string): boolean {
+  const rawHost =
+    request.headers.get('x-forwarded-host') ??
+    request.headers.get('host') ??
+    new URL(request.url).hostname;
+  const hostHeader = rawHost.split(',')[0]?.split(':')[0]?.trim().toLowerCase() ?? '';
+  if (hostHeader !== 'firstrainfarms.com' && !hostHeader.endsWith('.firstrainfarms.com')) {
+    return false;
+  }
+  return (
+    pathname.startsWith('/api/auth/sign-in') ||
+    pathname.startsWith('/api/auth/callback') ||
+    pathname === '/api/auth/phone-number/verify' ||
+    pathname === '/api/auth/sign-out'
+  );
+}
+
+/**
+ * Expire any legacy Domain=firstrainfarms.com Better Auth cookies that previously
+ * shadowed host-only __Secure-better-auth.* cookies in browsers after switching cookie scope.
+ */
+function withLegacyDomainCookieCleanup(request: Request, pathname: string, response: Response): Response {
+  if (!shouldClearLegacyDomainCookies(request, pathname)) {
+    return response;
+  }
+  const headers = new Headers(response.headers);
+  for (const name of LEGACY_DOMAIN_COOKIE_NAMES) {
+    headers.append(
+      'set-cookie',
+      `${name}=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Domain=firstrainfarms.com; Path=/; HttpOnly; Secure; SameSite=Lax`,
+    );
+  }
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
 export async function GET(request: Request) {
+  const pathname = new URL(request.url).pathname.replace(/\/+$/, '');
   const { GET: handler } = toNextJsHandler(getAuth());
-  return handler(request);
+  const response = await handler(request);
+  return withLegacyDomainCookieCleanup(request, pathname, response);
 }
 
 export async function POST(request: Request) {
@@ -62,9 +110,11 @@ export async function POST(request: Request) {
       body: rawBody,
     });
     const { POST: handler } = toNextJsHandler(getAuth());
-    return handler(replayReq);
+    const response = await handler(replayReq);
+    return withLegacyDomainCookieCleanup(request, pathname, response);
   }
 
   const { POST: handler } = toNextJsHandler(getAuth());
-  return handler(request);
+  const response = await handler(request);
+  return withLegacyDomainCookieCleanup(request, pathname, response);
 }

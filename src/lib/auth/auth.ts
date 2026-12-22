@@ -36,7 +36,6 @@ function createAuth() {
   const db = getDb();
   const secondaryStorage = buildBetterAuthSecondaryStorage();
   const baseURL = env.BETTER_AUTH_URL ?? env.NEXT_PUBLIC_APP_URL;
-  const isProdCustomDomain = isProdRuntime() && baseURL.includes('firstrainfarms.com');
 
   return betterAuth({
     baseURL,
@@ -146,14 +145,9 @@ function createAuth() {
       database: {
         generateId: false, // PostgreSQL gen_random_uuid()
       },
-      ...(isProdCustomDomain
-        ? {
-            crossSubDomainCookies: {
-              enabled: true,
-              domain: 'firstrainfarms.com',
-            },
-          }
-        : {}),
+      // Keep session & OAuth state cookies strictly host-only on the canonical apex domain
+      // (www.firstrainfarms.com 308-redirects to firstrainfarms.com in next.config.ts).
+      // Host-only cookies prevent duplicate cookie shadowing between host-only and Domain=.firstrainfarms.com cookies.
       defaultCookieAttributes: {
         httpOnly: true,
         sameSite: 'lax',
