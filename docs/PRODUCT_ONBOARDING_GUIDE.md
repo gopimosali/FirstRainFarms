@@ -127,21 +127,38 @@ ON CONFLICT (batch_code) DO NOTHING;
 
 ---
 
-## Step 3: Create Store Categories
+## Step 3: Store Categories & Catalog Taxonomy
 
-Open **Admin → Categories → Add Category** (`/admin/categories/create`) and create your storefront categories.
+Open **Admin → Categories** (`/admin/categories`) to manage your parent categories, subcategories, sort order, and visibility.
 
-### Recommended Starter Categories
+### 3A. Master 14-Category Structure (Customer-Intent First)
 
-| Category Name | Web Link (URL Slug) | Sort Order | Active |
-| :--- | :--- | :---: | :---: |
-| Pure Ghee & Cold-Pressed Oils | `ghee-and-oils` | `1` | Yes |
-| Sun-Dried Spices & Masalas | `spices-and-masalas` | `2` | Yes |
-| Traditional Pickles & Homemade | `pickles-and-homemade` | `3` | Yes |
-| Unpolished Grains & Millets | `grains-and-millets` | `4` | Yes |
-| Fresh Village Produce | `fresh-produce` | `5` | Yes |
+| # | Parent Category | Canonical URL Slug | Launch Status | Examples |
+| :---: | :--- | :--- | :---: | :--- |
+| 1 | **Ghee & Traditional Dairy** | `ghee-and-dairy` | Active | Cultured cow ghee, buffalo ghee |
+| 2 | **Cold-Pressed Oils** | `cold-pressed-oils` | Active | Groundnut, sesame/gingelly, coconut, mustard oils |
+| 3 | **Spices, Masalas & Podis** | `spices-and-masalas` | Active | Turmeric, Guntur chilli, curry leaf podi, sambar/rasam masalas |
+| 4 | **Traditional Pickles & Chutneys** | `pickles-and-chutneys` | Active | Avakaya mango, gongura, tomato, amla, drumstick pickle, thokku |
+| 5 | **Millets, Grains & Pulses** | `grains-and-millets` | Active | Foxtail/little/kodo millets, heritage rice, unpolished dals |
+| 6 | **Traditional Flours & Food Mixes** | `flours-and-food-mixes` | Active | Millet flours, idli/dosa mixes, sprouted ragi & breakfast mixes |
+| 7 | **Natural Sweeteners & Honey** | `natural-sweeteners` | Active | Raw forest/farm honey, sugarcane & palm jaggery, bellam |
+| 8 | **Herbal, Leaf & Plant Powders** | `herbal-and-leaf-powders` | Active | **Drumstick (Moringa) leaf powder**, curry leaf, amla, hibiscus, tulsi |
+| 9 | **Traditional Snacks & Sweets** | `traditional-snacks-and-sweets` | Active | Jaggery chikkis, sunnunda, ragi laddu, millet savouries |
+| 10 | **Nuts, Seeds & Dry Fruits** | `nuts-seeds-and-dry-fruits` | Active | Roasted peanuts, cashews, flax/pumpkin/sunflower seeds |
+| 11 | **Coffee, Tea & Herbal Infusions** | `coffee-tea-and-infusions` | Active | Filter coffee powder, farm coffee beans, green & herbal teas |
+| 12 | **Traditional Kitchen Essentials** | `traditional-kitchen-essentials` | Future (Inactive) | Papads, appalams, sun-dried vegetables & vadiyalu |
+| 13 | **Fresh Farm Produce** | `fresh-farm-produce` | Active | **Fresh drumsticks**, leafy greens, seasonal mangoes & farm fruits |
+| 14 | **Natural Personal Care** | `natural-personal-care` | Future (Inactive) | Handmade herbal soaps, herbal hair oils, plant-based skincare |
 
-> **Tip:** You can also create subcategories later by selecting an existing **Parent Category**.
+### 3B. Keep Four Concepts Strictly Separate (As You Scale)
+
+Never bloat your category tree with shipping rules, pack sizes, or marketing campaigns:
+1. **Categories** (*What is the product?*): e.g., `Cold-Pressed Oils` → `Groundnut Oil`. Never change a published category slug casually without setting up a redirect.
+2. **Attributes & Variants** (*Pack/product properties*): e.g., `Wood-pressed`, `500 ml`, `Glass Jar`, `Export PET`.
+3. **Collections / Campaigns** (*How you merchandise products*): *Village Essentials*, *Farm to Family*, *Festive Harvest*, *Heritage Foods*, *Pure & Natural*, *Seasonal Harvest* — curated around First Rain Farms' three brand pillars (**Traditional Foods**, **Farm Harvest**, **Nature's Goodness**).
+4. **Shipping Profiles & Tax (Variant-Level Only):** Never hardcode GST or shipping against a category. Always assign `hsn_code`, `gst_rate_bps`, and `shipping_profile_id` on each **variant**, and verify GST rates with your CA.
+
+> **Claims & Compliance Guardrail:** Never publish claims such as *"organic"*, *"A2"*, *"medicinal"*, *"chemical-free"*, or *"export-certified"* on titles, descriptions, or packaging unless the producer holds valid, verifiable certification/lab proof for that batch.
 
 ---
 

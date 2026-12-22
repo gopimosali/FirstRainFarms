@@ -82,23 +82,38 @@ export default async function StoreLayout({ children }: { children: React.ReactN
             </h3>
             <ul className="mt-3.5 space-y-2.5 text-xs font-medium text-frf-forest/80">
               <li>
-                <Link href="/collections/ghee-and-oils" className="hover:text-frf-terracotta">
-                  A2 Ghee &amp; Cold-Pressed Oils
+                <Link href="/shop?category_slug=ghee-and-dairy" className="hover:text-frf-terracotta">
+                  Ghee &amp; Traditional Dairy
                 </Link>
               </li>
               <li>
-                <Link href="/collections/spices-and-masalas" className="hover:text-frf-terracotta">
-                  Sun-Dried Spices &amp; Masalas
+                <Link href="/shop?category_slug=cold-pressed-oils" className="hover:text-frf-terracotta">
+                  Cold-Pressed Oils
                 </Link>
               </li>
               <li>
-                <Link href="/collections/pickles-and-homemade" className="hover:text-frf-terracotta">
-                  Traditional Village Pickles
+                <Link href="/shop?category_slug=spices-and-masalas" className="hover:text-frf-terracotta">
+                  Spices, Masalas &amp; Podis
                 </Link>
               </li>
               <li>
-                <Link href="/collections/grains-and-millets" className="hover:text-frf-terracotta">
-                  Unpolished Grains &amp; Millets
+                <Link href="/shop?category_slug=herbal-and-leaf-powders" className="hover:text-frf-terracotta">
+                  Herbal, Leaf &amp; Plant Powders
+                </Link>
+              </li>
+              <li>
+                <Link href="/shop?category_slug=pickles-and-chutneys" className="hover:text-frf-terracotta">
+                  Traditional Pickles &amp; Chutneys
+                </Link>
+              </li>
+              <li>
+                <Link href="/shop?category_slug=grains-and-millets" className="hover:text-frf-terracotta">
+                  Millets, Grains &amp; Pulses
+                </Link>
+              </li>
+              <li>
+                <Link href="/shop?category_slug=fresh-farm-produce" className="hover:text-frf-terracotta">
+                  Fresh Farm Produce
                 </Link>
               </li>
               <li>
