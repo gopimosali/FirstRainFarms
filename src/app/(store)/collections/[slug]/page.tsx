@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { createLoader, type SearchParams } from 'nuqs/server';
 import { ShopCatalogShell } from '@/components/store/shop-catalog-shell';
 import {
+  getActiveCategories,
   getAllApprovedProducts,
   getCategoryBySlug,
   queryCatalogProducts,
@@ -21,7 +22,7 @@ export async function generateMetadata({
   searchParams,
 }: CollectionPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const category = getCategoryBySlug(slug);
+  const category = await getCategoryBySlug(slug);
   if (!category) return { title: 'Collection Not Found' };
 
   const parsed = await loadCatalogParams(searchParams);
@@ -48,12 +49,13 @@ export async function generateMetadata({
 
 export default async function CollectionPage({ params, searchParams }: CollectionPageProps) {
   const { slug } = await params;
-  const category = getCategoryBySlug(slug);
+  const category = await getCategoryBySlug(slug);
   if (!category) notFound();
 
   const filters = await loadCatalogParams(searchParams);
-  const [allApproved, products] = await Promise.all([
+  const [allApproved, categories, products] = await Promise.all([
     getAllApprovedProducts(),
+    getActiveCategories(),
     queryCatalogProducts({
       category_slug: slug,
       search_query: filters.search_query,
@@ -77,6 +79,7 @@ export default async function CollectionPage({ params, searchParams }: Collectio
       title={category.name}
       description={category.description}
       activeCategorySlug={slug}
+      categories={categories.map((c) => ({ slug: c.slug, name: c.name }))}
       products={products}
       categoryCounts={categoryCounts}
       totalCatalogCount={allApproved.length}

@@ -339,7 +339,68 @@ export async function getBatchTraceabilityByCode(batchCode: string): Promise<{
   return null;
 }
 
-export function getCategoryBySlug(slug: string) {
+export interface LiveStorefrontCategory {
+  id: string;
+  slug: string;
+  name: string;
+  parentId: string | null;
+  sortOrder: number;
+  description: string;
+  banner: string;
+}
+
+const getCachedActiveCategories = unstable_cache(
+  async (): Promise<LiveStorefrontCategory[]> => {
+    const db = getDb();
+    const rows = await db
+      .select({
+        id: schema.categories.id,
+        slug: schema.categories.slug,
+        name: schema.categories.name,
+        parentId: schema.categories.parentId,
+        sortOrder: schema.categories.sortOrder,
+      })
+      .from(schema.categories)
+      .where(eq(schema.categories.isActive, true))
+      .orderBy(asc(schema.categories.sortOrder), asc(schema.categories.name));
+
+    return rows.map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      name: row.name,
+      parentId: row.parentId,
+      sortOrder: row.sortOrder,
+      description: `Small-batch ${row.name.toLowerCase()} directly from verified Indian village producers.`,
+      banner: '/brand/banners/hero-banner.webp',
+    }));
+  },
+  ['catalog-active-categories'],
+  { revalidate: 120, tags: ['catalog'] },
+);
+
+export async function getActiveCategories(): Promise<LiveStorefrontCategory[]> {
+  if (!hasDatabaseConfigured()) {
+    if (isSampleFallbackPermitted()) {
+      return CORE_CATEGORIES.map((c, idx) => ({
+        id: c.slug,
+        slug: c.slug,
+        name: c.name,
+        parentId: null,
+        sortOrder: idx + 1,
+        description: c.description,
+        banner: c.banner,
+      }));
+    }
+    return [];
+  }
+  try {
+    return await getCachedActiveCategories();
+  } catch {
+    return [];
+  }
+}
+
+export async function getCategoryBySlug(slug: string) {
   if (slug === 'all') {
     return {
       slug: 'all',
@@ -348,5 +409,11 @@ export function getCategoryBySlug(slug: string) {
       banner: '/brand/banners/hero-banner.webp',
     };
   }
-  return CORE_CATEGORIES.find((c) => c.slug === slug) ?? null;
+  const categories = await getActiveCategories();
+  const match = categories.find((c) => c.slug === slug);
+  if (match) return match;
+  if (!hasDatabaseConfigured() && isSampleFallbackPermitted()) {
+    return CORE_CATEGORIES.find((c) => c.slug === slug) ?? null;
+  }
+  return null;
 }

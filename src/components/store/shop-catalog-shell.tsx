@@ -17,7 +17,7 @@ import {
   useQueryStates,
 } from 'nuqs';
 import { useEffect, useState } from 'react';
-import { CORE_CATEGORIES, type StorefrontProduct } from '@/lib/catalog/sample-catalog';
+import { type StorefrontProduct } from '@/lib/catalog/sample-catalog';
 import {
   PACKAGING_TYPE_VALUES,
   SHIPPING_TYPE_VALUES,
@@ -56,6 +56,7 @@ export interface ShopCatalogShellProps {
   title: string;
   description: string;
   activeCategorySlug: string;
+  categories: Array<{ slug: string; name: string }>;
   products: StorefrontProduct[];
   categoryCounts: Record<string, number>;
   totalCatalogCount: number;
@@ -64,6 +65,7 @@ export interface ShopCatalogShellProps {
 export function ShopCatalogShell({
   title,
   activeCategorySlug,
+  categories,
   products,
   categoryCounts,
   totalCatalogCount,
@@ -357,7 +359,7 @@ export function ShopCatalogShell({
         >
           All Harvests
         </Link>
-        {CORE_CATEGORIES.map((c) => {
+        {categories.map((c) => {
           const count = categoryCounts[c.slug] ?? 0;
           if (count === 0 && activeCategorySlug !== c.slug) return null;
           const active = activeCategorySlug === c.slug;

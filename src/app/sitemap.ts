@@ -1,6 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { getAllApprovedProducts } from '@/lib/catalog/queries';
-import { CORE_CATEGORIES } from '@/lib/catalog/sample-catalog';
+import { getActiveCategories, getAllApprovedProducts } from '@/lib/catalog/queries';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL ?? 'https://FirstRainFarms.com').replace(
@@ -20,17 +19,19 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: `${baseUrl}/contact`, lastModified: now, changeFrequency: 'monthly', priority: 0.7 },
   ];
 
-  for (const cat of CORE_CATEGORIES) {
-    entries.push({
-      url: `${baseUrl}/collections/${cat.slug}`,
-      lastModified: now,
-      changeFrequency: 'daily',
-      priority: 0.85,
-    });
-  }
-
   try {
-    const products = await getAllApprovedProducts();
+    const [categories, products] = await Promise.all([
+      getActiveCategories(),
+      getAllApprovedProducts(),
+    ]);
+    for (const cat of categories) {
+      entries.push({
+        url: `${baseUrl}/collections/${cat.slug}`,
+        lastModified: now,
+        changeFrequency: 'daily',
+        priority: 0.85,
+      });
+    }
     for (const product of products) {
       entries.push({
         url: `${baseUrl}/products/${product.slug}`,
@@ -40,7 +41,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       });
     }
   } catch {
-    // Do not publish fake sample URLs on DB outage (S4); keep static/category URLs only
+    // Do not publish fake sample URLs on DB outage (S4); keep static URLs only
   }
 
   // F19: Thin, high-churn /batch/[batchCode] QR pages are intentionally excluded from sitemap & marked noindex

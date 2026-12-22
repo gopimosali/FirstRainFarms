@@ -4,10 +4,15 @@ import { ShieldCheck, Truck, Globe } from 'lucide-react';
 import { CartDrawer } from '@/components/store/cart-drawer';
 import { MobileBottomNav } from '@/components/store/mobile-bottom-nav';
 import { StoreHeader } from '@/components/store/store-header';
+import { getActiveCategories } from '@/lib/catalog/queries';
 import { getAnnouncementBarSettings } from '@/lib/settings/storefront-settings';
 
 export default async function StoreLayout({ children }: { children: React.ReactNode }) {
-  const announcementBar = await getAnnouncementBarSettings();
+  const [announcementBar, activeCategories] = await Promise.all([
+    getAnnouncementBarSettings(),
+    getActiveCategories(),
+  ]);
+  const footerCategories = activeCategories.filter((c) => !c.parentId).slice(0, 7);
 
   return (
     <div className="flex min-h-screen flex-col bg-frf-ivory pb-16 md:pb-0">
@@ -81,39 +86,16 @@ export default async function StoreLayout({ children }: { children: React.ReactN
               Shop Categories
             </h3>
             <ul className="mt-3.5 space-y-2.5 text-xs font-medium text-frf-forest/80">
+              {footerCategories.map((cat) => (
+                <li key={cat.slug}>
+                  <Link href={`/collections/${cat.slug}`} className="hover:text-frf-terracotta">
+                    {cat.name}
+                  </Link>
+                </li>
+              ))}
               <li>
-                <Link href="/shop?category_slug=ghee-and-dairy" className="hover:text-frf-terracotta">
-                  Ghee &amp; Traditional Dairy
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop?category_slug=cold-pressed-oils" className="hover:text-frf-terracotta">
-                  Cold-Pressed Oils
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop?category_slug=spices-and-masalas" className="hover:text-frf-terracotta">
-                  Spices, Masalas &amp; Podis
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop?category_slug=herbal-and-leaf-powders" className="hover:text-frf-terracotta">
-                  Herbal, Leaf &amp; Plant Powders
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop?category_slug=pickles-and-chutneys" className="hover:text-frf-terracotta">
-                  Traditional Pickles &amp; Chutneys
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop?category_slug=grains-and-millets" className="hover:text-frf-terracotta">
-                  Millets, Grains &amp; Pulses
-                </Link>
-              </li>
-              <li>
-                <Link href="/shop?category_slug=fresh-farm-produce" className="hover:text-frf-terracotta">
-                  Fresh Farm Produce
+                <Link href="/shop" className="hover:text-frf-terracotta">
+                  Shop All Categories
                 </Link>
               </li>
               <li>

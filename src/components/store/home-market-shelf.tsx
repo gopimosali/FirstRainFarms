@@ -7,56 +7,57 @@ import { useMemo, useState } from 'react';
 import { type StorefrontProduct } from '@/lib/catalog/sample-catalog';
 import { ProductCard } from './product-card';
 
-const CATEGORY_TILES = [
-  {
-    key: 'all',
-    label: 'All Harvests',
-    thumb: '/brand/banners/hero-banner.webp',
-  },
-  {
-    key: 'ghee-and-oils',
-    label: 'Ghee & Oils',
-    thumb: '/brand/products/a2-cow-ghee.webp',
-  },
-  {
-    key: 'spices-and-masalas',
-    label: 'Spices',
-    thumb: '/brand/products/salem-turmeric.webp',
-  },
-  {
-    key: 'pickles-and-homemade',
-    label: 'Pickles',
-    thumb: '/brand/products/avakaya-pickle.webp',
-  },
-  {
-    key: 'grains-and-millets',
-    label: 'Millets',
-    thumb: '/brand/products/foxtail-millets.webp',
-  },
-  {
-    key: 'export',
-    label: 'Export Ready',
-    thumb: '/brand/products/groundnut-oil.webp',
-  },
-] as const;
-
-type TabKey = (typeof CATEGORY_TILES)[number]['key'];
 type SortKey = 'featured' | 'price_asc' | 'price_desc';
 
+interface DynamicTile {
+  key: string;
+  label: string;
+  thumb: string;
+  count: number;
+}
+
 export function HomeMarketShelf({ products }: { products: StorefrontProduct[] }) {
-  const [activeTab, setActiveTab] = useState<TabKey>('all');
+  const [activeTab, setActiveTab] = useState<string>('all');
   const [sortBy, setSortBy] = useState<SortKey>('featured');
 
-  const counts = useMemo(() => {
-    const map: Record<TabKey, number> = {
-      all: products.length,
-      'ghee-and-oils': products.filter((p) => p.categorySlug === 'ghee-and-oils').length,
-      'spices-and-masalas': products.filter((p) => p.categorySlug === 'spices-and-masalas').length,
-      'pickles-and-homemade': products.filter((p) => p.categorySlug === 'pickles-and-homemade').length,
-      'grains-and-millets': products.filter((p) => p.categorySlug === 'grains-and-millets').length,
-      export: products.filter((p) => p.isExportEligible).length,
-    };
-    return map;
+  const tiles = useMemo<DynamicTile[]>(() => {
+    const byCategory = new Map<string, DynamicTile>();
+    for (const p of products) {
+      const existing = byCategory.get(p.categorySlug);
+      if (existing) {
+        existing.count += 1;
+      } else {
+        byCategory.set(p.categorySlug, {
+          key: p.categorySlug,
+          label: p.categoryName,
+          thumb: p.imageUrls[0] ?? '/brand/banners/hero-banner.webp',
+          count: 1,
+        });
+      }
+    }
+
+    const list: DynamicTile[] = [
+      {
+        key: 'all',
+        label: 'All Harvests',
+        thumb: products[0]?.imageUrls[0] ?? '/brand/banners/hero-banner.webp',
+        count: products.length,
+      },
+      ...Array.from(byCategory.values()),
+    ];
+
+    const exportCount = products.filter((p) => p.isExportEligible).length;
+    if (exportCount > 0) {
+      const firstExport = products.find((p) => p.isExportEligible);
+      list.push({
+        key: 'export',
+        label: 'Export Ready',
+        thumb: firstExport?.imageUrls[0] ?? '/brand/banners/hero-banner.webp',
+        count: exportCount,
+      });
+    }
+
+    return list;
   }, [products]);
 
   const displayedProducts = useMemo(() => {
@@ -86,11 +87,9 @@ export function HomeMarketShelf({ products }: { products: StorefrontProduct[] })
       id="shop-harvests"
       className="mx-auto max-w-7xl scroll-mt-24 px-4 py-8 sm:px-6 lg:px-8 lg:py-10"
     >
-      {/* Visual Quick-Shop Category Bar */}
+      {/* Dynamic Visual Quick-Shop Category Bar */}
       <div className="no-scrollbar -mx-4 flex items-center gap-2.5 overflow-x-auto px-4 pb-2 sm:mx-0 sm:flex-wrap sm:px-0">
-        {CATEGORY_TILES.map((cat) => {
-          const count = counts[cat.key];
-          if (cat.key !== 'all' && count === 0) return null;
+        {tiles.map((cat) => {
           const active = activeTab === cat.key;
           return (
             <button
@@ -119,7 +118,7 @@ export function HomeMarketShelf({ products }: { products: StorefrontProduct[] })
                     active ? 'text-frf-cream/80' : 'text-frf-forest/55'
                   }`}
                 >
-                  {count} {count === 1 ? 'item' : 'items'}
+                  {cat.count} {cat.count === 1 ? 'item' : 'items'}
                 </span>
               </span>
             </button>
@@ -131,7 +130,7 @@ export function HomeMarketShelf({ products }: { products: StorefrontProduct[] })
       <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-heading text-xl font-bold text-frf-forest sm:text-2xl">
-            {CATEGORY_TILES.find((c) => c.key === activeTab)?.label ?? 'All Harvests'}
+            {tiles.find((c) => c.key === activeTab)?.label ?? 'All Harvests'}
           </h2>
           <p className="text-xs text-frf-forest/65">
             Showing {displayedProducts.length} fresh small-batch village harvests
