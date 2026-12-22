@@ -10,7 +10,8 @@ You are working on **First Rain Farms (`FirstRainFarms.com`)**, a multi-vendor I
    - Support **Phone OTP (WhatsApp-first + SMS fallback)** and **Google OAuth** for `CUSTOMER` accounts (plus future Instagram/Facebook/Apple social logins). Guard Resend email sends with `isDeliverableEmail()` (`email_is_synthetic = FALSE`) so Better Auth phone-only placeholder emails never bounce. Keep **Google OAuth (verified email) mandatory** for all Staff and Vendor accounts—never allow Phone OTP elevation to privileged roles.
    - Protect OTP send endpoints with **Cloudflare Turnstile** and Redis sliding-window rate limits to prevent OTP pumping.
    - All permission keys live in `src/lib/auth/permissions.ts` (`PERMISSIONS` `as const`) and are persisted in `permission_user` (`VARCHAR(80)`). Never create `user_roles`, `roles`, or PostgreSQL `ENUM` permission columns.
-   - Always check `requirePermission(...)` inside every Server Action, Server Component, and Route Handler—never rely on `middleware.ts` alone.
+   - **Mandatory Permission Review on Every Change:** Whenever creating new functionality or modifying existing routes, actions, or UI controls, load `.agents/skills/permission-review-on-change/SKILL.md` to verify least-privilege scopes, avoid overloading unrelated permissions, update `ROLE_TEMPLATES`/tests/docs, and sync live `super_admin` grants via `npm run admin:bootstrap`.
+   - Always check `requirePermission(...)` (or `requireAnyPermission(...)`) inside every Server Action, Server Component, and Route Handler—never rely on `middleware.ts` alone.
    - Always enforce `vendor_id` row scoping (`requireVendorScope`) for vendor users (with FK-constrained `users.vendor_id` → `vendors.id`) so one producer can never read or mutate another producer's data.
 3. **Database, Backups, Jobs & Storage Hygiene:**
    - Use Supabase's **Supavisor Transaction Pooler** (`DATABASE_URL`, port `6543`, `prepare: false` in `postgres.js`) for serverless runtime and `DIRECT_URL` (port `5432`) for Drizzle migrations and nightly backups only.
@@ -50,6 +51,7 @@ Before implementing a feature, load the relevant skill in `.agents/skills/`:
 - `first-rain-architecture` — Next.js App Router layout, Supabase Postgres/Drizzle pooling, Cloudflare R2 uploads, ISR caching, brand UI
 - `mobile-first-storefront` — 360–412px Android-first storefront & Vendor Portal UX, 44px touch targets, sticky mobile buy bars, 4G LCP/WebP budgets, WhatsApp-first mobile patterns
 - `rbac-and-security` — Better Auth DB sessions, Phone OTP + Google + future social logins, `permission_user`, invites, row scoping, audit logs
+- `permission-review-on-change` — **Mandatory on every feature/update:** review & update `PERMISSIONS`, `ROLE_TEMPLATES`, route/action/UI guards, tests, docs & live super-admin grants whenever adding or modifying functionality
 - `checkout-and-payments` — Cart validation, FEFO atomic reservations, Razorpay orders & webhooks, late-payment recovery, wallet holds, refunds
 - `shipping-and-fulfillment` — Hybrid fulfillment, PIN checks, volumetric weight, Shiprocket, NDR/RTO, perishable cutoffs, weekly international export batches
 - `vendor-ledger-and-gst` — Double-entry vendor payouts, `HUB_QC_PASSED` export settlements, GST HSN/CGST/SGST/IGST, zero-rated LUT export invoices, TCS/TDS hooks, invoices & credit notes

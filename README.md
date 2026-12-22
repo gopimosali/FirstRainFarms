@@ -139,6 +139,7 @@ This repository includes ready-to-use instructions and modular skills for AI cod
 - [`.agents/skills/first-rain-architecture/SKILL.md`](.agents/skills/first-rain-architecture/SKILL.md)
 - [`.agents/skills/mobile-first-storefront/SKILL.md`](.agents/skills/mobile-first-storefront/SKILL.md)
 - [`.agents/skills/rbac-and-security/SKILL.md`](.agents/skills/rbac-and-security/SKILL.md)
+- [`.agents/skills/permission-review-on-change/SKILL.md`](.agents/skills/permission-review-on-change/SKILL.md)
 - [`.agents/skills/checkout-and-payments/SKILL.md`](.agents/skills/checkout-and-payments/SKILL.md)
 - [`.agents/skills/shipping-and-fulfillment/SKILL.md`](.agents/skills/shipping-and-fulfillment/SKILL.md)
 - [`.agents/skills/vendor-ledger-and-gst/SKILL.md`](.agents/skills/vendor-ledger-and-gst/SKILL.md)
