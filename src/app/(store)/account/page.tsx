@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { Package, ShieldCheck, Wallet } from 'lucide-react';
 import { getFreshSessionWithPermissions } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
+import { getPaymentSupportSettings } from '@/lib/settings/storefront-settings';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 
 export const dynamic = 'force-dynamic';
@@ -14,28 +15,26 @@ export default async function AccountPage() {
 
   const db = getDb();
 
-  const [walletRow] = await db
-    .select({
-      balancePaise: sql<number>`COALESCE(SUM(${schema.customerWalletEntries.amountPaise}), 0)::bigint`,
-    })
-    .from(schema.customerWalletEntries)
-    .where(eq(schema.customerWalletEntries.userId, session.user.id));
-
-  const recentOrders = await db
-    .select()
-    .from(schema.orders)
-    .where(eq(schema.orders.userId, session.user.id))
-    .orderBy(desc(schema.orders.createdAt))
-    .limit(15);
+  const [[walletRow], recentOrders, supportSettings] = await Promise.all([
+    db
+      .select({
+        balancePaise: sql<number>`COALESCE(SUM(${schema.customerWalletEntries.amountPaise}), 0)::bigint`,
+      })
+      .from(schema.customerWalletEntries)
+      .where(eq(schema.customerWalletEntries.userId, session.user.id)),
+    db
+      .select()
+      .from(schema.orders)
+      .where(eq(schema.orders.userId, session.user.id))
+      .orderBy(desc(schema.orders.createdAt))
+      .limit(15),
+    getPaymentSupportSettings(),
+  ]);
 
   const walletBalancePaise = Number(walletRow?.balancePaise ?? 0);
-  const hasAdminAccess =
-    !session.user.vendorId &&
-    (session.permissions.has('reports:view') ||
-      session.permissions.has('orders:read') ||
-      session.permissions.has('users:manage'));
+  const hasAdminAccess = !session.user.vendorId && session.permissions.size > 0;
   const hasStaffAccess = !session.user.vendorId && session.permissions.size > 0;
-  const hasVendorAccess = Boolean(session.user.vendorId && session.permissions.has('orders:read'));
+  const hasVendorAccess = Boolean(session.user.vendorId && session.permissions.size > 0);
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
@@ -105,8 +104,14 @@ export default async function AccountPage() {
             {recentOrders.length}
           </p>
           <p className="mt-1 text-xs text-frf-forest/65">
-            Need help or a DPDP data export? Email{' '}
-            <span className="font-semibold">hello@firstrainfarms.com</span>.
+            Need help with an order or your account? Email{' '}
+            <a
+              href={`mailto:${supportSettings.support_email}`}
+              className="font-semibold text-frf-terracotta hover:underline"
+            >
+              {supportSettings.support_email}
+            </a>
+            .
           </p>
         </div>
       </div>
@@ -118,7 +123,7 @@ export default async function AccountPage() {
           <div className="frf-paper-card mt-4 rounded-3xl p-8 text-center">
             <p className="text-sm text-frf-forest/75">You haven’t placed an order yet.</p>
             <Link
-              href="/collections/all"
+              href="/shop"
               className="mt-4 inline-flex min-h-11 items-center rounded-full bg-frf-forest px-6 text-sm font-semibold text-frf-cream hover:bg-frf-terracotta"
             >
               Browse Village Harvests

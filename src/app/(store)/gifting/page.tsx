@@ -118,7 +118,14 @@ export default async function GiftingPage() {
             <p className="text-sm font-bold text-frf-forest">Weddings &amp; Corporate Hampers</p>
             <p className="mt-1 text-xs leading-relaxed text-frf-forest/75">
               Need 25+ custom-packed village food boxes for a wedding or office celebration? Reach
-              us directly at <span className="font-semibold">hello@firstrainfarms.com</span>.
+              us directly at{' '}
+              <a
+                href="mailto:care@firstrainfarms.com"
+                className="font-semibold text-frf-terracotta hover:underline"
+              >
+                care@firstrainfarms.com
+              </a>
+              .
             </p>
           </div>
         </div>
