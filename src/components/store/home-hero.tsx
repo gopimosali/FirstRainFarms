@@ -33,13 +33,13 @@ export function HomeHero() {
             </p>
 
             <div className="mt-6 flex flex-wrap items-center gap-3">
-              <a
-                href="#shop-harvests"
+              <Link
+                href="/shop"
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-frf-forest px-6 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-frf-terracotta"
               >
                 {copy.hero.primaryCta}
                 <ArrowRight className="h-4 w-4" />
-              </a>
+              </Link>
               <Link
                 href="/shop?is_trial_size=true"
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-frf-forest/20 bg-white px-5 text-sm font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
