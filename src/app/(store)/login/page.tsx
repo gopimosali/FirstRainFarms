@@ -1,9 +1,20 @@
 'use client';
 
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  FileText,
+  Lock,
+  PackageCheck,
+  ShieldCheck,
+  Wallet,
+} from 'lucide-react';
+import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Script from 'next/script';
-import { ArrowRight, Lock, Phone, ShieldCheck } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
 declare global {
   interface Window {
@@ -26,12 +37,48 @@ declare global {
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
 
+const subscribeNoop = () => () => {};
+const getDefaultNextPath = () => '/account';
+
+function getSafeNextPath(): string {
+  if (typeof window === 'undefined') return '/account';
+  const nextParam = new URLSearchParams(window.location.search).get('next');
+  return nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')
+    ? nextParam
+    : '/account';
+}
+
+function GoogleGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
+      <path
+        fill="#4285F4"
+        d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3h3.88c2.27-2.09 3.54-5.17 3.54-8.87Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.09A12 12 0 0 0 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.29A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.29V6.62H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.38l3.99-3.09Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.62l3.99 3.09c.95-2.85 3.6-4.96 6.72-4.96Z"
+      />
+    </svg>
+  );
+}
+
 export default function LoginPage() {
   const router = useRouter();
-  const [phone, setPhone] = useState('');
+  const [phoneDigits, setPhoneDigits] = useState('');
   const [otp, setOtp] = useState('');
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [phoneE164, setPhoneE164] = useState('');
+  const nextPath = useSyncExternalStore(subscribeNoop, getSafeNextPath, getDefaultNextPath);
+  const [resendIn, setResendIn] = useState(0);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileReady, setTurnstileReady] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -40,6 +87,19 @@ export default function LoginPage() {
 
   const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
   const turnstileWidgetIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (resendIn <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendIn((s) => (s > 0 ? s - 1 : 0));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendIn]);
+
+  const isConsoleReturn =
+    nextPath.startsWith('/admin') ||
+    nextPath.startsWith('/vendor') ||
+    nextPath.startsWith('/staff');
 
   const mountTurnstile = useCallback(() => {
     if (!TURNSTILE_SITE_KEY || step !== 'phone') return;
@@ -68,8 +128,12 @@ export default function LoginPage() {
   async function handleSendOtp(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (phoneDigits.length !== 10) {
+      setError('Please enter a valid 10-digit Indian mobile number.');
+      return;
+    }
     if (TURNSTILE_SITE_KEY && !turnstileToken) {
-      setError('Please complete the human verification check first.');
+      setError('Please complete the quick security check below first.');
       return;
     }
     setLoading(true);
@@ -78,23 +142,25 @@ export default function LoginPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          phone,
+          phone: `+91${phoneDigits}`,
           turnstile_token: turnstileToken,
         }),
       });
       const data = (await res.json()) as { ok?: boolean; phone_e164?: string; error?: string };
       if (!res.ok || !data.ok) {
-        setError(data.error ?? 'Could not send OTP.');
+        setError(data.error ?? 'Could not send OTP right now. Please try again.');
         setTurnstileToken(null);
         if (turnstileWidgetIdRef.current && window.turnstile) {
           window.turnstile.reset(turnstileWidgetIdRef.current);
         }
         return;
       }
-      setPhoneE164(data.phone_e164 ?? phone);
+      setPhoneE164(data.phone_e164 ?? `+91${phoneDigits}`);
+      setOtp('');
+      setResendIn(30);
       setStep('otp');
     } catch {
-      setError('Network error sending OTP.');
+      setError('Network error sending OTP. Please check your connection.');
     } finally {
       setLoading(false);
     }
@@ -103,31 +169,27 @@ export default function LoginPage() {
   async function handleVerifyOtp(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    if (otp.trim().length !== 6) {
+      setError('Please enter the 6-digit code sent to your phone.');
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch('/api/auth/phone-number/verify', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phoneNumber: phoneE164, code: otp }),
+        body: JSON.stringify({ phoneNumber: phoneE164, code: otp.trim() }),
       });
       if (!res.ok) {
         const errData = (await res.json().catch(() => ({}))) as { error?: string };
-        setError(errData.error ?? 'Invalid or expired OTP code. Please try again.');
+        setError(errData.error ?? 'That code is invalid or has expired. Please try again.');
         return;
       }
-      const nextParam =
-        typeof window !== 'undefined'
-          ? new URLSearchParams(window.location.search).get('next')
-          : null;
-      const safeNext =
-        nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')
-          ? nextParam
-          : '/account';
-      router.push(safeNext);
+      router.push(getSafeNextPath());
       router.refresh();
     } catch {
-      setError('Network error verifying OTP.');
+      setError('Network error verifying your code. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -137,15 +199,7 @@ export default function LoginPage() {
     setError(null);
     setGoogleLoading(true);
     try {
-      const nextParam =
-        typeof window !== 'undefined'
-          ? new URLSearchParams(window.location.search).get('next')
-          : null;
-      const safeNext =
-        nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')
-          ? nextParam
-          : '/account';
-
+      const safeNext = getSafeNextPath();
       const res = await fetch('/api/auth/sign-in/social', {
         method: 'POST',
         credentials: 'include',
@@ -155,7 +209,11 @@ export default function LoginPage() {
           callbackURL: safeNext,
         }),
       });
-      const data = (await res.json().catch(() => ({}))) as { url?: string; message?: string; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        url?: string;
+        message?: string;
+        error?: string;
+      };
       if (!res.ok || !data.url) {
         setError(data.message ?? data.error ?? 'Could not start Google sign-in. Please try again.');
         setGoogleLoading(false);
@@ -168,8 +226,24 @@ export default function LoginPage() {
     }
   }
 
+  const googleButton = (
+    <button
+      type="button"
+      disabled={googleLoading}
+      onClick={handleGoogleSignIn}
+      className={`flex min-h-12 w-full items-center justify-center gap-2.5 rounded-xl px-5 text-sm font-semibold transition disabled:opacity-60 ${
+        isConsoleReturn
+          ? 'bg-frf-forest text-white shadow-xs hover:bg-frf-terracotta'
+          : 'border border-stone-200 bg-white text-stone-800 shadow-2xs hover:border-frf-terracotta/50 hover:bg-[#FAF8F3]'
+      }`}
+    >
+      <GoogleGlyph />
+      <span>{googleLoading ? 'Opening Google…' : 'Continue with Google'}</span>
+    </button>
+  );
+
   return (
-    <div className="mx-auto max-w-md px-4 py-12 sm:px-6 lg:py-16">
+    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12 lg:py-16">
       {TURNSTILE_SITE_KEY && (
         <Script
           src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
@@ -178,115 +252,283 @@ export default function LoginPage() {
         />
       )}
 
-      <div className="frf-paper-card rounded-3xl p-6 sm:p-8">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-frf-terracotta">
-          First Rain Farms Account
-        </p>
-        <h1 className="mt-2 font-heading text-2xl font-bold text-frf-forest sm:text-3xl">
-          Sign In to Your Pantry
-        </h1>
-        <p className="mt-2 text-sm text-frf-forest/75">
-          Track orders, view GST invoices, and use your First Rain Wallet credits.
-        </p>
+      <div className="grid overflow-hidden rounded-3xl border border-stone-200/90 bg-white shadow-[0_14px_45px_rgba(30,63,50,0.06)] lg:grid-cols-12">
+        {/* Left Editorial Brand Panel (Desktop) */}
+        <aside className="hidden flex-col justify-between border-r border-stone-200/80 bg-[#F4EEE1] p-9 lg:col-span-5 lg:flex">
+          <div>
+            <Image
+              src="/brand/logos/logo-horizontal-light.webp"
+              alt="First Rain Farms"
+              width={180}
+              height={45}
+              priority
+              className="h-9 w-auto"
+            />
+            <p className="mt-4 font-accent text-lg italic text-frf-terracotta">
+              Life Grows Here, Naturally.
+            </p>
+            <p className="mt-2 text-sm leading-relaxed text-stone-700">
+              Pure village-crafted ghee, cold-pressed oils, heirloom spices, and traditional
+              pickles — sent directly from verified Indian farms.
+            </p>
 
-        {error && (
-          <div className="mt-4 rounded-2xl border border-frf-terracotta/40 bg-frf-terracotta/10 px-4 py-3 text-xs font-medium text-frf-terracotta">
-            {error}
+            <div className="relative mt-6 aspect-[16/9] w-full overflow-hidden rounded-2xl border border-stone-300/60 bg-white shadow-xs">
+              <Image
+                src="/brand/banners/about-us-banner.webp"
+                alt="First Rain Farms village farmland"
+                fill
+                sizes="420px"
+                className="object-cover"
+              />
+            </div>
           </div>
-        )}
 
-        {step === 'phone' ? (
-          <form onSubmit={handleSendOtp} className="mt-6 space-y-4">
-            <label className="block">
-              <span className="text-xs font-semibold text-frf-forest">
-                Indian Mobile Number (WhatsApp / SMS OTP)
+          <ul className="mt-8 space-y-3.5 text-xs text-stone-700">
+            <li className="flex items-start gap-2.5">
+              <PackageCheck className="mt-0.5 h-4 w-4 shrink-0 text-frf-terracotta" />
+              <span>
+                <strong className="text-stone-900">Live order &amp; batch tracking</strong> — check
+                courier updates and farm harvest dates anytime.
               </span>
-              <div className="relative mt-1.5">
-                <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-frf-forest/50" />
-                <input
-                  required
-                  type="tel"
-                  inputMode="numeric"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="10-digit mobile (e.g. 9876543210)"
-                  className="h-12 w-full rounded-xl border border-frf-forest/20 bg-white pl-10 pr-4 text-sm text-frf-forest focus:border-frf-terracotta focus:outline-none"
-                />
-              </div>
-            </label>
+            </li>
+            <li className="flex items-start gap-2.5">
+              <FileText className="mt-0.5 h-4 w-4 shrink-0 text-frf-terracotta" />
+              <span>
+                <strong className="text-stone-900">Instant GST invoices</strong> — download bills
+                and payment receipts in one tap.
+              </span>
+            </li>
+            <li className="flex items-start gap-2.5">
+              <Wallet className="mt-0.5 h-4 w-4 shrink-0 text-frf-terracotta" />
+              <span>
+                <strong className="text-stone-900">First Rain Wallet</strong> — apply store credits
+                and faster address fill at checkout.
+              </span>
+            </li>
+          </ul>
+        </aside>
 
-            {TURNSTILE_SITE_KEY && (
-              <div className="flex justify-center pt-1">
-                <div ref={turnstileContainerRef} />
+        {/* Right Clean Sign-In Workspace */}
+        <div className="flex flex-col justify-center p-6 sm:p-10 lg:col-span-7 lg:p-12">
+          <div className="mx-auto w-full max-w-md">
+            {/* Compact Mobile Brand Mark */}
+            <div className="mb-5 flex items-center gap-3 lg:hidden">
+              <Image
+                src="/brand/logos/logo-circular-icon.webp"
+                alt="First Rain Farms"
+                width={44}
+                height={44}
+                priority
+                className="h-11 w-11 shrink-0"
+              />
+              <div>
+                <p className="font-heading text-sm font-bold text-stone-900">First Rain Farms</p>
+                <p className="font-accent text-xs italic text-frf-terracotta">
+                  Life Grows Here, Naturally.
+                </p>
+              </div>
+            </div>
+
+            <h1 className="font-heading text-2xl font-bold tracking-tight text-stone-900 sm:text-[28px]">
+              {step === 'phone' ? 'Sign in or create account' : 'Enter verification code'}
+            </h1>
+            <p className="mt-1.5 text-sm text-stone-600">
+              {step === 'phone'
+                ? 'Quick, passwordless sign-in for shoppers, village producers, and team members.'
+                : `We sent a 6-digit code to ${phoneE164}.`}
+            </p>
+
+            {isConsoleReturn && step === 'phone' && (
+              <div className="mt-4 flex items-start gap-2 rounded-xl border border-frf-terracotta/25 bg-[#F4EEE1]/70 px-3.5 py-2.5 text-xs text-stone-800">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-frf-terracotta" />
+                <span>
+                  Signing in to continue to your workspace — use your invited{' '}
+                  <strong>Google account</strong> below.
+                </span>
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={loading || (Boolean(TURNSTILE_SITE_KEY) && !turnstileToken)}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-frf-forest px-6 text-sm font-semibold text-frf-cream transition-colors hover:bg-frf-terracotta disabled:opacity-50"
-            >
-              {loading ? 'Sending OTP…' : 'Send WhatsApp / SMS OTP'}
-              <ArrowRight className="h-4 w-4" />
-            </button>
-          </form>
-        ) : (
-          <form onSubmit={handleVerifyOtp} className="mt-6 space-y-4">
-            <p className="text-xs text-frf-forest/75">
-              Enter the 6-digit code sent to <strong>{phoneE164}</strong>.
-            </p>
-            <input
-              required
-              type="text"
-              inputMode="numeric"
-              maxLength={6}
-              value={otp}
-              onChange={(e) => setOtp(e.target.value)}
-              placeholder="6-digit OTP"
-              className="h-12 w-full rounded-xl border border-frf-forest/20 bg-white px-4 text-center font-mono text-lg tracking-[0.35em] text-frf-forest focus:border-frf-terracotta focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-frf-forest px-6 text-sm font-semibold text-frf-cream hover:bg-frf-terracotta disabled:opacity-50"
-            >
-              <Lock className="h-4 w-4" />
-              {loading ? 'Verifying…' : 'Verify & Sign In'}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setStep('phone');
-                setTurnstileToken(null);
-              }}
-              className="w-full text-xs font-semibold text-frf-forest/70 underline"
-            >
-              Change mobile number
-            </button>
-          </form>
-        )}
+            {error && (
+              <div
+                role="alert"
+                className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-900"
+              >
+                {error}
+              </div>
+            )}
 
-        <div className="my-6 flex items-center gap-3 text-xs text-frf-forest/45">
-          <span className="h-px flex-1 bg-frf-forest/15" />
-          <span>or</span>
-          <span className="h-px flex-1 bg-frf-forest/15" />
+            {/* When returning to Admin/Vendor/Staff console, prioritize Google right at top */}
+            {isConsoleReturn && step === 'phone' && (
+              <div className="mt-6">
+                {googleButton}
+                <div className="my-6 flex items-center gap-3 text-xs text-stone-400">
+                  <span className="h-px flex-1 bg-stone-200" />
+                  <span>or sign in as a customer with mobile OTP</span>
+                  <span className="h-px flex-1 bg-stone-200" />
+                </div>
+              </div>
+            )}
+
+            {step === 'phone' ? (
+              <form
+                onSubmit={handleSendOtp}
+                className={isConsoleReturn ? 'space-y-4' : 'mt-6 space-y-4'}
+              >
+                <div>
+                  <label
+                    htmlFor="login-phone"
+                    className="mb-1.5 block text-xs font-semibold text-stone-800"
+                  >
+                    Mobile Number (WhatsApp or SMS)
+                  </label>
+                  <div className="flex h-12 overflow-hidden rounded-xl border border-stone-300 bg-white transition focus-within:border-frf-terracotta focus-within:ring-2 focus-within:ring-frf-terracotta/15">
+                    <span className="flex shrink-0 items-center border-r border-stone-200 bg-stone-50 px-3.5 text-sm font-semibold text-stone-700">
+                      🇮🇳 +91
+                    </span>
+                    <input
+                      id="login-phone"
+                      required
+                      type="tel"
+                      inputMode="numeric"
+                      autoComplete="tel-national"
+                      maxLength={10}
+                      value={phoneDigits}
+                      onChange={(e) =>
+                        setPhoneDigits(e.target.value.replace(/\D/g, '').slice(0, 10))
+                      }
+                      placeholder="98765 43210"
+                      className="h-full w-full bg-transparent px-3.5 text-sm font-medium tracking-wide text-stone-900 placeholder:text-stone-400 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {TURNSTILE_SITE_KEY && (
+                  <div className="flex min-h-[65px] items-center justify-center">
+                    <div ref={turnstileContainerRef} />
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={
+                    loading ||
+                    phoneDigits.length !== 10 ||
+                    (Boolean(TURNSTILE_SITE_KEY) && !turnstileToken)
+                  }
+                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-frf-forest px-5 text-sm font-semibold text-white shadow-xs transition hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <span>{loading ? 'Sending code…' : 'Get OTP on WhatsApp / SMS'}</span>
+                  <ArrowRight className="h-4 w-4" />
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleVerifyOtp} className="mt-6 space-y-4">
+                <div>
+                  <label
+                    htmlFor="login-otp"
+                    className="mb-1.5 block text-xs font-semibold text-stone-800"
+                  >
+                    6-Digit Verification Code
+                  </label>
+                  <input
+                    id="login-otp"
+                    required
+                    autoFocus
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={6}
+                    value={otp}
+                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    placeholder="• • • • • •"
+                    className="h-13 w-full rounded-xl border border-stone-300 bg-white px-4 text-center font-mono text-xl font-bold tracking-[0.45em] text-stone-900 placeholder:tracking-[0.25em] placeholder:text-stone-300 focus:border-frf-terracotta focus:outline-none focus:ring-2 focus:ring-frf-terracotta/15"
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading || otp.length !== 6}
+                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-frf-forest px-5 text-sm font-semibold text-white shadow-xs transition hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Lock className="h-4 w-4" />
+                  <span>{loading ? 'Signing in…' : 'Verify & Sign In'}</span>
+                </button>
+
+                <div className="flex items-center justify-between pt-1 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStep('phone');
+                      setOtp('');
+                      setError(null);
+                      setTurnstileToken(null);
+                    }}
+                    className="inline-flex items-center gap-1 font-semibold text-stone-600 hover:text-stone-900"
+                  >
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    Change number
+                  </button>
+
+                  {resendIn > 0 ? (
+                    <span className="text-stone-400">Resend in {resendIn}s</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStep('phone');
+                        setTurnstileToken(null);
+                      }}
+                      className="font-semibold text-frf-terracotta hover:underline"
+                    >
+                      Send a new code
+                    </button>
+                  )}
+                </div>
+              </form>
+            )}
+
+            {/* Standard customer view: Google option below divider */}
+            {!isConsoleReturn && step === 'phone' && (
+              <>
+                <div className="my-6 flex items-center gap-3 text-xs text-stone-400">
+                  <span className="h-px flex-1 bg-stone-200" />
+                  <span>or continue with</span>
+                  <span className="h-px flex-1 bg-stone-200" />
+                </div>
+
+                {googleButton}
+
+                <p className="mt-2.5 text-center text-[11px] text-stone-500">
+                  Team members &amp; village farmers sign in with Google.
+                </p>
+              </>
+            )}
+
+            {/* Guest order tracking shortcut & legal note */}
+            <div className="mt-7 space-y-3 border-t border-stone-100 pt-5 text-center">
+              <p className="text-xs text-stone-600">
+                Just checking on a delivery?{' '}
+                <Link
+                  href="/track"
+                  className="font-semibold text-frf-terracotta hover:underline"
+                >
+                  Track your order without signing in →
+                </Link>
+              </p>
+              <p className="flex flex-wrap items-center justify-center gap-1 text-[11px] text-stone-500">
+                <ShieldCheck className="h-3.5 w-3.5 text-frf-sage" />
+                <span>Secure passwordless login ·</span>
+                <Link href="/policies/terms" className="underline hover:text-stone-800">
+                  Terms
+                </Link>
+                <span>&amp;</span>
+                <Link href="/policies/privacy" className="underline hover:text-stone-800">
+                  Privacy Policy
+                </Link>
+              </p>
+            </div>
+          </div>
         </div>
-
-        <button
-          type="button"
-          disabled={googleLoading}
-          onClick={handleGoogleSignIn}
-          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-frf-forest/25 bg-white px-6 text-sm font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta disabled:opacity-60"
-        >
-          {googleLoading
-            ? 'Redirecting to Google…'
-            : 'Continue with Google (Customers, Staff & Farmers)'}
-        </button>
-
-        <p className="mt-5 flex items-center justify-center gap-1.5 text-[11px] text-frf-forest/65">
-          <ShieldCheck className="h-3.5 w-3.5 text-frf-sage" />
-          Database-backed sessions · Protected by Turnstile
-        </p>
       </div>
     </div>
   );
