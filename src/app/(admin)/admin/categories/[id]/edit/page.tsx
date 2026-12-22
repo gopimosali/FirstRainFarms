@@ -28,7 +28,7 @@ export default async function AdminEditCategoryPage({
     <div className="space-y-6">
       <ConsolePageHeader
         title={`Edit Category: ${category.name}`}
-        description="Update taxonomy slug, parent hierarchy, sort order, or storefront visibility."
+        description="Update the category name, web link, parent category, or store visibility."
         backHref="/admin/categories"
         backLabel="Back to Categories"
       />
@@ -50,7 +50,7 @@ export default async function AdminEditCategoryPage({
             />
           </div>
           <div>
-            <label className="mb-1 block font-semibold text-frf-forest">URL Slug *</label>
+            <label className="mb-1 block font-semibold text-frf-forest">Web Link (URL) *</label>
             <input
               name="slug"
               required

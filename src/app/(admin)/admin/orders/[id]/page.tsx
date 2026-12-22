@@ -105,10 +105,10 @@ export default async function AdminOrderDetailPage({
             <p className="font-bold text-frf-forest">Order Operations &amp; Payment Verification</p>
             <p className="text-frf-forest/70">
               {submittedUtr && order.paymentStatus === 'PENDING'
-                ? `Customer submitted UTR: ${submittedUtr} — verify in your bank/UPI app before clicking Confirm Paid.`
+                ? `Customer shared payment reference: ${submittedUtr} — check your bank or UPI app before clicking Confirm Paid.`
                 : order.razorpayPaymentId
                   ? `Verified Payment Reference: ${order.razorpayPaymentId}`
-                  : 'Use the guarded actions to confirm payment, dispatch courier AWB, or notify the customer on WhatsApp.'}
+                  : 'Confirm payment, add courier tracking, or send a quick WhatsApp update to the customer.'}
             </p>
           </div>
           <AdminOrderActions
@@ -138,7 +138,7 @@ export default async function AdminOrderDetailPage({
           <section className="overflow-hidden rounded-xl border border-frf-forest/12 bg-white shadow-2xs">
             <div className="border-b border-frf-forest/10 px-4 py-3">
               <h2 className="font-heading text-sm font-bold text-frf-forest">
-                Ordered Items &amp; Immutable GST / FEFO Batch Snapshots
+                Ordered Items, Tax &amp; Batch Details
               </h2>
             </div>
             <div className="overflow-x-auto">
@@ -329,7 +329,7 @@ export default async function AdminOrderDetailPage({
                   <StatusBadge status={latestShipment.status} />
                 </div>
                 <p className="font-mono text-[11px] text-frf-forest/75">
-                  AWB: <strong>{latestShipment.awbCode ?? 'Pending'}</strong> · Weight:{' '}
+                  Tracking #: <strong>{latestShipment.awbCode ?? 'Pending'}</strong> · Weight:{' '}
                   {latestShipment.deadWeightGrams}g
                 </p>
                 {latestShipment.trackingUrl && (

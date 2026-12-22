@@ -13,8 +13,8 @@ export default async function AdminCreatePromotionPage() {
   return (
     <div className="space-y-6">
       <ConsolePageHeader
-        title="Create Coupon / Promotion"
-        description="Configure non-stackable harvest coupons with row-locked atomic usage caps and minimum cart thresholds."
+        title="Create Discount Coupon"
+        description="Set up discount codes with usage limits, minimum order amounts, and active dates."
         backHref="/admin/marketing"
         backLabel="Back to Marketing"
       />

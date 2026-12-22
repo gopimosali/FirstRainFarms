@@ -152,7 +152,7 @@ export default async function AdminProductDetailPage({
           </div>
           <dl className="mt-4 grid gap-3 text-xs sm:grid-cols-2 lg:grid-cols-3">
             <div>
-              <dt className="text-[11px] text-frf-forest/55">Slug</dt>
+              <dt className="text-[11px] text-frf-forest/55">Web Link</dt>
               <dd className="font-mono font-semibold text-frf-forest">{row.product.slug}</dd>
             </div>
             <div>
@@ -164,7 +164,7 @@ export default async function AdminProductDetailPage({
               </dd>
             </div>
             <div>
-              <dt className="text-[11px] text-frf-forest/55">Shelf Life / FEFO Rules</dt>
+              <dt className="text-[11px] text-frf-forest/55">Shelf Life &amp; Shipping Window</dt>
               <dd className="font-mono text-frf-forest">
                 {row.product.shelfLifeDays}d · Min Dom {row.product.minShippableDays}d · Intl{' '}
                 {row.product.minShippableDaysIntl}d
@@ -226,7 +226,7 @@ export default async function AdminProductDetailPage({
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="font-heading text-base font-bold text-frf-forest">
-            Variants ({variants.length}) &amp; FEFO Harvest Batches
+            Pack Sizes ({variants.length}) &amp; Harvest Stock Batches
           </h2>
           {canWrite && (
             <Link

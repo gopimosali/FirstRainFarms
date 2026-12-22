@@ -82,8 +82,8 @@ export default async function AdminReportsPage() {
   return (
     <div className="space-y-6">
       <ConsolePageHeader
-        title="Reports, Business Intelligence & GST Packs"
-        description="Live revenue, average order value, GST HSN summary (CGST/SGST/IGST), vendor performance, and accountant-ready CSV exports."
+        title="Sales & Tax Reports"
+        description="Track revenue, average order value, GST tax summaries, vendor sales, and download spreadsheets for your accountant."
         actions={
           <>
             <a
@@ -91,14 +91,14 @@ export default async function AdminReportsPage() {
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-frf-forest/20 bg-white px-3 text-xs font-semibold text-frf-forest hover:bg-frf-cream"
             >
               <Download className="h-3.5 w-3.5" />
-              Orders CSV
+              Download Orders CSV
             </a>
             <a
               href="/api/admin/reports/export?type=gst"
               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-frf-forest px-3.5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
             >
               <Download className="h-3.5 w-3.5" />
-              GST HSN Pack CSV
+              Download GST Tax CSV
             </a>
           </>
         }
@@ -118,14 +118,14 @@ export default async function AdminReportsPage() {
         />
         <MetricCard label="Average Order Value" value={formatInrFromPaise(aovPaise)} subtext="Paid orders" />
         <MetricCard
-          label="Total GST Liability"
+          label="Total GST Collected"
           value={formatInrFromPaise(Number(summary?.gstPaise ?? 0))}
-          subtext="Domestic CGST+SGST+IGST"
+          subtext="India CGST + SGST + IGST"
         />
         <MetricCard
-          label="Zero-Rated Export GMV"
+          label="International Export Sales"
           value={formatInrFromPaise(Number(summary?.exportPaise ?? 0))}
-          subtext="0% GST under LUT"
+          subtext="0% GST on exports"
         />
       </div>
 
@@ -133,7 +133,7 @@ export default async function AdminReportsPage() {
       <section className="overflow-hidden rounded-xl border border-frf-forest/12 bg-white shadow-2xs">
         <div className="border-b border-frf-forest/10 px-4 py-3">
           <h2 className="font-heading text-sm font-bold text-frf-forest">
-            Statutory GST HSN Summary (GSTR-1 Table 12 Ready)
+            GST Tax Summary by HSN Code (For CA / GSTR-1)
           </h2>
         </div>
         <div className="overflow-x-auto">

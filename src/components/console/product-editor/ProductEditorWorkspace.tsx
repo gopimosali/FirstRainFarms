@@ -1260,7 +1260,7 @@ export function ProductEditorWorkspace({
                     ))}
                   </select>
                   <p className="mt-1 text-frf-forest/55">
-                    International export orders are automatically billed at 0% GST under LUT.
+                    International orders are automatically billed at 0% export GST.
                   </p>
                 </div>
 
@@ -1526,7 +1526,7 @@ export function ProductEditorWorkspace({
                   </h2>
                   <p className="mt-0.5 text-xs text-frf-forest/65">
                     Keep stock accurate so customers never order sold-out batches. Older harvest
-                    batches are automatically sold first (FEFO).
+                    batches are automatically packed first so food stays fresh.
                   </p>
                 </div>
                 <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-frf-forest/20 bg-frf-cream/50 px-3 py-2 text-xs font-semibold text-frf-forest">
@@ -1858,7 +1858,7 @@ export function ProductEditorWorkspace({
               <div className="space-y-4 text-xs">
                 <div>
                   <label className="mb-1 block font-semibold text-frf-forest">
-                    Product Web Address (URL Slug)
+                    Product Web Link (URL)
                   </label>
                   <div className="flex items-center overflow-hidden rounded-lg border border-frf-forest/20">
                     <span className="bg-frf-cream/60 px-3 py-2.5 font-mono text-[11px] text-frf-forest/65">

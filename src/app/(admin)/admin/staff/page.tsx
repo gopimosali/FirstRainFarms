@@ -34,7 +34,7 @@ export default async function AdminStaffPage() {
   return (
     <div className="space-y-6">
       <ConsolePageHeader
-        title="Staff, Vendors & Granular Permissions"
+        title="Team & Access Control"
         description="Manage privileged internal staff & vendor accounts via verified Google OAuth invites and granular permission_user keys."
         actions={
           <Link

@@ -241,7 +241,7 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
               maxLength={60}
               value={utr}
               onChange={(e) => setUtr(e.target.value)}
-              placeholder="12-digit UTR / Ref #"
+              placeholder="12-digit UPI / Bank Reference"
               className="h-8 rounded-lg border border-frf-forest/20 px-2 font-mono text-xs"
             />
           </div>
@@ -295,7 +295,7 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
               minLength={3}
               value={awb}
               onChange={(e) => setAwb(e.target.value)}
-              placeholder="AWB / Consignment #"
+              placeholder="Courier Tracking Number"
               className="h-8 rounded-lg border border-frf-forest/20 px-2 font-mono text-xs"
             />
             <input
@@ -321,7 +321,7 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
               disabled={busy}
               className="rounded-full bg-frf-terracotta px-3.5 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50"
             >
-              {busy ? 'Saving…' : 'Save AWB & Mark Shipped'}
+              {busy ? 'Saving…' : 'Save Tracking & Mark Shipped'}
             </button>
             <button
               type="button"

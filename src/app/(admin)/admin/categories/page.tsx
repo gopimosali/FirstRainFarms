@@ -34,7 +34,7 @@ export default async function AdminCategoriesPage() {
     <div className="space-y-5">
       <ConsolePageHeader
         title="Categories & Subcategories"
-        description="Organize your catalog taxonomy, storefront collection slugs, parent-child hierarchy, and display order."
+        description="Organize your store categories, subcategories, web links, and display order."
         actions={
           canWrite ? (
             <Link
@@ -61,7 +61,7 @@ export default async function AdminCategoriesPage() {
             <thead className="border-b border-frf-forest/10 bg-frf-cream/55 text-[11px] font-semibold uppercase text-frf-forest/65">
               <tr>
                 <th className="px-4 py-2.5">Category</th>
-                <th className="px-4 py-2.5">Slug</th>
+                <th className="px-4 py-2.5">Web Link</th>
                 <th className="px-4 py-2.5">Parent</th>
                 <th className="px-4 py-2.5 text-right">Sort Order</th>
                 <th className="px-4 py-2.5 text-right">Products</th>

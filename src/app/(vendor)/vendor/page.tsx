@@ -76,7 +76,7 @@ export default async function VendorDashboardPage() {
         <MetricCard
           label="Payable Ledger Balance"
           value={formatInrFromPaise(Number(ledgerBal?.balancePaise ?? 0))}
-          subtext="Ready for next UTR settlement"
+          subtext="Ready for your next bank payout"
           href="/vendor/payouts"
         />
         <MetricCard

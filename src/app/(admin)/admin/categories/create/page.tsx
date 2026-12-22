@@ -38,7 +38,7 @@ export default async function AdminCreateCategoryPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block font-semibold text-frf-forest">URL Slug *</label>
+            <label className="mb-1 block font-semibold text-frf-forest">Web Link (URL) *</label>
             <input
               name="slug"
               required

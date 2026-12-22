@@ -44,7 +44,7 @@ export function AdminRefundForm({
       if (!res.ok || !json.ok) {
         setMessage(
           json.code === 'STEP_UP_AUTH_REQUIRED'
-            ? 'Fresh step-up verification required before issuing refunds.'
+            ? 'For security, please sign in again with Google before issuing a refund.'
             : (json.error ?? 'Refund failed'),
         );
         return;

@@ -17,8 +17,8 @@ export default async function VendorMediaPage() {
   return (
     <div className="space-y-5">
       <ConsolePageHeader
-        title="My Media Library"
-        description="Upload farm and product photos scoped strictly to your producer account. Select them across your products without duplicating files."
+        title="My Photos & Media"
+        description="Upload your farm and product photos once and reuse them across any of your products."
       />
 
       <MediaUploadDropzone r2Configured={r2Configured} />

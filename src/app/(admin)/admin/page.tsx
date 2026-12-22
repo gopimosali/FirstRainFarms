@@ -144,7 +144,7 @@ export default async function AdminDashboardPage() {
         <MetricCard
           label="Pending UPI / Payment"
           value={orderStats?.pendingPayment ?? 0}
-          subtext="Awaiting UTR confirmation"
+          subtext="Waiting for UPI / bank check"
           href="/admin/orders?queue=pending_payment"
           tone={(orderStats?.pendingPayment ?? 0) > 0 ? 'alert' : 'default'}
         />
@@ -251,7 +251,7 @@ export default async function AdminDashboardPage() {
           <section className="rounded-xl border border-frf-forest/12 bg-white shadow-2xs">
             <div className="flex items-center justify-between border-b border-frf-forest/10 px-4 py-3">
               <h2 className="font-heading text-sm font-bold text-frf-forest">
-                Inventory &amp; FEFO Alerts
+                Low Stock &amp; Expiring Soon
               </h2>
               <Link
                 href="/admin/inventory"

@@ -30,16 +30,16 @@ export default async function StaffApprovalsQueuePage() {
   return (
     <div className="space-y-5">
       <ConsolePageHeader
-        title="Catalog Moderation Queue"
-        description="Review village producer product submissions before publishing them live on the storefront."
+        title="Product Approvals"
+        description="Review products submitted by village producers before publishing them live on the store."
       />
 
       {items.length === 0 ? (
         <EmptyState
-          title="Moderation queue is clear"
-          description="No vendor product submissions are waiting for review right now."
+          title="All caught up"
+          description="No vendor products are waiting for approval right now."
           actionHref="/admin/products"
-          actionLabel="Browse Full Catalog"
+          actionLabel="View All Products"
         />
       ) : (
         <div className="space-y-3">

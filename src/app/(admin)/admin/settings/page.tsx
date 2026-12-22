@@ -168,7 +168,7 @@ export default async function AdminSettingsPage({
           <p className="mt-2 text-xs text-frf-forest/75">
             {razorpayActive
               ? 'RAZORPAY_KEY_SECRET is set. Online checkout routes through Razorpay automatically.'
-              : 'RAZORPAY_KEY_SECRET is not set yet. Orders automatically hold FEFO stock for 24h and show your UPI ID & bank details below. When you add Razorpay keys later, automated checkout switches on with zero code changes.'}
+              : 'Online payment gateway (Razorpay) is not connected yet. Orders automatically reserve stock for 24 hours and show your UPI & bank details below. Connecting Razorpay later turns on instant online checkout automatically.'}
           </p>
         </div>
 
@@ -189,7 +189,7 @@ export default async function AdminSettingsPage({
           </div>
           <p className="mt-2 text-xs text-frf-forest/75">
             Use &ldquo;Ship Manually&rdquo; in Admin Orders to enter India Post, DTDC, Blue Dart,
-            Delhivery, or Local Rider AWB tracking numbers. Customers see live tracking on{' '}
+            Delhivery, or Local Rider tracking numbers. Customers see live tracking on{' '}
             <code className="rounded bg-frf-cream px-1">/track</code> immediately.
           </p>
         </div>
@@ -208,7 +208,7 @@ export default async function AdminSettingsPage({
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold text-frf-forest">
-                UPI ID (VPA) *
+                UPI ID *
               </label>
               <input
                 name="upi_id"
@@ -294,7 +294,7 @@ export default async function AdminSettingsPage({
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label className="mb-1 block text-xs font-semibold text-frf-forest">
-                WhatsApp Support Number (E.164) *
+                WhatsApp Support Number (with country code) *
               </label>
               <input
                 name="whatsapp_number"
@@ -335,7 +335,7 @@ export default async function AdminSettingsPage({
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-frf-forest/10 pt-4">
           <p className="inline-flex items-center gap-1.5 text-xs text-frf-forest/70">
             <Info className="h-4 w-4 text-frf-sage" />
-            Every update is recorded in the immutable Admin Audit Log.
+            All changes are automatically saved in the Activity Log.
           </p>
           <button
             type="submit"

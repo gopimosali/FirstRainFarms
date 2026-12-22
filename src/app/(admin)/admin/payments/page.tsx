@@ -61,7 +61,7 @@ export default async function AdminPaymentsPage() {
     <div className="space-y-6">
       <ConsolePageHeader
         title="Payments, Statutory Invoices & Refunds"
-        description="Gap-free fiscal GST / Zero-Rated Export invoices, manual UPI UTR & Razorpay reconciliation references, and refund ledger."
+        description="All customer GST and export invoices, payment references, and refund records in one place."
         actions={
           <Link
             href="/api/admin/reports/export?type=gst"
@@ -82,7 +82,7 @@ export default async function AdminPaymentsPage() {
         <MetricCard
           label="GST Collected (CGST+SGST+IGST)"
           value={formatInrFromPaise(totalGstPaise)}
-          subtext="Exports zero-rated under LUT"
+          subtext="International orders (0% GST)"
         />
         <MetricCard
           label="Processed Refunds"

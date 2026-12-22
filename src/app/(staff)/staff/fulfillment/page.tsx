@@ -28,8 +28,8 @@ export default async function StaffFulfillmentQueuePage() {
   return (
     <div className="space-y-5">
       <ConsolePageHeader
-        title="Order Fulfillment Operations Queue"
-        description="Active orders awaiting UPI confirmation, packing, courier dispatch AWB, or delivery confirmation."
+        title="Orders Ready to Pack & Ship"
+        description="Paid orders waiting to be packed, given courier tracking, or marked delivered."
       />
 
       {orders.length === 0 ? (

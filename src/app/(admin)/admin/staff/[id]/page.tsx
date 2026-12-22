@@ -72,7 +72,7 @@ export default async function AdminStaffDetailPage({
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-frf-forest/10 pb-4">
           <div>
             <h2 className="font-heading text-sm font-bold text-frf-forest">
-              Granular Permission Matrix (`permission_user`)
+              Allowed Actions for This Member
             </h2>
             <p className="text-frf-forest/65">
               Changes take effect immediately on the user&apos;s next request via live DB verification.
@@ -133,7 +133,7 @@ export default async function AdminStaffDetailPage({
             type="submit"
             className="h-10 rounded-lg bg-frf-forest px-5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
           >
-            Save Granular Permissions
+            Save Access Changes
           </button>
         </div>
       </form>

@@ -37,8 +37,8 @@ export default async function AdminMarketingPage() {
   return (
     <div className="space-y-6">
       <ConsolePageHeader
-        title="Marketing, Coupons & Reviews Moderation"
-        description="Manage coupon codes with atomic usage limits, platform vs. vendor funding, and verified-buyer product reviews."
+        title="Coupons & Customer Reviews"
+        description="Create discount codes, track coupon usage, and approve or hide verified customer reviews."
         actions={
           canManagePromos ? (
             <Link

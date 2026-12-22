@@ -57,8 +57,8 @@ export default async function AdminInventoryPage({
   return (
     <div className="space-y-6">
       <ConsolePageHeader
-        title="Inventory & FEFO Harvest Batches"
-        description="Monitor three-bucket stock (on_hand, reserved, available), catch expiring harvest batches early, and record atomic stock adjustments."
+        title="Stock & Harvest Batches"
+        description="Track stock by harvest batch and expiry date. Older batches are automatically packed first so food stays fresh and nothing expires on the shelf."
       />
 
       <div className="flex flex-wrap gap-1.5">

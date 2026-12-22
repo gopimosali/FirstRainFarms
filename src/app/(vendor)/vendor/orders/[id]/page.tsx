@@ -61,7 +61,7 @@ export default async function VendorOrderDetailPage({
         >
           <input type="hidden" name="vendor_order_id" value={vo.id} />
           <p className="font-semibold text-frf-forest">
-            Pack items matching the exact FEFO Harvest Batch codes below, then update status:
+            Pack items from the exact harvest batch codes listed below, then update the status:
           </p>
           <div className="flex gap-2">
             {vo.fulfillmentStatus !== 'PACKING' && (
@@ -96,7 +96,7 @@ export default async function VendorOrderDetailPage({
               <tr>
                 <th className="px-4 py-2.5">Product &amp; Variant</th>
                 <th className="px-4 py-2.5">SKU</th>
-                <th className="px-4 py-2.5">FEFO Batch Code</th>
+                <th className="px-4 py-2.5">Harvest Batch Code</th>
                 <th className="px-4 py-2.5 text-right">Qty</th>
                 <th className="px-4 py-2.5 text-right">Line Total</th>
               </tr>

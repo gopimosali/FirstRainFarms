@@ -15,9 +15,12 @@ export default async function AdminAuditPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="font-heading text-2xl font-bold text-frf-forest">
-        Immutable Audit Log (Append-Only)
-      </h1>
+      <div>
+        <h1 className="font-heading text-2xl font-bold text-frf-forest">Activity Log</h1>
+        <p className="mt-1 text-sm text-frf-forest/70">
+          A permanent record of important store, order, payment, and team changes.
+        </p>
+      </div>
       <div className="frf-paper-card overflow-x-auto rounded-2xl">
         <table className="w-full text-left text-xs">
           <thead className="bg-frf-cream-dark/60 text-frf-forest/75 uppercase">

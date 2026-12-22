@@ -60,8 +60,8 @@ export default async function StaffOperationsDeskPage() {
   return (
     <div className="space-y-6">
       <ConsolePageHeader
-        title="Internal Staff Operations Desk"
-        description={`Signed in as ${session?.user.name ?? 'Staff'} · ${session?.permissions.size ?? 0} granular permissions active.`}
+        title="Team Operations Desk"
+        description={`Signed in as ${session?.user.name ?? 'Team Member'} · ${session?.permissions.size ?? 0} permissions active.`}
       />
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -89,7 +89,7 @@ export default async function StaffOperationsDeskPage() {
         <MetricCard
           label="Recent Ops Activity"
           value={recentAudit.length}
-          subtext="Immutable audit events logged"
+          subtext="Recent team actions recorded"
           href="/admin/audit"
         />
       </div>

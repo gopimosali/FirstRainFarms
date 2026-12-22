@@ -121,8 +121,8 @@ export default async function AdminProductsPage({
   return (
     <div className="space-y-5">
       <ConsolePageHeader
-        title="Products Catalog"
-        description="Manage all village farm products, variants, FEFO stock availability, media associations, and publication approvals."
+        title="Products"
+        description="Manage all village farm products, pack sizes, stock levels, photos, and live store visibility."
         actions={
           <>
             <Link

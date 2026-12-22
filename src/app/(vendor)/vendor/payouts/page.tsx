@@ -41,15 +41,15 @@ export default async function VendorPayoutsPage() {
   return (
     <div className="space-y-6">
       <ConsolePageHeader
-        title="Earnings & Commission Statements"
-        description="Double-entry payable ledger across domestic orders (settled 48h post-delivery) and export orders (settled on Hub QC pass)."
+        title="My Earnings & Payouts"
+        description="Track what you earn from each order. India orders settle 48 hours after delivery; international orders settle once checked at our hub."
       />
 
       <div className="grid gap-3 sm:grid-cols-2">
         <MetricCard
           label="Current Payable Balance"
           value={formatInrFromPaise(Number(bal?.balancePaise ?? 0))}
-          subtext="Available for upcoming UTR payout"
+          subtext="Ready for your next bank payout"
           tone="success"
         />
         <MetricCard
@@ -69,7 +69,7 @@ export default async function VendorPayoutsPage() {
               <tr>
                 <th className="px-4 py-2.5">Date</th>
                 <th className="px-4 py-2.5">Type</th>
-                <th className="px-4 py-2.5">Note / UTR</th>
+                <th className="px-4 py-2.5">Note / Payment Ref</th>
                 <th className="px-4 py-2.5 text-right">Amount</th>
               </tr>
             </thead>

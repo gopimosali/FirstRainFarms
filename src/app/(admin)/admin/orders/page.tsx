@@ -139,7 +139,7 @@ export default async function AdminOrdersPage({
     <div className="space-y-5">
       <ConsolePageHeader
         title="Sales & Orders"
-        description="Click any order to open its full detail workspace for UPI UTR confirmation, manual courier dispatch, GST invoices, and refunds."
+        description="Open any order to confirm UPI/bank payments, enter courier tracking, print invoices, or issue refunds."
         actions={
           <>
             <Link
@@ -198,7 +198,7 @@ export default async function AdminOrdersPage({
             type="search"
             name="q"
             defaultValue={sp.q ?? ''}
-            placeholder="Search order #, customer, phone, or UTR..."
+            placeholder="Search order #, customer, phone, or payment ref..."
             className="h-9 w-full rounded-lg border border-frf-forest/18 bg-white pl-8 pr-3 text-xs"
           />
         </div>
@@ -232,7 +232,7 @@ export default async function AdminOrdersPage({
       {paged.length === 0 ? (
         <EmptyState
           title="No orders found in this queue"
-          description="Orders placed via Manual UPI / Bank Transfer or Razorpay appear here with live FEFO batch reservations."
+          description="New customer orders placed by UPI, bank transfer, or online payment will appear here."
         />
       ) : (
         <>

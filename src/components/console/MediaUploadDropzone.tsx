@@ -39,7 +39,7 @@ export function MediaUploadDropzone({ r2Configured }: { r2Configured: boolean })
           results.push({
             name: file.name,
             ok: false,
-            msg: presign.error ?? 'Presign failed (check Cloudflare R2 keys)',
+            msg: presign.error ?? 'Could not start upload (check cloud storage settings)',
           });
           continue;
         }
@@ -109,7 +109,7 @@ export function MediaUploadDropzone({ r2Configured }: { r2Configured: boolean })
       </p>
       <p className="mt-0.5 text-[11px] text-frf-forest/65">
         {r2Configured
-          ? 'Files upload to R2 private quarantine, undergo magic-byte validation (no SVG/spoofed MIME), and promote to CDN.'
+          ? 'Upload JPG, PNG, or WebP photos — they are automatically checked for safety and ready to use across your store.'
           : 'Cloudflare R2 API keys (R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY) are not configured yet — local WebP catalog assets below remain fully selectable.'}
       </p>
 

@@ -76,7 +76,7 @@ export function buildAdminNavGroups(
         },
         {
           href: '/admin/media',
-          label: 'Media Library',
+          label: 'Photos & Media',
           icon: 'media',
           requiredAnyPermission: ['products:read', 'media:manage'],
         },
@@ -124,13 +124,13 @@ export function buildAdminNavGroups(
         },
         {
           href: '/admin/inventory',
-          label: 'Inventory & Batches',
+          label: 'Stock & Batches',
           icon: 'inventory',
           requiredAnyPermission: ['products:read', 'inventory:adjust'],
         },
         {
           href: '/admin/marketing',
-          label: 'Marketing & Reviews',
+          label: 'Coupons & Reviews',
           icon: 'marketing',
           requiredAnyPermission: ['promotions:manage', 'reviews:moderate'],
         },
@@ -147,13 +147,13 @@ export function buildAdminNavGroups(
       items: [
         {
           href: '/admin/staff',
-          label: 'Staff & Permissions',
+          label: 'Team & Access',
           icon: 'staff',
           requiredPermission: 'users:manage',
         },
         {
           href: '/admin/audit',
-          label: 'Audit Logs',
+          label: 'Activity Log',
           icon: 'audit',
           requiredPermission: 'audit:read',
         },
@@ -191,21 +191,21 @@ export function buildStaffNavGroups(
       items: [
         {
           href: '/staff/approvals',
-          label: 'Catalog Moderation',
+          label: 'Product Approvals',
           icon: 'approvals',
           requiredPermission: 'products:approve',
           badgeCount: badges?.pendingApprovals,
         },
         {
           href: '/staff/fulfillment',
-          label: 'Order Fulfillment',
+          label: 'Pack & Ship Orders',
           icon: 'fulfillment',
           requiredPermission: 'orders:fulfill',
           badgeCount: badges?.readyToShip,
         },
         {
           href: '/staff/support',
-          label: 'Support & Claims',
+          label: 'Customer Claims',
           icon: 'support',
           requiredPermission: 'claims:resolve',
           badgeCount: badges?.openClaims,
@@ -217,7 +217,7 @@ export function buildStaffNavGroups(
       items: [
         {
           href: '/admin/products',
-          label: 'Catalog Explorer',
+          label: 'All Products',
           icon: 'products',
           requiredPermission: 'products:read',
         },
@@ -229,7 +229,7 @@ export function buildStaffNavGroups(
         },
         {
           href: '/admin/inventory',
-          label: 'Batch Inventory',
+          label: 'Stock & Batches',
           icon: 'inventory',
           requiredPermission: 'products:read',
         },
@@ -257,7 +257,7 @@ export function buildVendorNavGroups(badges?: { pendingOrders?: number }): Conso
       title: 'Catalog & Media',
       items: [
         { href: '/vendor/products', label: 'My Products', icon: 'products' },
-        { href: '/vendor/media', label: 'Media Library', icon: 'media' },
+        { href: '/vendor/media', label: 'Photos & Media', icon: 'media' },
       ],
     },
     {

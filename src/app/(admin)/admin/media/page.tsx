@@ -49,8 +49,8 @@ export default async function AdminMediaLibraryPage({
   return (
     <div className="space-y-5">
       <ConsolePageHeader
-        title="Centralized Media Library"
-        description="Reusable product & brand media assets with Cloudflare R2 quarantine verification, alt-text accessibility metadata, and live unused-asset tracking."
+        title="Photos & Media"
+        description="Upload and manage product and brand photos in one place, add photo descriptions, and see which photos are used on your store."
       />
 
       {canWrite && <MediaUploadDropzone r2Configured={r2Configured} />}

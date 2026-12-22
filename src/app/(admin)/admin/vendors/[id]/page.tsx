@@ -83,7 +83,7 @@ export default async function AdminVendorDetailPage({
         <MetricCard
           label="Ledger Payable Balance"
           value={formatInrFromPaise(balancePaise)}
-          subtext="Append-only double-entry balance"
+          subtext="Verified earnings minus payouts"
           tone="success"
         />
         <MetricCard
@@ -200,11 +200,11 @@ export default async function AdminVendorDetailPage({
             >
               <input type="hidden" name="vendor_id" value={vendor.id} />
               <h2 className="font-heading text-sm font-bold text-frf-forest">
-                Settle Vendor Payout (UTR Recording)
+                Record Vendor Payout
               </h2>
               <p className="text-frf-forest/65">
-                Locks vendor row FOR UPDATE, creates a PAID payout batch, and appends an immutable
-                negative PAYOUT_SETTLEMENT ledger entry.
+                Log a bank or UPI transfer you sent to this vendor. This safely updates their
+                balance and saves a payout receipt.
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
@@ -220,7 +220,7 @@ export default async function AdminVendorDetailPage({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block font-semibold text-frf-forest">Bank / UPI UTR *</label>
+                  <label className="mb-1 block font-semibold text-frf-forest">Bank / UPI Reference Number *</label>
                   <input
                     name="utr_reference"
                     required
