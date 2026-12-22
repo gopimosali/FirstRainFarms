@@ -1,10 +1,10 @@
-import { eq, sql } from 'drizzle-orm';
+import { sql } from 'drizzle-orm';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { ConsoleShell, type ConsoleSwitcherLink } from '@/components/console/ConsoleShell';
 import { getFreshSessionWithPermissions } from '@/lib/auth/guards';
 import { buildAdminNavGroups } from '@/lib/console/navigation';
-import { getDb, schema } from '@/lib/db';
+import { getDb } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -32,27 +32,22 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   }
 
   const db = getDb();
-  const [[orderBadge], [productBadge], [claimBadge]] = await Promise.all([
-    db
-      .select({
-        cnt: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.paymentStatus} = 'PENDING' OR (${schema.orders.paymentStatus} = 'PAID' AND ${schema.orders.fulfillmentStatus} IN ('UNFULFILLED','BATCHED_FOR_EXPORT','PACKING','READY_TO_SHIP')) THEN 1 ELSE 0 END), 0)::int`,
-      })
-      .from(schema.orders),
-    db
-      .select({
-        cnt: sql<number>`COALESCE(SUM(CASE WHEN ${schema.products.approvalStatus} = 'PENDING_REVIEW' THEN 1 ELSE 0 END), 0)::int`,
-      })
-      .from(schema.products),
-    db
-      .select({ cnt: sql<number>`count(*)::int` })
-      .from(schema.claims)
-      .where(eq(schema.claims.status, 'REQUESTED')),
-  ]);
+  const badgeRows = await db.execute<{
+    pending_orders: number;
+    pending_approvals: number;
+    open_claims: number;
+  }>(sql`
+    SELECT
+      (SELECT COALESCE(SUM(CASE WHEN payment_status = 'PENDING' OR (payment_status = 'PAID' AND fulfillment_status IN ('UNFULFILLED','BATCHED_FOR_EXPORT','PACKING','READY_TO_SHIP')) THEN 1 ELSE 0 END), 0)::int FROM public.orders) AS pending_orders,
+      (SELECT COALESCE(SUM(CASE WHEN approval_status = 'PENDING_REVIEW' THEN 1 ELSE 0 END), 0)::int FROM public.products) AS pending_approvals,
+      (SELECT count(*)::int FROM public.claims WHERE status = 'REQUESTED') AS open_claims
+  `);
+  const badges = badgeRows[0];
 
   const navGroups = buildAdminNavGroups(session.permissions, {
-    pendingOrders: orderBadge?.cnt ?? 0,
-    pendingApprovals: productBadge?.cnt ?? 0,
-    openClaims: claimBadge?.cnt ?? 0,
+    pendingOrders: Number(badges?.pending_orders ?? 0),
+    pendingApprovals: Number(badges?.pending_approvals ?? 0),
+    openClaims: Number(badges?.open_claims ?? 0),
   });
 
   const consoleLinks: ConsoleSwitcherLink[] = [

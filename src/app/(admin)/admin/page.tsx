@@ -20,42 +20,35 @@ export default async function AdminDashboardPage() {
   const todayIso = getTodayIstIso();
   const expiryWarnIso = addDaysIso(todayIso, 30);
 
-  const [
-    [orderStats],
-    [productStats],
-    [vendorStats],
-    [claimStats],
-    recentOrders,
-    lowStockBatches,
-    topProducts,
-  ] = await Promise.all([
-    db
-      .select({
-        totalOrders: sql<number>`count(*)::int`,
-        grossSalesPaise: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.paymentStatus} IN ('PAID','PARTIALLY_REFUNDED','REFUNDED') THEN ${schema.orders.grandTotalPaise} ELSE 0 END), 0)::bigint`,
-        refundedPaise: sql<number>`COALESCE(SUM(${schema.orders.refundedTotalPaise}), 0)::bigint`,
-        pendingPayment: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.paymentStatus} = 'PENDING' THEN 1 ELSE 0 END), 0)::int`,
-        readyToShip: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.paymentStatus} = 'PAID' AND ${schema.orders.fulfillmentStatus} IN ('UNFULFILLED','BATCHED_FOR_EXPORT','PACKING','READY_TO_SHIP') THEN 1 ELSE 0 END), 0)::int`,
-        exportOrders: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.isExport} THEN 1 ELSE 0 END), 0)::int`,
-      })
-      .from(schema.orders),
-    db
-      .select({
-        totalProducts: sql<number>`count(*)::int`,
-        approvedProducts: sql<number>`COALESCE(SUM(CASE WHEN ${schema.products.approvalStatus} = 'APPROVED' THEN 1 ELSE 0 END), 0)::int`,
-        pendingReview: sql<number>`COALESCE(SUM(CASE WHEN ${schema.products.approvalStatus} = 'PENDING_REVIEW' THEN 1 ELSE 0 END), 0)::int`,
-      })
-      .from(schema.products),
-    db
-      .select({
-        activeVendors: sql<number>`COALESCE(SUM(CASE WHEN ${schema.vendors.status} = 'ACTIVE' THEN 1 ELSE 0 END), 0)::int`,
-        pendingVendors: sql<number>`COALESCE(SUM(CASE WHEN ${schema.vendors.status} = 'PENDING_APPROVAL' THEN 1 ELSE 0 END), 0)::int`,
-      })
-      .from(schema.vendors),
-    db
-      .select({ openClaims: sql<number>`count(*)::int` })
-      .from(schema.claims)
-      .where(eq(schema.claims.status, 'REQUESTED')),
+  const [kpiRows, recentOrders, lowStockBatches, topProducts] = await Promise.all([
+    db.execute<{
+      total_orders: number;
+      gross_sales_paise: string;
+      refunded_paise: string;
+      pending_payment: number;
+      ready_to_ship: number;
+      export_orders: number;
+      total_products: number;
+      approved_products: number;
+      pending_review: number;
+      active_vendors: number;
+      pending_vendors: number;
+      open_claims: number;
+    }>(sql`
+      SELECT
+        (SELECT count(*)::int FROM public.orders) AS total_orders,
+        (SELECT COALESCE(SUM(CASE WHEN payment_status IN ('PAID','PARTIALLY_REFUNDED','REFUNDED') THEN grand_total_paise ELSE 0 END), 0)::bigint FROM public.orders) AS gross_sales_paise,
+        (SELECT COALESCE(SUM(refunded_total_paise), 0)::bigint FROM public.orders) AS refunded_paise,
+        (SELECT COALESCE(SUM(CASE WHEN payment_status = 'PENDING' THEN 1 ELSE 0 END), 0)::int FROM public.orders) AS pending_payment,
+        (SELECT COALESCE(SUM(CASE WHEN payment_status = 'PAID' AND fulfillment_status IN ('UNFULFILLED','BATCHED_FOR_EXPORT','PACKING','READY_TO_SHIP') THEN 1 ELSE 0 END), 0)::int FROM public.orders) AS ready_to_ship,
+        (SELECT COALESCE(SUM(CASE WHEN is_export THEN 1 ELSE 0 END), 0)::int FROM public.orders) AS export_orders,
+        (SELECT count(*)::int FROM public.products) AS total_products,
+        (SELECT COALESCE(SUM(CASE WHEN approval_status = 'APPROVED' THEN 1 ELSE 0 END), 0)::int FROM public.products) AS approved_products,
+        (SELECT COALESCE(SUM(CASE WHEN approval_status = 'PENDING_REVIEW' THEN 1 ELSE 0 END), 0)::int FROM public.products) AS pending_review,
+        (SELECT COALESCE(SUM(CASE WHEN status = 'ACTIVE' THEN 1 ELSE 0 END), 0)::int FROM public.vendors) AS active_vendors,
+        (SELECT COALESCE(SUM(CASE WHEN status = 'PENDING_APPROVAL' THEN 1 ELSE 0 END), 0)::int FROM public.vendors) AS pending_vendors,
+        (SELECT count(*)::int FROM public.claims WHERE status = 'REQUESTED') AS open_claims
+    `),
     db.select().from(schema.orders).orderBy(desc(schema.orders.createdAt)).limit(8),
     db
       .select({
@@ -88,6 +81,28 @@ export default async function AdminDashboardPage() {
       .orderBy(desc(sql`SUM(${schema.orderItems.lineTotalPaise})`))
       .limit(5),
   ]);
+
+  const kpi = kpiRows[0];
+  const orderStats = {
+    totalOrders: Number(kpi?.total_orders ?? 0),
+    grossSalesPaise: Number(kpi?.gross_sales_paise ?? 0),
+    refundedPaise: Number(kpi?.refunded_paise ?? 0),
+    pendingPayment: Number(kpi?.pending_payment ?? 0),
+    readyToShip: Number(kpi?.ready_to_ship ?? 0),
+    exportOrders: Number(kpi?.export_orders ?? 0),
+  };
+  const productStats = {
+    totalProducts: Number(kpi?.total_products ?? 0),
+    approvedProducts: Number(kpi?.approved_products ?? 0),
+    pendingReview: Number(kpi?.pending_review ?? 0),
+  };
+  const vendorStats = {
+    activeVendors: Number(kpi?.active_vendors ?? 0),
+    pendingVendors: Number(kpi?.pending_vendors ?? 0),
+  };
+  const claimStats = {
+    openClaims: Number(kpi?.open_claims ?? 0),
+  };
 
   const grossPaise = Number(orderStats?.grossSalesPaise ?? 0);
   const netPaise = Math.max(0, grossPaise - Number(orderStats?.refundedPaise ?? 0));

@@ -3,7 +3,7 @@ import postgres from 'postgres';
 import * as schema from './schema';
 
 const globalForDb = globalThis as unknown as {
-  pgClient: ReturnType<typeof postgres> | undefined;
+  pgClientV2: ReturnType<typeof postgres> | undefined;
 };
 
 function createClient() {
@@ -13,10 +13,14 @@ function createClient() {
   }
 
   return postgres(connectionString, {
-    // Mandatory for Supabase Supavisor Transaction Pooler (port 6543)
+    // Mandatory for Supabase Supavisor Transaction Pooler (port 6543):
+    // prepare: false avoids named prepared statements across pooled backends;
+    // fetch_types: false avoids initial pg_type pipeline deadlocks/timeouts on port 6543.
     prepare: false,
+    fetch_types: false,
     max: process.env.NODE_ENV === 'production' ? 5 : 10,
     idle_timeout: 20,
+    max_lifetime: 60 * 5,
     connect_timeout: 10,
   });
 }
@@ -25,9 +29,9 @@ let cachedDb: ReturnType<typeof drizzle<typeof schema>> | undefined;
 
 export function getDb() {
   if (!cachedDb) {
-    const client = globalForDb.pgClient ?? createClient();
+    const client = globalForDb.pgClientV2 ?? createClient();
     if (process.env.NODE_ENV !== 'production') {
-      globalForDb.pgClient = client;
+      globalForDb.pgClientV2 = client;
     }
     cachedDb = drizzle(client, { schema });
   }

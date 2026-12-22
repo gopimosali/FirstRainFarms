@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { eq } from 'drizzle-orm';
 import { headers } from 'next/headers';
+import { cache } from 'react';
 import { getDb, schema } from '@/lib/db';
 import { getAuth } from './auth';
 import { isDeliverableEmail } from './email-guard';
@@ -29,70 +30,75 @@ export interface SessionWithPermissions {
 
 /**
  * Fetches a live DB-backed Better Auth session + runtime permission_user keys.
- * Never relies on middleware.ts alone.
+ * Wrapped in React `cache()` so Layout + Page within the SAME HTTP request share
+ * one live DB lookup instead of repeating 3-4 roundtrips, while still performing a
+ * fresh live DB check on every new request (zero cross-request caching).
  */
-export async function getFreshSessionWithPermissions(): Promise<SessionWithPermissions | null> {
-  const auth = getAuth();
-  const reqHeaders = await headers();
-  const session = await auth.api.getSession({ headers: reqHeaders });
-  if (!session?.user?.id || !session.session?.id) return null;
+export const getFreshSessionWithPermissions = cache(
+  async (): Promise<SessionWithPermissions | null> => {
+    const auth = getAuth();
+    const reqHeaders = await headers();
+    const session = await auth.api.getSession({ headers: reqHeaders });
+    if (!session?.user?.id || !session.session?.id) return null;
 
-  const db = getDb();
-  const [[userRow], [sessionRow]] = await Promise.all([
-    db
-      .select({
-        id: schema.users.id,
-        email: schema.users.email,
-        emailVerified: schema.users.emailVerified,
-        emailIsSynthetic: schema.users.emailIsSynthetic,
-        phoneE164: schema.users.phoneE164,
-        name: schema.users.name,
-        vendorId: schema.users.vendorId,
-        status: schema.users.status,
-        twoFactorEnabled: schema.users.twoFactorEnabled,
-      })
-      .from(schema.users)
-      .where(eq(schema.users.id, session.user.id))
-      .limit(1),
-    db
-      .select({
-        createdAt: schema.sessions.createdAt,
-        stepUpVerifiedAt: schema.sessions.stepUpVerifiedAt,
-      })
-      .from(schema.sessions)
-      .where(eq(schema.sessions.id, session.session.id))
-      .limit(1),
-  ]);
+    const db = getDb();
+    const [[userRow], [sessionRow], permRows] = await Promise.all([
+      db
+        .select({
+          id: schema.users.id,
+          email: schema.users.email,
+          emailVerified: schema.users.emailVerified,
+          emailIsSynthetic: schema.users.emailIsSynthetic,
+          phoneE164: schema.users.phoneE164,
+          name: schema.users.name,
+          vendorId: schema.users.vendorId,
+          status: schema.users.status,
+          twoFactorEnabled: schema.users.twoFactorEnabled,
+        })
+        .from(schema.users)
+        .where(eq(schema.users.id, session.user.id))
+        .limit(1),
+      db
+        .select({
+          createdAt: schema.sessions.createdAt,
+          stepUpVerifiedAt: schema.sessions.stepUpVerifiedAt,
+        })
+        .from(schema.sessions)
+        .where(eq(schema.sessions.id, session.session.id))
+        .limit(1),
+      db
+        .select({ permission: schema.permissionUser.permission })
+        .from(schema.permissionUser)
+        .where(eq(schema.permissionUser.userId, session.user.id)),
+    ]);
 
-  if (!userRow || userRow.status !== 'ACTIVE' || !sessionRow) return null;
+    if (!userRow || userRow.status !== 'ACTIVE' || !sessionRow) return null;
 
-  const permRows = await db
-    .select({ permission: schema.permissionUser.permission })
-    .from(schema.permissionUser)
-    .where(eq(schema.permissionUser.userId, userRow.id));
+    const permissions = new Set(permRows.map((r) => r.permission as Permission));
+    const sessionCreatedAt = new Date(sessionRow.createdAt);
+    const stepUpVerifiedAt = sessionRow.stepUpVerifiedAt
+      ? new Date(sessionRow.stepUpVerifiedAt)
+      : null;
 
-  const permissions = new Set(permRows.map((r) => r.permission as Permission));
-  const sessionCreatedAt = new Date(sessionRow.createdAt);
-  const stepUpVerifiedAt = sessionRow.stepUpVerifiedAt ? new Date(sessionRow.stepUpVerifiedAt) : null;
-
-  // S7: Staff/Vendor privileged accounts require verified non-synthetic email and <=8h sessions
-  if (permissions.size > 0) {
-    if (!userRow.emailVerified || !isDeliverableEmail(userRow.email, userRow.emailIsSynthetic)) {
-      return null;
+    // S7: Staff/Vendor privileged accounts require verified non-synthetic email and <=8h sessions
+    if (permissions.size > 0) {
+      if (!userRow.emailVerified || !isDeliverableEmail(userRow.email, userRow.emailIsSynthetic)) {
+        return null;
+      }
+      if (Date.now() - sessionCreatedAt.getTime() > STAFF_SESSION_MAX_AGE_MS) {
+        return null;
+      }
     }
-    if (Date.now() - sessionCreatedAt.getTime() > STAFF_SESSION_MAX_AGE_MS) {
-      return null;
-    }
-  }
 
-  return {
-    sessionId: session.session.id,
-    sessionCreatedAt,
-    stepUpVerifiedAt,
-    user: userRow,
-    permissions,
-  };
-}
+    return {
+      sessionId: session.session.id,
+      sessionCreatedAt,
+      stepUpVerifiedAt,
+      user: userRow,
+      permissions,
+    };
+  },
+);
 
 async function requireSessionWith(
   required: Permission[],
