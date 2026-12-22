@@ -1,11 +1,11 @@
-import { and, eq } from 'drizzle-orm';
+import { and, asc, eq } from 'drizzle-orm';
 import { notFound } from 'next/navigation';
-import { vendorUpdateProductAction } from '@/app/(vendor)/vendor/actions';
-import { ConsolePageHeader } from '@/components/console/ConsolePrimitives';
-import { ProductMediaGalleryField } from '@/components/console/ProductMediaGalleryField';
+import { ProductEditorWorkspace } from '@/components/console/product-editor/ProductEditorWorkspace';
+import { type PackagingType } from '@/components/console/product-editor/types';
 import { requireVendorScope } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
 import { getCentralMediaLibrary } from '@/lib/media/library';
+import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,97 +19,95 @@ export default async function VendorEditProductPage({
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
   const db = getDb();
-  const [[product], vendorMedia] = await Promise.all([
+  const [[vendor], [product], variants, categories, profiles, vendorMedia] = await Promise.all([
+    db.select().from(schema.vendors).where(eq(schema.vendors.id, vendorId)).limit(1),
     db
       .select()
       .from(schema.products)
       .where(and(eq(schema.products.id, id), eq(schema.products.vendorId, vendorId)))
       .limit(1),
+    db
+      .select()
+      .from(schema.productVariants)
+      .where(eq(schema.productVariants.productId, id))
+      .orderBy(asc(schema.productVariants.salePricePaise)),
+    db.select().from(schema.categories).orderBy(asc(schema.categories.sortOrder)),
+    db.select().from(schema.shippingProfiles).orderBy(asc(schema.shippingProfiles.name)),
     getCentralMediaLibrary({ vendorId }),
   ]);
 
   if (!product) notFound();
 
+  const todayIso = getTodayIstIso();
+  const sixMonthsIso = addDaysIso(todayIso, product.shelfLifeDays);
+  const r2Configured = Boolean(process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY);
+
   return (
-    <div className="space-y-6">
-      <ConsolePageHeader
-        title={`Edit: ${product.title}`}
-        description="Update product details and gallery media. Scoped strictly to your producer account."
-        backHref="/vendor/products"
-        backLabel="Back to My Products"
-      />
-
-      <form action={vendorUpdateProductAction} className="space-y-5">
-        <input type="hidden" name="product_id" value={product.id} />
-
-        <section className="rounded-xl border border-frf-forest/12 bg-white p-5 text-xs shadow-2xs">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block font-semibold text-frf-forest">Product Title *</label>
-              <input
-                name="title"
-                required
-                defaultValue={product.title}
-                className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 text-sm"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block font-semibold text-frf-forest">Subtitle</label>
-              <input
-                name="subtitle"
-                defaultValue={product.subtitle ?? ''}
-                className="h-10 w-full rounded-lg border border-frf-forest/20 px-3"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="mb-1 block font-semibold text-frf-forest">Ingredients *</label>
-              <input
-                name="ingredients"
-                required
-                defaultValue={product.ingredients}
-                className="h-10 w-full rounded-lg border border-frf-forest/20 px-3"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="mb-1 block font-semibold text-frf-forest">
-                Storage Instructions
-              </label>
-              <input
-                name="storage_instructions"
-                defaultValue={product.storageInstructions ?? ''}
-                className="h-10 w-full rounded-lg border border-frf-forest/20 px-3"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <label className="mb-1 block font-semibold text-frf-forest">Description *</label>
-              <textarea
-                name="description_md"
-                required
-                rows={4}
-                defaultValue={product.descriptionMd}
-                className="w-full rounded-lg border border-frf-forest/20 p-3"
-              />
-            </div>
-          </div>
-        </section>
-
-        <section className="rounded-xl border border-frf-forest/12 bg-white p-5 shadow-2xs">
-          <h2 className="mb-3 font-heading text-sm font-bold text-frf-forest">Product Gallery</h2>
-          <ProductMediaGalleryField
-            initialImages={product.imageUrlsJson ?? []}
-            libraryOptions={vendorMedia.map((m) => ({ url: m.url, filename: m.filename }))}
-          />
-        </section>
-
-        <div className="flex justify-end">
-          <button
-            type="submit"
-            className="h-10 rounded-lg bg-frf-forest px-5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
-          >
-            Save Changes
-          </button>
-        </div>
-      </form>
-    </div>
+    <ProductEditorWorkspace
+      mode="edit"
+      role="vendor"
+      canPublishDirectly={false}
+      backHref="/vendor/products"
+      backLabel="Back to My Products"
+      vendorDisplayName={vendor?.businessName}
+      categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+      vendors={[]}
+      shippingProfiles={profiles.map((p) => ({ id: p.id, name: p.name }))}
+      mediaLibrary={vendorMedia.map((m) => ({
+        url: m.url,
+        filename: m.filename,
+        altText: m.altText,
+      }))}
+      r2Configured={r2Configured}
+      initialData={{
+        id: product.id,
+        title: product.title,
+        slug: product.slug,
+        subtitle: product.subtitle ?? '',
+        descriptionMd: product.descriptionMd,
+        ingredients: product.ingredients,
+        categoryId: product.categoryId,
+        vendorId,
+        villageOrigin: product.villageOrigin,
+        stateOrigin: product.stateOrigin,
+        storageInstructions: product.storageInstructions ?? '',
+        shelfLifeDays: product.shelfLifeDays,
+        minShippableDays: product.minShippableDays,
+        minShippableDaysIntl: product.minShippableDaysIntl,
+        isExportEligible: product.isExportEligible,
+        exportHsCode: product.exportHsCode ?? '',
+        restrictedCountryCodes: product.restrictedCountryCodes ?? [],
+        imageUrls: product.imageUrlsJson ?? [],
+        approvalStatus: product.approvalStatus as
+          | 'DRAFT'
+          | 'PENDING_REVIEW'
+          | 'APPROVED'
+          | 'REJECTED'
+          | 'ARCHIVED',
+        variants: variants.map((v) => ({
+          id: v.id,
+          label: v.label,
+          sku: v.sku,
+          packagingType: v.packagingType as PackagingType,
+          imageUrl: v.imageUrl ?? '',
+          isTrialSize: v.isTrialSize,
+          mrpRupees: String(Math.round(v.mrpPaise / 100)),
+          salePriceRupees: String(Math.round(v.salePricePaise / 100)),
+          hsnCode: v.hsnCode,
+          gstRateBps: v.gstRateBps,
+          netWeightGrams: String(v.netWeightGrams),
+          grossWeightGrams: String(v.grossWeightGrams),
+          lengthCm: String(v.lengthCm),
+          widthCm: String(v.widthCm),
+          heightCm: String(v.heightCm),
+          shippingProfileId: v.shippingProfileId,
+          isActive: v.isActive,
+          openingStock: '0',
+          batchCode: '',
+          harvestDate: todayIso,
+          expiryDate: sixMonthsIso,
+        })),
+      }}
+    />
   );
 }

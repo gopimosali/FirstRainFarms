@@ -18,6 +18,11 @@ import {
   selectExportShippingSlab,
 } from '@/lib/checkout/engine';
 import {
+  generateSkuFromParts,
+  generateVariationCombinations,
+  slugifyProductName,
+} from '@/components/console/product-editor/types';
+import {
   buildAdminNavGroups,
   buildStaffNavGroups,
   buildVendorNavGroups,
@@ -262,6 +267,22 @@ describe('Principal Security Review Regression Suite', () => {
         '/vendor/orders',
         '/vendor/payouts',
         '/vendor/profile',
+      ]);
+    });
+
+    it('generates clean product slugs, SKUs, and Cartesian variation combinations', () => {
+      expect(slugifyProductName('A2 Bilona Cow Ghee (500 ml)')).toBe('a2-bilona-cow-ghee-500-ml');
+      expect(generateSkuFromParts('Salem Turmeric', '250g Pouch')).toBe('FRF-SALEMT-250GPO');
+      expect(
+        generateVariationCombinations([
+          { name: 'Size', values: ['250g', '500g'] },
+          { name: 'Packaging', values: ['Glass Jar', 'Export PET'] },
+        ]),
+      ).toEqual([
+        '250g · Glass Jar',
+        '250g · Export PET',
+        '500g · Glass Jar',
+        '500g · Export PET',
       ]);
     });
   });
