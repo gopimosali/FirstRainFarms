@@ -89,6 +89,12 @@ All icon files and `manifest.json` are pre-placed in `public/`:
 
 ## 5. Visual Style Guidelines & Copy Rules
 
+### Brand North Star
+> **Don't make First Rain Farms look like just another online grocery store.** Its differentiation should be the connection between **village farmers**, **traditional food knowledge**, **authentic ingredients**, and **thoughtfully sourced products**. Your catalog, product pages, photography, and packaging should consistently communicate that story.
+
+- Build storefront storytelling around three brand pillars: **Traditional Foods**, **Farm Harvest**, and **Nature's Goodness**.
+- Avoid unsubstantiated claims (*organic*, *A2*, *medicinal*, *chemical-free*, *export-certified*) unless verified certifications/lab reports back the product.
+
 ### Do
 - Use hand-drawn vintage line-art illustrations of monsoon rain clouds, village huts, palm trees, and rolling farmland.
 - Pair classic serif display typography (`Libre Baskerville` / `Lora`) with clean, readable sans-serif (`DM Sans`) body and label text.

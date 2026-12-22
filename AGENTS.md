@@ -2,6 +2,9 @@
 
 You are working on **First Rain Farms (`FirstRainFarms.com`)**, a multi-vendor Indian D2C food e-commerce platform built as a Next.js App Router modular monolith on **Vercel (`bom1` Mumbai)**, **Supabase PostgreSQL (`ap-south-1` Mumbai)** with **Drizzle ORM**, **Better Auth**, and **Cloudflare R2**.
 
+> **Brand North Star (Read on Every Change):**
+> *Don't make First Rain Farms look like just another online grocery store. Its differentiation should be the connection between village farmers, traditional food knowledge, authentic ingredients, and thoughtfully sourced products. Your catalog, product pages, photography, and packaging should consistently communicate that story.*
+
 ## Mandatory Architectural Invariants (NEVER Violate)
 
 1. **Money & Math:** Always store and calculate currency in integer **paise** (`INTEGER`/`BIGINT`) and percentages in **basis points** (`bps`, `500` = 5%). Never use floats for money, tax, or commissions. For intra-state GST splits (`CGST` + `SGST`), use integer division with remainder (`cgst = Math.floor(gst / 2)`, `sgst = gst - cgst`).
@@ -14,7 +17,7 @@ You are working on **First Rain Farms (`FirstRainFarms.com`)**, a multi-vendor I
    - Always check `requirePermission(...)` (or `requireAnyPermission(...)`) inside every Server Action, Server Component, and Route Handler—never rely on `middleware.ts` alone.
    - Always enforce `vendor_id` row scoping (`requireVendorScope`) for vendor users (with FK-constrained `users.vendor_id` → `vendors.id`) so one producer can never read or mutate another producer's data.
 3. **Database, Backups, Jobs & Storage Hygiene:**
-   - Use Supabase's **Supavisor Transaction Pooler** (`DATABASE_URL`, port `6543`, `prepare: false` in `postgres.js`) for serverless runtime and `DIRECT_URL` (port `5432`) for Drizzle migrations and nightly backups only.
+   - Use Supabase's **Supavisor Transaction Pooler** (`DATABASE_URL`, port `6543`, `prepare: false` AND `fetch_types: false` in `postgres.js`) for serverless runtime and `DIRECT_URL` (port `5432`) for Drizzle migrations and nightly backups only.
    - Run all scheduled sweeps as **Inngest Cron Functions** (with batching `LIMIT 50`, retries, and zero DB writes on no-op ticks)—not duplicated in `vercel.json`.
    - Run a **nightly encrypted `pg_dump` → private Cloudflare R2** backup job (with monthly restore verification) to protect financial ledgers and statutory GST invoices.
    - Store all binary assets (product photos, KYC/FSSAI docs, claim photos, PDF invoices) in **Cloudflare R2** (public vs. private buckets via presigned URLs)—never in PostgreSQL.
@@ -42,7 +45,9 @@ You are working on **First Rain Farms (`FirstRainFarms.com`)**, a multi-vendor I
    - **Public, shareable UI & filter state** (catalog/search filters, variant selection, admin/vendor queue filters, public API query params) MUST live in **`snake_case` URL query parameters** (`nuqs` + Zod in `src/lib/url/`), with canonical SEO tags on filtered collection pages.
    - **Security & identity tokens** (`better-auth.session_token`, `frf_guest_cart`, `frf_guest_order`, CSRF/OAuth state) MUST live strictly in **`HttpOnly; Secure; SameSite=Lax` cookies**—NEVER in `localStorage`, `sessionStorage`, Zustand, or URL query params.
    - **Non-sensitive preferences** (`destination_country_code`, `delivery_pincode`, `presentment_currency`, dismissed banners) may persist in `localStorage` via selective **Zustand** `persist`. Use lean Zustand stores (`src/stores/`) only for cross-component client chrome (`useCartDrawerStore`, `useDeliveryContextStore`, in-memory-only `useCheckoutStore`)—never duplicate Server Component data or URL filter state in Zustand.
-9. **Brand Identity (`docs/BRANDING.md`):** Tagline *"Life Grows Here, Naturally."* · Colors: Cream `#F4EEE1`, Forest `#1E3F32`, Terracotta `#A65A38`, Sage `#6E8473`, Ochre `#C98A4B` · Fonts: `Libre Baskerville` (headings), `DM Sans` (body), `Lora` (accents). Use web-optimized logos/banners from `public/brand/` and icons from `public/`.
+9. **Brand Identity & Storytelling (`docs/BRANDING.md`):**
+   - **Never make First Rain Farms look like a generic online grocery store.** Every catalog page, product detail page, photo, copy block, and packaging label must highlight the connection between **village farmers**, **traditional food knowledge**, **authentic ingredients**, and **thoughtfully sourced products** (grounded in the three brand pillars: *Traditional Foods*, *Farm Harvest*, *Nature's Goodness*). Never make unsubstantiated claims (*organic*, *A2*, *medicinal*, *chemical-free*, *export-certified*) without verified proof.
+   - Tagline: *"Life Grows Here, Naturally."* · Colors: Cream `#F4EEE1`, Forest `#1E3F32`, Terracotta `#A65A38`, Sage `#6E8473`, Ochre `#C98A4B` · Fonts: `Libre Baskerville` (headings), `DM Sans` (body), `Lora` (accents). Use web-optimized logos/banners from `public/brand/` and icons from `public/`. Keep console sidebars clean crisp white (`bg-white`) with terracotta/cream accents (avoid heavy dark-green walls).
 10. **Audit, Compliance & Soft Deletes:** Never hard-delete core entities. Log all privileged admin/finance/permission mutations to `audit_logs`. Auto-gate vendors whose `fssai_expires_at < CURRENT_DATE` from new storefront checkouts.
 
 ## Modular Skills Index
