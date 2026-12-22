@@ -1,8 +1,8 @@
 import type { Metadata } from 'next';
-import Image from 'next/image';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { MapPin, ShieldCheck } from 'lucide-react';
+import { PdpImageGallery } from '@/components/store/pdp-image-gallery';
 import { PdpInteractive } from '@/components/store/pdp-interactive';
 import { getProductBySlug } from '@/lib/catalog/queries';
 import { serializeJsonLd } from '@/lib/security/safe-json';
@@ -78,23 +78,12 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
       </nav>
 
       <div className="grid gap-10 lg:grid-cols-12">
-        {/* Left: Product Visual & Farm Story */}
+        {/* Left: Studio Multi-Image Gallery & Farm Origin Story */}
         <div className="space-y-6 lg:col-span-6">
-          <div className="frf-paper-card overflow-hidden rounded-3xl">
-            <div className="relative aspect-[3/4] w-full bg-frf-cream-dark">
-              <Image
-                src={product.imageUrls[0] ?? '/brand/banners/category-ghee-oils-spices.webp'}
-                alt={product.title}
-                fill
-                priority
-                quality={95}
-                sizes="(max-width: 1024px) 100vw, 48vw"
-                className="object-cover"
-              />
-            </div>
-          </div>
+          <div className="lg:sticky lg:top-24 space-y-6">
+            <PdpImageGallery product={product} />
 
-          <div className="frf-paper-card rounded-3xl p-5 sm:p-6">
+            <div className="frf-paper-card rounded-3xl p-5 sm:p-6">
             <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-frf-terracotta">
               <MapPin className="h-3.5 w-3.5" />
               Origin · {product.villageOrigin}, {product.stateOrigin}
@@ -110,6 +99,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
               FSSAI License: <code>{product.fssaiLicenseNo}</code> · Seller of Record: First Rain
               Farms
             </p>
+            </div>
           </div>
         </div>
 

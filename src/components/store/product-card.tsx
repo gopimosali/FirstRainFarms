@@ -52,7 +52,7 @@ export function ProductCard({
       <article className="group flex flex-col gap-4 overflow-hidden rounded-xl border border-frf-forest/10 bg-white p-3.5 shadow-[0_2px_8px_rgba(30,63,50,0.04)] transition-all hover:border-frf-forest/25 hover:shadow-md sm:flex-row sm:items-center sm:p-4">
         <Link
           href={`/products/${product.slug}?variant_sku=${encodeURIComponent(selectedVariant.sku)}`}
-          className="relative aspect-[4/3] w-full shrink-0 overflow-hidden rounded-lg bg-frf-cream/55 sm:aspect-[4/5] sm:w-32"
+          className="relative aspect-square w-full shrink-0 overflow-hidden rounded-lg border border-stone-100 bg-white sm:w-32"
         >
           <Image
             src={selectedVariant.imageUrl ?? product.imageUrls[0] ?? '/brand/banners/hero-banner.webp'}
@@ -60,7 +60,7 @@ export function ProductCard({
             fill
             quality={90}
             sizes="140px"
-            className="object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+            className="object-contain p-2 transition-transform duration-500 group-hover:scale-[1.03]"
           />
           {savingsPct > 0 && (
             <span className="absolute left-2 top-2 rounded-md bg-frf-terracotta px-1.5 py-0.5 text-[10px] font-bold text-white">
@@ -172,10 +172,10 @@ export function ProductCard({
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-xl border border-frf-forest/10 bg-white shadow-[0_2px_8px_rgba(30,63,50,0.04)] transition-all duration-200 hover:border-frf-forest/25 hover:shadow-[0_10px_24px_rgba(30,63,50,0.09)]">
-      {/* Bright Appetizing Product Image */}
+      {/* Bright Clean Studio Product Image */}
       <Link
         href={`/products/${product.slug}?variant_sku=${encodeURIComponent(selectedVariant.sku)}`}
-        className="relative block aspect-[4/5] overflow-hidden bg-frf-cream/55"
+        className="relative block aspect-square overflow-hidden border-b border-stone-100 bg-white"
       >
         <Image
           src={selectedVariant.imageUrl ?? product.imageUrls[0] ?? '/brand/banners/hero-banner.webp'}
@@ -183,7 +183,7 @@ export function ProductCard({
           fill
           quality={90}
           sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 24vw"
-          className="object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+          className="object-contain p-3 transition-transform duration-500 ease-out group-hover:scale-[1.04]"
         />
 
         {/* Top E-Commerce Conversion Badges */}
