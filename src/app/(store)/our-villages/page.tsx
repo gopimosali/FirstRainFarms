@@ -332,7 +332,7 @@ export default async function OurVillagesPage() {
         <ScrollReveal>
           <div className="grid gap-10 lg:grid-cols-12 lg:items-center lg:gap-16">
             <div className="lg:col-span-6">
-              <figure className="overflow-hidden rounded-3xl border border-frf-forest/10 bg-frf-cream shadow-[0_24px_60px_-30px_rgba(30,63,50,0.28)]">
+              <figure className="overflow-hidden rounded-3xl border border-frf-forest/10 bg-white shadow-xs">
                 <div className="relative aspect-[4/3] w-full">
                   <Image
                     src="/brand/story/village-bullock-cart-sunrise.webp"
@@ -650,7 +650,7 @@ export default async function OurVillagesPage() {
                     <div
                       className={`lg:col-span-6 ${reverse ? 'lg:order-2' : 'lg:order-1'}`}
                     >
-                      <div className="relative aspect-[16/10] w-full overflow-hidden rounded-3xl border border-frf-forest/10 bg-frf-cream shadow-[0_20px_50px_-28px_rgba(30,63,50,0.22)]">
+                      <div className="relative aspect-[16/10] w-full overflow-hidden rounded-3xl border border-frf-forest/10 bg-frf-cream shadow-xs">
                         <Image
                           src={pillar.image}
                           alt={pillar.imageAlt}
