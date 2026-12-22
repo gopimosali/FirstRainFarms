@@ -113,10 +113,10 @@ export function ConsoleShell({
 
   function renderSidebar(isCompact: boolean, isMobile = false) {
     return (
-      <div className="flex h-full flex-col bg-frf-forest text-frf-cream">
+      <div className="flex h-full flex-col bg-white text-stone-800">
         {/* Brand Header */}
         <div
-          className={`flex h-12 shrink-0 items-center border-b border-white/10 ${
+          className={`flex h-12 shrink-0 items-center border-b border-stone-200/80 ${
             isCompact ? 'justify-center px-2' : 'justify-between px-3.5'
           }`}
         >
@@ -126,15 +126,15 @@ export function ConsoleShell({
             className="flex min-w-0 items-center gap-2"
             title={`First Rain Farms — ${consoleName}`}
           >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-frf-ochre/20 font-heading text-xs font-bold text-frf-ochre ring-1 ring-frf-ochre/35">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-frf-terracotta font-heading text-xs font-bold text-white shadow-2xs">
               {consoleShortCode}
             </span>
             {!isCompact && (
               <div className="min-w-0 leading-tight">
-                <span className="block truncate font-heading text-[13px] font-bold text-frf-cream">
+                <span className="block truncate font-heading text-[13px] font-bold text-stone-900">
                   First Rain Farms
                 </span>
-                <span className="block truncate text-[10px] font-medium text-frf-cream/55">
+                <span className="block truncate text-[10px] font-medium text-stone-500">
                   {consoleName}
                 </span>
               </div>
@@ -145,7 +145,7 @@ export function ConsoleShell({
               type="button"
               aria-label="Close navigation"
               onClick={() => setMobileOpen(false)}
-              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-frf-cream/80 hover:bg-white/10"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md text-stone-500 hover:bg-stone-100"
             >
               <X className="h-4 w-4" />
             </button>
@@ -157,11 +157,11 @@ export function ConsoleShell({
           {navGroups.map((group) => (
             <div key={group.title}>
               {!isCompact ? (
-                <p className="px-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-frf-cream/45">
+                <p className="px-2.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-stone-400">
                   {group.title}
                 </p>
               ) : (
-                <div className="mx-auto my-1 h-px w-6 bg-white/10" />
+                <div className="mx-auto my-1 h-px w-6 bg-stone-200" />
               )}
               <nav className="mt-1 space-y-0.5">
                 {group.items.map((item) => {
@@ -177,20 +177,20 @@ export function ConsoleShell({
                         isCompact ? 'justify-center px-0' : 'justify-between gap-2 px-2.5'
                       } ${
                         active
-                          ? 'bg-white/12 font-semibold text-frf-ochre ring-1 ring-frf-ochre/25'
-                          : 'text-frf-cream/80 hover:bg-white/8 hover:text-white'
+                          ? 'bg-[#F4EEE1] font-semibold text-stone-950 ring-1 ring-frf-terracotta/25'
+                          : 'text-stone-600 hover:bg-stone-100/80 hover:text-stone-900'
                       }`}
                     >
                       <span className="flex min-w-0 items-center gap-2.5">
                         <Icon
                           className={`h-4 w-4 shrink-0 ${
-                            active ? 'text-frf-ochre' : 'text-frf-cream/65'
+                            active ? 'text-frf-terracotta' : 'text-stone-400'
                           }`}
                         />
                         {!isCompact && <span className="truncate">{item.label}</span>}
                       </span>
                       {!isCompact && typeof item.badgeCount === 'number' && item.badgeCount > 0 && (
-                        <span className="rounded-full bg-frf-ochre/25 px-1.5 py-0.5 font-mono text-[10px] font-bold text-frf-ochre">
+                        <span className="rounded-full bg-frf-terracotta/12 px-1.5 py-0.5 font-mono text-[10px] font-bold text-frf-terracotta">
                           {item.badgeCount}
                         </span>
                       )}
@@ -203,18 +203,18 @@ export function ConsoleShell({
         </div>
 
         {/* Footer: Identity & Quick Links */}
-        <div className="border-t border-white/10 p-2.5 text-xs">
+        <div className="border-t border-stone-200/80 bg-stone-50/70 p-2.5 text-xs">
           <div
-            className={`flex items-center rounded-lg bg-white/5 ${
+            className={`flex items-center rounded-lg bg-white ring-1 ring-stone-200/80 ${
               isCompact ? 'justify-center p-1.5' : 'gap-2 px-2.5 py-2'
             }`}
             title={isCompact ? `${userName} (${roleLabel})` : undefined}
           >
-            <UserCircle2 className="h-6 w-6 shrink-0 text-frf-ochre" />
+            <UserCircle2 className="h-6 w-6 shrink-0 text-frf-terracotta" />
             {!isCompact && (
               <div className="min-w-0">
-                <p className="truncate text-xs font-semibold text-frf-cream">{userName}</p>
-                <p className="truncate text-[10px] text-frf-cream/60">
+                <p className="truncate text-xs font-semibold text-stone-900">{userName}</p>
+                <p className="truncate text-[10px] text-stone-500">
                   {roleLabel} · {userEmail}
                 </p>
               </div>
@@ -224,12 +224,12 @@ export function ConsoleShell({
             <div className="mt-2 flex items-center justify-between px-1 text-[11px] font-medium">
               <Link
                 href="/"
-                className="inline-flex items-center gap-1 text-frf-ochre hover:underline"
+                className="inline-flex items-center gap-1 text-frf-terracotta hover:underline"
               >
                 Storefront
                 <ExternalLink className="h-3 w-3" />
               </Link>
-              <Link href="/account" className="text-frf-cream/70 hover:text-white">
+              <Link href="/account" className="text-stone-500 hover:text-stone-900">
                 Account
               </Link>
             </div>
@@ -243,7 +243,7 @@ export function ConsoleShell({
     <div className="min-h-screen w-full bg-[#FAF8F3] lg:flex">
       {/* Desktop Sticky Collapsible Left Sidebar */}
       <aside
-        className={`hidden transition-[width] duration-150 lg:sticky lg:top-0 lg:block lg:h-screen lg:shrink-0 lg:border-r lg:border-frf-forest/15 ${
+        className={`hidden transition-[width] duration-150 lg:sticky lg:top-0 lg:block lg:h-screen lg:shrink-0 lg:border-r lg:border-stone-200 ${
           collapsed ? 'lg:w-16' : 'lg:w-56'
         }`}
       >
