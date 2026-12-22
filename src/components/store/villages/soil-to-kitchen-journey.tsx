@@ -41,9 +41,9 @@ const STAGES: JourneyStage[] = [
       'Rather than buying anonymous mixed lots from large wholesale mandis, we source directly from verified village farming families and local producer kitchens. Each harvest stays separated by origin and date.',
     whyItMatters:
       'Keeping harvests single-source means nothing gets diluted with lower-grade stock, and every jar can be traced back to where it actually grew.',
-    image: '/brand/story/village-farmers-portrait.webp',
+    image: '/brand/story/village-lane-harvest.webp',
     imageAlt:
-      'Old Indian village morning with a wooden bullock cart carrying harvest baskets along a quiet dirt lane',
+      'Old Indian village veranda houses under neem trees with a wooden cart of woven harvest baskets and villagers walking toward green fields',
     caption: 'Direct relationships replace layers of anonymous traders and brokers.',
     icon: Sprout,
   },

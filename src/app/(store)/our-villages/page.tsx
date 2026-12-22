@@ -333,8 +333,8 @@ export default async function OurVillagesPage() {
               <figure className="overflow-hidden rounded-3xl border border-frf-forest/10 bg-frf-cream shadow-[0_24px_60px_-30px_rgba(30,63,50,0.28)]">
                 <div className="relative aspect-[4/3] w-full">
                   <Image
-                    src="/brand/story/village-farmers-portrait.webp"
-                    alt="Candid morning scene in an old Indian village with a wooden bullock cart carrying harvest baskets along a red-earth lane past terracotta-tiled homes"
+                    src="/brand/story/village-bullock-cart-sunrise.webp"
+                    alt="Misty sunrise along a red-earth Indian village road flanked by green paddy fields, coconut palms, an old banyan tree, and a wooden bullock cart carrying harvest sacks"
                     fill
                     sizes="(max-width: 1024px) 100vw, 48vw"
                     className="object-cover"
