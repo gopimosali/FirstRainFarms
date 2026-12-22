@@ -4,7 +4,13 @@ import { CheckCircle2, CloudUpload, Loader2 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
-export function MediaUploadDropzone({ r2Configured }: { r2Configured: boolean }) {
+export function MediaUploadDropzone({
+  r2Configured,
+  canPromotePublic = false,
+}: {
+  r2Configured: boolean;
+  canPromotePublic?: boolean;
+}) {
   const router = useRouter();
   const [dragging, setDragging] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -25,8 +31,7 @@ export function MediaUploadDropzone({ r2Configured }: { r2Configured: boolean })
           body: JSON.stringify({
             purpose: 'product_photo',
             content_type: file.type || 'image/webp',
-            size_bytes: file.size,
-            filename: file.name,
+            content_length: file.size,
           }),
         });
         const presign = (await presignRes.json().catch(() => ({}))) as {
@@ -59,7 +64,10 @@ export function MediaUploadDropzone({ r2Configured }: { r2Configured: boolean })
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ upload_id: presign.upload_id, promote_to_public: true }),
+          body: JSON.stringify({
+            upload_id: presign.upload_id,
+            promote_to_public: canPromotePublic,
+          }),
         });
 
         if (!verifyRes.ok) {
@@ -67,12 +75,18 @@ export function MediaUploadDropzone({ r2Configured }: { r2Configured: boolean })
           results.push({
             name: file.name,
             ok: false,
-            msg: vErr.error ?? 'Magic-byte verification failed',
+            msg: vErr.error ?? 'Photo safety check failed',
           });
           continue;
         }
 
-        results.push({ name: file.name, ok: true, msg: 'Uploaded, verified & promoted to CDN' });
+        results.push({
+          name: file.name,
+          ok: true,
+          msg: canPromotePublic
+            ? 'Uploaded and ready to use on your store'
+            : 'Uploaded and saved for review',
+        });
       } catch {
         results.push({ name: file.name, ok: false, msg: 'Network error during upload' });
       }

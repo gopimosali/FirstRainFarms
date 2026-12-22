@@ -26,6 +26,8 @@ export default async function AdminMediaLibraryPage({
 }) {
   const session = await requireAnyPermission(['products:read', 'media:manage']);
   const canWrite = session.permissions.has('media:manage');
+  const canPromotePublic =
+    session.permissions.has('products:approve') || session.permissions.has('vendors:manage');
   const sp = await searchParams;
   const q = (sp.q ?? '').trim().toLowerCase();
   const usageFilter = sp.usage ?? 'all';
@@ -53,7 +55,9 @@ export default async function AdminMediaLibraryPage({
         description="Upload and manage product and brand photos in one place, add photo descriptions, and see which photos are used on your store."
       />
 
-      {canWrite && <MediaUploadDropzone r2Configured={r2Configured} />}
+      {canWrite && (
+        <MediaUploadDropzone r2Configured={r2Configured} canPromotePublic={canPromotePublic} />
+      )}
 
       {/* Filter Tabs + Search */}
       <div className="flex flex-wrap items-center justify-between gap-3">

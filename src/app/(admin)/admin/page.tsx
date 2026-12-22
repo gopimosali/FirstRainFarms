@@ -7,6 +7,7 @@ import {
   StatusBadge,
 } from '@/components/console/ConsolePrimitives';
 import { requireAnyPermission } from '@/lib/auth/guards';
+import { ALL_PERMISSIONS, type Permission } from '@/lib/auth/permissions';
 import { getDb, schema } from '@/lib/db';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
@@ -14,18 +15,7 @@ import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 export const dynamic = 'force-dynamic';
 
 export default async function AdminDashboardPage() {
-  await requireAnyPermission([
-    'orders:read',
-    'reports:view',
-    'products:read',
-    'vendors:manage',
-    'settings:manage',
-    'users:manage',
-    'promotions:manage',
-    'reviews:moderate',
-    'payments:verify',
-    'customers:read',
-  ]);
+  await requireAnyPermission(Array.from(ALL_PERMISSIONS) as Permission[]);
   const db = getDb();
   const todayIso = getTodayIstIso();
   const expiryWarnIso = addDaysIso(todayIso, 30);

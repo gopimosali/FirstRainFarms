@@ -10,7 +10,9 @@ import { getCentralMediaLibrary } from '@/lib/media/library';
 export const dynamic = 'force-dynamic';
 
 export default async function VendorMediaPage() {
-  const { vendorId } = await requireVendorScope('products:read');
+  const { session, vendorId } = await requireVendorScope('products:read');
+  const canUpload =
+    session.permissions.has('media:manage') || session.permissions.has('products:write');
   const assets = await getCentralMediaLibrary({ vendorId });
   const r2Configured = Boolean(process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY);
 
@@ -21,7 +23,7 @@ export default async function VendorMediaPage() {
         description="Upload your farm and product photos once and reuse them across any of your products."
       />
 
-      <MediaUploadDropzone r2Configured={r2Configured} />
+      {canUpload && <MediaUploadDropzone r2Configured={r2Configured} canPromotePublic={false} />}
 
       {assets.length === 0 ? (
         <EmptyState

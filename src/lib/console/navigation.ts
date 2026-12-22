@@ -231,7 +231,7 @@ export function buildStaffNavGroups(
           href: '/admin/inventory',
           label: 'Stock & Batches',
           icon: 'inventory',
-          requiredPermission: 'products:read',
+          requiredAnyPermission: ['products:read', 'inventory:adjust'],
         },
       ],
     },
@@ -240,9 +240,7 @@ export function buildStaffNavGroups(
   return rawGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter(
-        (item) => !item.requiredPermission || permissions.has(item.requiredPermission),
-      ),
+      items: group.items.filter((item) => hasItemAccess(item, permissions)),
     }))
     .filter((group) => group.items.length > 0);
 }

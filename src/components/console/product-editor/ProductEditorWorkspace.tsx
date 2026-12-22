@@ -289,8 +289,7 @@ export function ProductEditorWorkspace({
           body: JSON.stringify({
             purpose: 'product_photo',
             content_type: file.type || 'image/webp',
-            size_bytes: file.size,
-            filename: file.name,
+            content_length: file.size,
           }),
         });
         const presign = (await presignRes.json().catch(() => ({}))) as {
@@ -316,10 +315,14 @@ export function ProductEditorWorkspace({
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ upload_id: presign.upload_id, promote_to_public: true }),
+          body: JSON.stringify({
+            upload_id: presign.upload_id,
+            promote_to_public: canPublishDirectly,
+          }),
         });
         const verified = (await verifyRes.json().catch(() => ({}))) as {
           public_url?: string;
+          status?: string;
           error?: string;
         };
         if (!verifyRes.ok) {
@@ -330,6 +333,8 @@ export function ProductEditorWorkspace({
         if (url) {
           addImageUrl(url);
           setAvailableMedia((prev) => [{ url, filename: file.name }, ...prev]);
+          uploadedCount++;
+        } else if (verified.status === 'VERIFIED') {
           uploadedCount++;
         }
       } catch {

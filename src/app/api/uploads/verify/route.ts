@@ -43,7 +43,8 @@ export async function POST(request: Request) {
   }
 
   const isModerator =
-    session.permissions.has('products:approve') || session.permissions.has('vendors:manage');
+    !session.user.vendorId &&
+    (session.permissions.has('products:approve') || session.permissions.has('vendors:manage'));
   if (upload.ownerUserId !== session.user.id && !isModerator) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }

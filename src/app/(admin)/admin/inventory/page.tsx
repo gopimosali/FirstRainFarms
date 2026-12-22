@@ -5,7 +5,7 @@ import {
   ConsolePageHeader,
   StatusBadge,
 } from '@/components/console/ConsolePrimitives';
-import { requirePermission } from '@/lib/auth/guards';
+import { requireAnyPermission } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 
@@ -16,7 +16,7 @@ export default async function AdminInventoryPage({
 }: {
   searchParams: Promise<{ view?: string }>;
 }) {
-  const session = await requirePermission('products:read');
+  const session = await requireAnyPermission(['products:read', 'inventory:adjust']);
   const canAdjust = session.permissions.has('inventory:adjust');
   const sp = await searchParams;
   const view = sp.view === 'low_stock' || sp.view === 'expiring' ? sp.view : 'all';

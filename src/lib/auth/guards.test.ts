@@ -145,4 +145,15 @@ describe('Permission gates', () => {
     });
     expect(response.status).toBe(403);
   });
+
+  it('allows inventory:adjust-only staff into Stock & Batches while keeping vendors out', async () => {
+    state.account = { vendorId: null, permissions: ['inventory:adjust'] };
+    await expect(
+      requireAnyPermission(['products:read', 'inventory:adjust']),
+    ).resolves.toBeDefined();
+    state.account = vendor;
+    await expect(
+      requireAnyPermission(['products:read', 'inventory:adjust']),
+    ).rejects.toThrow('FORBIDDEN');
+  });
 });
