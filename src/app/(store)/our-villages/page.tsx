@@ -15,6 +15,7 @@ import {
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
+import { HeroMonsoonRain } from '@/components/store/villages/hero-monsoon-rain';
 import { PackTraceExplainer } from '@/components/store/villages/pack-trace-explainer';
 import { ScrollReveal } from '@/components/store/villages/scroll-reveal';
 import { SoilToKitchenJourney } from '@/components/store/villages/soil-to-kitchen-journey';
@@ -37,7 +38,7 @@ export const metadata: Metadata = {
     title: 'Our Villages — First Rain Farms',
     description:
       'Every village has a story. Explore traditional Indian food practices, farming communities, and transparent batch traceability.',
-    images: [{ url: '/brand/story/village-first-rain-hero.webp', width: 1408, height: 792 }],
+    images: [{ url: '/brand/story/village-first-rain-hero-v2.webp', width: 1344, height: 756 }],
   },
 };
 
@@ -270,7 +271,7 @@ export default async function OurVillagesPage() {
       <header className="relative overflow-hidden bg-frf-forest-deep text-frf-cream">
         <div className="relative min-h-[76vh] w-full sm:min-h-[82vh] lg:min-h-[86vh]">
           <Image
-            src="/brand/story/village-first-rain-hero.webp"
+            src="/brand/story/village-first-rain-hero-v2.webp"
             alt="First monsoon rain falling from layered clouds onto sunlit Indian village farmland, wet terracotta soil furrows, coconut palms, and a tiled village home"
             fill
             priority
@@ -278,7 +279,8 @@ export default async function OurVillagesPage() {
             sizes="100vw"
             className="object-cover object-center"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-frf-forest-deep/92 via-frf-forest-deep/45 to-frf-forest-deep/25" />
+          <HeroMonsoonRain />
+          <div className="absolute inset-0 bg-gradient-to-t from-frf-forest-deep/92 via-frf-forest-deep/40 to-frf-forest-deep/20" />
 
           <div className="relative mx-auto flex min-h-[76vh] max-w-7xl flex-col justify-end px-5 pt-28 pb-12 sm:min-h-[82vh] sm:px-8 sm:pb-16 lg:min-h-[86vh] lg:px-10 lg:pb-20">
             <div className="max-w-3xl">

@@ -61,3 +61,49 @@ h1, h2, h3, h4 {
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+
+/* Gentle atmospheric monsoon rain overlay for Our Villages hero */
+@keyframes frf-rain-fall {
+  from {
+    transform: translate3d(0, 0, 0) skewX(-9deg);
+  }
+  to {
+    transform: translate3d(-48px, 50%, 0) skewX(-9deg);
+  }
+}
+
+.frf-rain-layer {
+  background-repeat: repeat;
+  will-change: transform;
+  mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0.95) 35%, rgba(0, 0, 0, 0.15) 100%);
+}
+
+.frf-rain-slow {
+  background-size: 240px 260px;
+  background-image:
+    radial-gradient(1px 22px at 24px 36px, rgba(250, 248, 243, 0.55), transparent),
+    radial-gradient(1px 26px at 88px 128px, rgba(250, 248, 243, 0.45), transparent),
+    radial-gradient(1px 20px at 146px 64px, rgba(250, 248, 243, 0.5), transparent),
+    radial-gradient(1px 28px at 198px 184px, rgba(250, 248, 243, 0.42), transparent),
+    radial-gradient(1px 24px at 54px 212px, rgba(250, 248, 243, 0.48), transparent),
+    radial-gradient(1px 18px at 218px 42px, rgba(250, 248, 243, 0.4), transparent);
+  animation: frf-rain-fall 2.4s linear infinite;
+}
+
+.frf-rain-fast {
+  background-size: 300px 320px;
+  background-image:
+    radial-gradient(1.2px 34px at 42px 72px, rgba(255, 255, 255, 0.62), transparent),
+    radial-gradient(1.2px 42px at 134px 190px, rgba(255, 255, 255, 0.52), transparent),
+    radial-gradient(1.1px 32px at 224px 96px, rgba(255, 255, 255, 0.58), transparent),
+    radial-gradient(1.3px 38px at 276px 248px, rgba(255, 255, 255, 0.48), transparent),
+    radial-gradient(1.1px 30px at 96px 28px, rgba(255, 255, 255, 0.5), transparent);
+  animation: frf-rain-fall 1.45s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frf-rain-slow,
+  .frf-rain-fast {
+    animation: none;
+  }
+}
