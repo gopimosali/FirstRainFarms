@@ -38,10 +38,12 @@ Full brand guidelines, CSS tokens, typography, and asset paths live in [`docs/BR
 ### 1. Install, Migrate & Seed
 ```bash
 npm ci
-npm run db:migrate     # Applies registered Drizzle migrations (0000–0004)
-npm run db:seed        # Seeds initial categories, shipping profiles, pincodes, products & batches
+npm run db:migrate     # Applies registered Drizzle migrations (0000–0005)
+npm run db:seed        # Optional: seeds sample categories, shipping profiles, products & batches
 npm run dev            # Runs Next.js 16 Turbopack dev server on http://localhost:3000
 ```
+
+> **Starting from a completely empty production database (no sample data, no vendors, no categories)?** Follow the step-by-step **[Zero-to-Live Product & Store Onboarding Guide](docs/PRODUCT_ONBOARDING_GUIDE.md)** for the exact dependency order, shipping SQL prerequisites, product data sheet, and go-live checklist.
 
 ### 2. Bootstrap Your Founder Super-Admin Account
 ```bash

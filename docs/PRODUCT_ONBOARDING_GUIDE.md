@@ -1,0 +1,308 @@
+# First Rain Farms — Zero-to-Live Product & Store Onboarding Guide
+
+This guide walks you through onboarding **First Rain Farms** starting from a **completely empty database** (zero users, zero vendors, zero categories, zero shipping profiles, zero PIN codes, and zero products) all the way to live, purchasable products on the storefront.
+
+> **Why order matters:** Several records in PostgreSQL depend on parent records (for example, a product cannot be created without a **Category**, a **Vendor**, and a **Shipping Profile**; a customer cannot check out without **Serviceable PIN Codes**). Follow the steps below in exact order.
+
+---
+
+## Dependency Order at a Glance
+
+```text
+Step 0: Bootstrap Super Admin & Sign In with Google
+   ↓
+Step 1: Configure Store Settings (Announcement Bar, UPI/Bank, WhatsApp, Care Email)
+   ↓
+Step 2: Load Shipping Foundation (Shipping Profiles, Serviceable PIN Codes, Optional Export Slabs)
+   ↓
+Step 3: Create Store Categories (/admin/categories/create)
+   ↓
+Step 4: Register Village Producer / Vendor (/admin/vendors/create)
+   ↓
+Step 5: Upload Product Photos (/admin/media)
+   ↓
+Step 6: Create & Publish Products + Pack Sizes + Harvest Stock Batches (/admin/products/create)
+   ↓
+Step 7: Verify Storefront Visibility, QR Batch Page & Test Order
+```
+
+---
+
+## Step 0: Bootstrap Your Super Admin Account
+
+On a fresh database (`public.users` and `public.permission_user` are empty):
+
+1. Ensure Drizzle migrations (`0000`–`0005`) have been applied to Supabase.
+2. Run the bootstrap CLI with your Google email address:
+   ```bash
+   npm run admin:bootstrap -- founder@gmail.com
+   ```
+   This creates/activates your user record and grants all **21** `super_admin` permissions in `public.permission_user`.
+3. Open `/login` and click **Continue with Google** using that exact email.
+4. Open `/admin` to verify you can enter the Admin Console.
+
+*(Optional)* Invite additional team members later via **Team & Access → Invite Member / Vendor** (`/admin/staff/invite`), where selecting a role auto-populates its grouped permissions for customization.
+
+---
+
+## Step 1: Configure Store Settings
+
+Open **Admin → Store Settings** (`/admin/settings`) and save both cards:
+
+1. **Storefront Announcement Bar** (`storefront_announcement_bar`):
+   - Toggle **Show on storefront** ON.
+   - Enter your top strip message (e.g., `Free India delivery above ₹999 · QR-traced fresh batches · Worldwide dispatch every Friday`).
+   - Optionally add a safe link URL (e.g., `/shop` or `/seasonal`), or leave blank for plain text.
+2. **Payment, Bank & Support Settings** (`manual_payment_and_support`):
+   - **UPI ID** (e.g., `firstrainfarms@okhdfcbank`) & **UPI Payee Name** (`First Rain Farms`)
+   - **Bank Account Name**, **Account Number**, **IFSC Code**, **Bank Name** (for IMPS/NEFT transfers)
+   - **WhatsApp Support Number** (with country code, e.g., `+919876543210`)
+   - **Support Email** (e.g., `care@firstrainfarms.com`)
+   - **Payment Instruction Note** shown to shoppers at checkout
+
+> When `RAZORPAY_KEY_SECRET` is not set yet, checkout automatically uses these UPI & Bank details and holds stock for 24 hours.
+
+---
+
+## Step 2: Load Mandatory Shipping Foundation (Empty DB Prerequisite)
+
+Every product variant requires a `shipping_profile_id` (`NOT NULL` foreign key), and every domestic India checkout checks `serviceable_pincodes`. Because these logistics tables are configured in the database before products are added, run the SQL below in **Supabase SQL Editor** (or via your migration/seed script) once on an empty database.
+
+### 2A. Shipping Profiles (Required Before Creating Any Product)
+
+```sql
+INSERT INTO public.shipping_profiles
+  (code, name, requires_local, base_fee_paise, free_above_paise, dispatch_cutoff_ist, no_dispatch_weekdays)
+VALUES
+  ('PAN_INDIA_DRY', 'Pan-India Dry Staples',          false, 6900, 99900, 15, '[]'::jsonb),
+  ('GLASS_FRAGILE', 'Glass Jar Eco-Safe (Hub)',       false, 8900, 99900, 14, '[5,6]'::jsonb),
+  ('LOCAL_FRESH',   'Local Fresh Harvest Delivery',   true,  4900, 59900, 10, '[]'::jsonb)
+ON CONFLICT (code) DO NOTHING;
+```
+
+- Money is stored in **integer paise** (`6900` = ₹69, `99900` = ₹999).
+- `no_dispatch_weekdays`: `[5,6]` skips Friday/Saturday dispatch for fragile/perishable packs if needed.
+
+### 2B. Serviceable India PIN Codes (Required for PDP PIN Check & Domestic Checkout)
+
+Insert the Indian PIN codes you deliver to (start with your hub/metro PINs or bulk-import your courier's serviceable PIN CSV):
+
+```sql
+INSERT INTO public.serviceable_pincodes
+  (pincode, city, state, local_fresh_ok, delivery_slots)
+VALUES
+  ('522001', 'Guntur',    'Andhra Pradesh', true,  '["Morning 8am-12pm","Evening 4pm-8pm"]'::jsonb),
+  ('500001', 'Hyderabad', 'Telangana',      true,  '["Morning 8am-12pm","Evening 4pm-8pm"]'::jsonb),
+  ('560001', 'Bengaluru', 'Karnataka',      false, '[]'::jsonb),
+  ('600001', 'Chennai',   'Tamil Nadu',     false, '[]'::jsonb),
+  ('400001', 'Mumbai',    'Maharashtra',    false, '[]'::jsonb),
+  ('110001', 'New Delhi', 'Delhi',          false, '[]'::jsonb)
+ON CONFLICT (pincode) DO NOTHING;
+```
+
+> **Important:** Products assigned to `LOCAL_FRESH` can only be checked out to PIN codes where `local_fresh_ok = true`.
+
+### 2C. Optional — Weekly International Export Slabs & First Open Batch
+
+Only needed if you will mark products as **Export Eligible** for weekly Friday global dispatch:
+
+```sql
+-- Weight-slab rates (in INR paise)
+INSERT INTO public.shipping_zone_rates
+  (corridor, country_codes_json, min_weight_grams, max_weight_grams, shipping_fee_paise, handling_fee_paise, estimated_days_min, estimated_days_max, is_active)
+VALUES
+  ('US_CA', '["US","CA"]'::jsonb, 1,    1000, 189900, 20000, 5, 8,  true),
+  ('US_CA', '["US","CA"]'::jsonb, 1001, 2500, 299900, 25000, 5, 8,  true),
+  ('UK_EU', '["GB","DE","FR"]'::jsonb, 1, 1000, 179900, 20000, 5, 8, true),
+  ('UAE_SG','["AE","SG"]'::jsonb, 1,    1000, 129900, 15000, 4, 7,  true);
+
+-- Open weekly Friday export dispatch batch (update dates to the upcoming Wed cutoff / Fri dispatch)
+INSERT INTO public.export_dispatch_batches
+  (batch_code, corridor, cutoff_at, scheduled_dispatch_date, courier_provider, status)
+VALUES
+  ('INTL-2026-W52-US', 'US_CA', '2026-12-23T18:29:00Z', '2026-12-25', 'SHIPROCKETX', 'OPEN'),
+  ('INTL-2026-W52-UK', 'UK_EU', '2026-12-23T18:29:00Z', '2026-12-25', 'SHIPROCKETX', 'OPEN')
+ON CONFLICT (batch_code) DO NOTHING;
+```
+
+---
+
+## Step 3: Create Store Categories
+
+Open **Admin → Categories → Add Category** (`/admin/categories/create`) and create your storefront categories.
+
+### Recommended Starter Categories
+
+| Category Name | Web Link (URL Slug) | Sort Order | Active |
+| :--- | :--- | :---: | :---: |
+| Pure Ghee & Cold-Pressed Oils | `ghee-and-oils` | `1` | Yes |
+| Sun-Dried Spices & Masalas | `spices-and-masalas` | `2` | Yes |
+| Traditional Pickles & Homemade | `pickles-and-homemade` | `3` | Yes |
+| Unpolished Grains & Millets | `grains-and-millets` | `4` | Yes |
+| Fresh Village Produce | `fresh-produce` | `5` | Yes |
+
+> **Tip:** You can also create subcategories later by selecting an existing **Parent Category**.
+
+---
+
+## Step 4: Register Your First Village Producer / Vendor
+
+Every product belongs to a verified producer (`products.vendor_id`), even when sold under the **First Rain Farms** brand (`PRINCIPAL_INVENTORY` — First Rain Farms is the sole Seller of Record).
+
+Open **Admin → Vendors → Register Vendor** (`/admin/vendors/create`) and fill in:
+
+| Field | Requirement | Example / Notes |
+| :--- | :--- | :--- |
+| **Business / Farm Name** * | Required | `Srinivasa Village Dairy Collective` (or `First Rain Farms Own Hub` for in-house packed goods) |
+| **Contact Person** * | Required | Producer lead or hub manager name |
+| **Contact Email** * | Required | Producer email address |
+| **Contact Phone** * | Required | `+919876543210` |
+| **Village / District / State** * | Required | e.g. `Tenali` / `Guntur` / `Andhra Pradesh` (determines 2-digit GST State Code for CGST/SGST vs IGST) |
+| **Pickup PIN Code** * | Required (6 digits) | `522201` |
+| **Fulfillment Mode** * | Required | `HUB_CONSOLIDATED` (Recommended — required for international exports), `VENDOR_DIRECT`, or `LOCAL_DELIVERY` |
+| **FSSAI License #** * | Required | 14-digit FSSAI Registration or License number |
+| **FSSAI Expiry Date** * | **Must be a future date** | **Critical:** If `fssai_expires_at < today (IST)`, all of this vendor's products are automatically hidden from `/shop` and blocked at checkout |
+| **Platform Commission (bps)** | `0–5000` | `1500` = `15%` (`0` for First Rain's own in-house hub) |
+| **Tax Model** | Default recommended | `PRINCIPAL_INVENTORY` (First Rain Farms issues unified GST/Export invoices) |
+| **GSTIN** | Optional | Required only if `MARKETPLACE_ECO` is selected |
+| **Initial Status** * | Must be `ACTIVE` to sell | Set to `ACTIVE` once verified (`PENDING_APPROVAL` / `SUSPENDED` hides products from storefront) |
+| **Village Origin Story** | Recommended | Displayed on product pages and QR batch traceability pages (`/batch/[code]`) |
+
+### Optional: Give the Producer Vendor Console Access
+If the producer will upload their own products/photos or pack orders:
+1. Open **Admin → Team & Access → Invite Member / Vendor** (`/admin/staff/invite`).
+2. Enter the producer's **Google Email**, choose Role **Vendor**, and select their **Farm / Vendor Account**.
+3. Ask them to sign in with Google at `/login` → they will automatically enter `/vendor` (strictly isolated to their own products, photos, and orders).
+
+---
+
+## Step 5: Prepare & Upload Product Photos
+
+Before creating products, prepare clean product photos and upload them once in **Admin → Photos & Media** (`/admin/media`) — or upload directly inside the Product Editor:
+
+- **Recommended Format:** `WebP` (or `JPG`/`PNG`), `< 150 KB` per photo for fast 4G Indian mobile loading.
+- **Recommended Aspect Ratio:** `4:5` portrait or `1:1` square, natural warm daylight, legible **First Rain Farms** front label.
+- **No SVGs:** SVG uploads are intentionally blocked for security.
+- **Alt Text:** Add plain-English descriptions in `/admin/media` (e.g., *"500ml glass jar of golden A2 bilona cow ghee on a wooden veranda table"*) for SEO and accessibility.
+
+---
+
+## Step 6: Product Data Collection Sheet (Gather Before Entering)
+
+Collect this exact information for every product you want to onboard so you can enter it in one clean pass at **Admin → Products → Add Product** (`/admin/products/create`):
+
+### A. Product-Level Fields
+
+| Editor Section | Field | Required? | Rules & Example |
+| :--- | :--- | :---: | :--- |
+| **General** | Product Name | **Yes** | 3–200 chars, e.g. `Pure Cultured A2 Cow Ghee` |
+| **General** | Short Tagline / Subtitle | Optional | e.g. `Hand-churned bilona method from grass-fed village cows` |
+| **General** | Full Description | **Yes** | Min 10 chars; taste, aroma, process, usage tips |
+| **Product Details** | Ingredients | **Yes** | e.g. `100% Pure Cultured A2 Cow Milk Fat (No preservatives or added colour)` |
+| **Product Details** | Storage Instructions | Optional | e.g. `Store in a cool, dry place. Always use a dry spoon.` |
+| **Product Details** | Village Origin | **Yes** | e.g. `Tenali Village` |
+| **Product Details** | State Origin | **Yes** | e.g. `Andhra Pradesh` |
+| **Product Details** | Shelf Life (Days) | **Yes** | Total days from harvest/packing to expiry (e.g. `270` for ghee, `365` for spices, `5` for fresh fruit) |
+| **Product Details** | Min Shippable Days (India) | **Yes** | Default `15` — batches expiring sooner than this will NOT be sold |
+| **Photos & Videos** | Gallery Photos | Recommended | Pick from Media Library or upload; set the #1 image as **Main Photo** |
+| **Right Sidebar** | **Product Category** | **Yes** | Pick from Step 3 categories |
+| **Right Sidebar** | **Village Producer** | **Yes** | Pick from Step 4 active vendor |
+| **Search Engine** | Web Link (URL) | Auto-filled | Lowercase letters, numbers & hyphens, e.g. `pure-cultured-a2-cow-ghee` |
+
+### B. Variant / Pack Size Fields (At Least 1 Active Variant Required)
+
+If a product comes in multiple sizes (e.g., `250 ml Trial Jar`, `500 ml Glass Jar`, `1 L Family Jar`), enable **Multiple Pack Sizes / Options** in the **Options & Variations** section:
+
+| Field | Required? | Rules & Example |
+| :--- | :---: | :--- |
+| **Pack Size / Label** | **Yes** | e.g. `500 ml Glass Jar` |
+| **SKU Code** | **Yes (Unique)** | Letters, numbers, `-`, `_`, `.` only — e.g. `FRF-GHEE-500ML` |
+| **Packaging Type** | **Yes** | `GLASS_JAR`, `PET_EXPORT`, `TIN`, `POUCH`, or `BOX` |
+| **Trial / Starter Pack?** | Optional | Check for small sample sizes (shows under *Try Starter Packs*) |
+| **Original Price (MRP ₹)** | **Yes** | Must be `> 0`, e.g. `1099` |
+| **Selling Price (₹)** | **Yes** | Must be `> 0` and **`<= MRP`**, e.g. `949` (tax-inclusive) |
+| **HSN Code** | **Yes** | 4–8 digit Indian GST HSN code (see cheat sheet below) |
+| **GST Rate** | **Yes** | `0%`, `5%`, `12%`, `18%`, or `28%` (stored as basis points `0/500/1200/1800/2800`) |
+| **Net Weight (grams)** | **Yes** | Product weight only, e.g. `500` |
+| **Packed Gross Weight (grams)** | **Yes** | Product + jar + bubble wrap + box, e.g. `780` (used for courier weight quotes) |
+| **Box Dimensions (cm)** | **Yes** | Length × Width × Height, e.g. `12 × 12 × 16` (used for volumetric weight) |
+| **Shipping Profile** | **Yes** | Pick from Step 2A (`GLASS_FRAGILE`, `PAN_INDIA_DRY`, or `LOCAL_FRESH`) |
+
+### C. Opening Harvest Stock Batch (Required to Show "In Stock")
+
+Every active variant needs at least 1 `ACTIVE` batch with available stock and a valid expiry window:
+
+| Field | Required? | Rules & Example |
+| :--- | :---: | :--- |
+| **Opening Stock (Units)** | **Yes** | Integer `>= 1` to show In Stock, e.g. `40` |
+| **Batch Code** | **Yes (Unique)** | Printed on your jar QR label, e.g. `FRF-GHEE-2612A` → creates live QR page at `/batch/FRF-GHEE-2612A` |
+| **Harvest / Packed Date** | **Yes** | `YYYY-MM-DD` (today or earlier) |
+| **Best Before / Expiry Date** | **Yes** | `YYYY-MM-DD` — **must be greater than `today (IST) + min_shippable_days`** (and `> today + min_shippable_days_intl` for international orders) |
+
+### D. Optional — International Weekly Export Fields
+
+Enable **Allow International Weekly Export** in **Delivery & Shipping** ONLY if the product is shelf-stable and customs-safe:
+- **Export Packaging:** Prefer `PET_EXPORT`, `TIN`, or `POUCH` over heavy glass jars when possible.
+- **8-Digit Export HS Code (ITC-HS):** e.g. `04059020` (Ghee), `09103030` (Turmeric powder).
+- **Min Shippable Days (International):** Default `75` (60–90 days buffer for Friday consolidation + customs).
+- **Restricted Countries:** Add 2-letter ISO codes where local biosecurity blocks the food (e.g., `["AU", "NZ"]` for ghee, honey, or dairy).
+
+### Common Indian Food HSN & GST Cheat Sheet (Verify with Your CA)
+
+| Product Category | Typical HSN | Typical GST Rate |
+| :--- | :--- | :---: |
+| Pure Cow Ghee | `0405` | `12%` (`1200 bps`) |
+| Cold-Pressed Groundnut / Sesame / Coconut Oil | `1508` / `1515` / `1513` | `5%` (`500 bps`) |
+| Turmeric, Chilli, Coriander & Ground Spices | `0910` / `0904` | `5%` (`500 bps`) |
+| Homemade Pickles (Avakaya, Gongura, Mango) | `2001` | `12%` (`1200 bps`) |
+| Unpolished Millets & Pulses (Pre-packaged & labelled) | `1008` / `0713` | `5%` (`500 bps`) |
+| Fresh Fruits & Vegetables (Unprocessed) | `0804` / `0709` | `0%` (`0 bps`) |
+
+> **Publish Step:** In the right sidebar, check the 5-item **Readiness Checklist**. Admins with `products:approve` can click **Publish Live** immediately; Vendors clicking **Submit for Approval** send the product to **Admin → Products** (`PENDING_REVIEW`) and **Staff → Product Approvals** (`/staff/approvals`).
+
+---
+
+## Worked Example: Onboarding Your First Product
+
+Use this template as a reference when entering your first SKU at `/admin/products/create`:
+
+- **Product Name:** `Pure Cultured A2 Cow Ghee`
+- **Subtitle:** `Small-batch wooden bilona ghee from free-grazing village cows`
+- **Category:** `Pure Ghee & Cold-Pressed Oils`
+- **Village Producer:** `Srinivasa Village Dairy Collective`
+- **Village / State:** `Tenali` / `Andhra Pradesh`
+- **Ingredients:** `100% Pure Cultured A2 Cow Milk Fat`
+- **Shelf Life:** `270` days · **Min Shippable (India):** `15` days
+- **Variant 1 (Trial):** Label `250 ml Glass Jar` · SKU `FRF-GHEE-250ML` · MRP `₹549` · Sale `₹499` · HSN `0405` · GST `12%` · Net `250g` / Gross `420g` · `10×10×13 cm` · Profile `GLASS_FRAGILE` · Stock `30` · Batch `FRF-GHEE-2612T`
+- **Variant 2 (Standard):** Label `500 ml Glass Jar` · SKU `FRF-GHEE-500ML` · MRP `₹1099` · Sale `₹949` · HSN `0405` · GST `12%` · Net `500g` / Gross `780g` · `12×12×16 cm` · Profile `GLASS_FRAGILE` · Stock `50` · Batch `FRF-GHEE-2612A`
+- **Action:** Click **Publish Live**.
+
+---
+
+## Step 7: Go-Live Verification Checklist
+
+After publishing your first product, run this 3-minute end-to-end check before sharing your site with customers:
+
+1. **Storefront Listing (`/shop`):** Confirm the product card shows the right photo, selling price, MRP strikethrough, and **In Stock** badge.
+2. **Product Page (`/products/<your-slug>`):**
+   - Switch between pack sizes/variants and confirm price & SKU update.
+   - Test a seeded PIN code from Step 2B (e.g., `522001`) in the delivery checker — confirm it reports serviceable.
+3. **QR Traceability Page (`/batch/<your-batch-code>`):** Open `/batch/FRF-GHEE-2612A` and verify harvest date, expiry date, village origin, and FSSAI number render cleanly.
+4. **End-to-End Test Order:**
+   - Add 1 unit to Cart → open `/checkout` → place a test order with a valid PIN from Step 2B.
+   - Confirm `/order-success/[id]` shows your real UPI ID & bank details from Step 1.
+   - Open **Admin → Orders** (`/admin/orders`), open the test order, click **Cancel** (to release the reserved test stock cleanly) — or test **Confirm Paid → Print GST Invoice → Ship Manually**.
+
+---
+
+## Troubleshooting: "Why Isn't My Product Showing on `/shop`?"
+
+A product only appears on the live storefront when **all 5 conditions** are true at once:
+
+| # | Requirement | Where to Check & Fix |
+| :---: | :--- | :--- |
+| 1 | Product `approval_status` is **`APPROVED`** | **Admin → Products** (`/admin/products`) — Drafts and Pending Review products stay hidden. |
+| 2 | Vendor `status` is **`ACTIVE`** | **Admin → Vendors** (`/admin/vendors/[id]`). |
+| 3 | Vendor **FSSAI Expiry Date** is today or in the future (IST) | **Admin → Vendors** (`/admin/vendors/[id]`) — expired FSSAI auto-gates all products from that vendor. |
+| 4 | Product has at least **1 active variant** (`is_active = true`) | **Admin → Products → Edit** (`/admin/products/[id]/edit`). |
+| 5 | Variant has at least **1 `ACTIVE` batch** with `(on_hand - reserved) > 0` **AND** `expiry_date > today (IST) + min_shippable_days` | **Admin → Stock & Batches** (`/admin/inventory`) — near-expiry batches are automatically skipped so stale food is never sold. |
