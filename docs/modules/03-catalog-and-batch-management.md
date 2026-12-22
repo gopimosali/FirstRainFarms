@@ -118,6 +118,16 @@ CREATE INDEX idx_batches_fefo ON product_batches(variant_id, expiry_date ASC)
   ```
   Use `products.min_shippable_days` for domestic India orders and `products.min_shippable_days_intl` (60–90d) for international weekly export orders.
 - **Multi-Batch Line Splitting:** If a shopper orders `qty = 4` of a variant, Batch A (earliest expiry) has `2` available, and Batch B has `10` available, FEFO allocates `2` from Batch A and `2` from Batch B, inserting **two `order_items` rows** (one per `batch_id`) so every unit's `batch_code_snapshot` and `harvest_date_snapshot` remain 100% accurate for recalls and QR traceability.
+
+---
+
+## 4. Dedicated Catalog & Centralized Media Library UI (Zero Modal CRUD)
+
+All catalog, variant, category, and media workflows use full-width dedicated pages:
+- **Admin Products:** `/admin/products` (search, category/vendor/status filters, pagination, bulk Approve/Draft/Reject/Archive), `/admin/products/create` (Save Draft / Publish Live), `/admin/products/[id]` (overview, inline variant pricing, FEFO harvest batch management & atomic stock adjustments), `/admin/products/[id]/edit`, and `/admin/products/[id]/variants/create`.
+- **Admin Categories:** `/admin/categories`, `/admin/categories/create`, and `/admin/categories/[id]/edit` (supports parent-child subcategories).
+- **Centralized Media Library (`/admin/media` & vendor-scoped `/vendor/media`):** Merges verified Cloudflare R2 uploads (`public.uploads`) with curated catalog WebP assets (`src/lib/media/library.ts`), supports multi-file drag-and-drop quarantine upload + magic-byte verification, alt-text SEO metadata, **Used vs. Unused Media** detection, and inline gallery picking/reordering/primary-image selection inside every Product Editor without duplicating files.
+- **Vendor Product Submission (`/vendor/products`, `/create`, `/[id]/edit`):** Strictly scoped to `session.user.vendorId`; new vendor submissions always enter `PENDING_REVIEW` and appear in `/staff/approvals` and `/admin/products?status=PENDING_REVIEW`.
 - **Scheduled Harvest Drops:** When `preorder_opens_at` is set (evaluated in `Asia/Kolkata` IST), PDP displays a pre-order badge and `estimated_dispatch_date` so seasonal village harvests can be booked ahead of arrival.
 - **Vendor FSSAI Hard-Gate:** Storefront queries and checkout validation filter out products belonging to vendors whose `status != 'ACTIVE'` or `fssai_expires_at < CURRENT_DATE`.
 - **Batch Recall:** Flipping a batch to `RECALLED` immediately removes it from checkout allocation and lets Admin query all `order_items` matching `batch_code_snapshot` to notify affected customers via WhatsApp/email.

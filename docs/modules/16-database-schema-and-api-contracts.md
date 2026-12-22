@@ -1,8 +1,8 @@
 # Module 16: Master Database Schema & API Contracts
 
-## 1. Consolidated Supabase PostgreSQL Table Directory (43 Tables)
+## 1. Consolidated Supabase PostgreSQL Table Directory (45 Tables · 5 Migrations `0000`–`0004`)
 
-Every table below has a complete PostgreSQL `CREATE TABLE` DDL in its respective module (Phase 3 adds `subscriptions`; initial Drizzle migration adds deferred FKs for `users.vendor_id` and `invitations.vendor_id` → `vendors(id)`):
+Every table below has a complete PostgreSQL DDL across registered Drizzle migrations `0000`–`0004` (verified with `npm run db:check`, default-deny RLS on all 45 tables, and append-only `BEFORE UPDATE OR DELETE` immutability triggers on `audit_logs`, `inventory_movements`, `vendor_ledger_entries`, and `customer_wallet_entries`):
 
 | Domain | Count | Tables | Defined In |
 | :--- | :---: | :--- | :--- |
@@ -14,32 +14,41 @@ Every table below has a complete PostgreSQL `CREATE TABLE` DDL in its respective
 | **Shipping & Exports** | 6 | `shipping_profiles`, `serviceable_pincodes`, `shipments`, `shipment_events`, `export_dispatch_batches`, `shipping_zone_rates` | Modules 07, 17 |
 | **Promotions & Bundles** | 5 | `campaigns`, `promotions`, `promotion_redemptions`, `bundles`, `bundle_items` | Module 09 |
 | **Customer Engagement** | 4 | `customer_wallet_entries`, `customer_addresses`, `product_reviews`, `product_waitlists` | Module 13 |
-| **Platform & Ops** | 4 | `notification_logs`, `storefront_settings`, `webhook_events`, `audit_logs` | Modules 12, 14, 15 |
+| **Platform, Media & Ops** | 6 | `uploads`, `domain_outbox_events`, `notification_logs`, `storefront_settings`, `webhook_events`, `audit_logs` | Modules 12, 14, 15 |
 
 ---
 
-## 2. Core API Routes & Webhooks
+## 2. Live API Routes & Webhooks
 
-**Query Parameter Convention:** All public and internal URL query parameters across pages and API routes MUST use **`snake_case`** (e.g., `?destination_country_code=US`, `?r2_key=...`, `?payment_status=PAID&fulfillment_status=UNFULFILLED&page=1`). Never pass auth tokens, guest order tokens, or PII in query strings—use `HttpOnly` cookies or POST request bodies.
+**Query Parameter Convention:** All public and internal URL query parameters across pages and API routes MUST use **`snake_case`** (e.g., `?destination_country_code=US`, `?queue=pending_payment`, `?type=gst`, `?page=1`). Never pass auth tokens, guest order tokens, or PII in query strings—use `HttpOnly` cookies or POST request bodies.
 
 | Method & Endpoint | Auth / Guard | Purpose |
 | :--- | :--- | :--- |
-| `GET/POST /api/auth/[...all]` | Turnstile + Redis Rate Limit | Better Auth handler (Phone OTP via WhatsApp/SMS, Google OAuth, future Instagram/Facebook/Apple, `HttpOnly` DB sessions, 2FA) |
-| `POST /api/shipping/quote` | Public + Rate Limit | Validate domestic PIN or international country eligibility, group shipments, apply perishable cutoffs, calculate billable weight & GST (0% LUT for exports) |
-| `GET /api/shipping/export-batch/next?destination_country_code=US` | Public | Return next `OPEN` weekly international export batch countdown, min order value, and corridor weight slabs |
-| `POST /api/admin/export-batches/[id]/manifest` | `shipping:manage` | Generate Commercial Invoices/Packing Lists, book bulk ShiprocketX/DHL AWBs, record `master_awb`, notify batch buyers |
-| `POST /api/checkout/create-order` | Public / Customer + Rate Limit | Re-validate cart & FSSAI status, expand bundles, commit short PG tx (FEFO + coupon + wallet hold), create Razorpay order *outside* DB tx with lazy retry/compensation |
-| `GET /api/orders/[id]/status` | Session Owner / `frf_guest_order` Cookie | Polled by `/order-success/[id]` until webhook commits `PAID` (returns non-PII status fields only) |
-| `POST /api/webhooks/razorpay` | HMAC-SHA256 Verified | Verify exact amount/currency, idempotently commit payment & stock, handle late-payment recovery, `refund.*`, and `payment.dispute.*` (`DISPUTE_HOLD`) |
-| `POST /api/webhooks/shiprocket` | Token Verified | Record tracking events, roll up shipment/order status, start 48h settlement window on `DELIVERED` |
-| `POST /api/shipments/book` | `orders:fulfill` (+ vendor scope) | Book courier via Shiprocket (or `MANUAL` fallback), save AWB & label PDF |
-| `POST /api/uploads/presign` | Authenticated | Issue short-lived Cloudflare R2 PUT URL for product photos (public) or KYC/claim photos (private) |
-| `GET /api/uploads/signed-read?r2_key=...` | Permission / Owner | Issue 5-min Cloudflare R2 GET URL for private invoices, credit notes, FSSAI docs, or claim photos |
-| `POST /api/admin/refunds` | `orders:refund` | Idempotent `refunds` row, deterministic Razorpay→Wallet waterfall, gap-free GST Credit Note (`fiscal_counters`), vendor clawback if vendor fault |
-| `POST /api/admin/payouts/execute` | `payouts:execute` (+ 2FA Phase 2) | Lock `vendors.id FOR UPDATE`, verify `bank_verified = TRUE`, create idempotent payout batch, record UTR, post `PAYOUT_SETTLEMENT`, generate PDF statement |
-| `GET /api/feeds/meta-catalog.xml` | Public (ISR/CDN Cached) | Meta Commerce / Instagram Shop / WhatsApp Catalog product feed (in-stock, FSSAI-valid) |
-| `GET /api/feeds/google-merchant.xml` | Public (ISR/CDN Cached) | Google Merchant Center / free Google Shopping feed |
-| `GET/POST/PUT /api/inngest` | Inngest Signing Key | Unified handler for all async background jobs and scheduled cron sweeps |
+| `GET/POST /api/auth/[...all]` | Better Auth + Redis Rate Limit | Better Auth handler (Google OAuth, Phone OTP verification, `HttpOnly` DB sessions); direct `/api/auth/phone-number/send-otp` bypass is blocked with `403` |
+| `POST /api/auth/otp/send` | Turnstile + Fail-Closed Redis | Guarded `+91` WhatsApp/SMS OTP sender |
+| `POST /api/auth/step-up` | Authenticated Google Re-auth | Stamps `sessions.step_up_verified_at` for high-risk refunds, payouts & staff permission changes |
+| `POST /api/invitations/accept` | Verified Google OAuth | Atomically claims an open invitation (`accepted_at IS NULL`) and grants template permissions |
+| `GET/PUT/DELETE /api/cart` | Signed Rotating `HttpOnly` Cookie | Server-side cart backed by `public.carts` with live stock caps and DB upsell resolution |
+| `GET /api/shipping/pincode?pincode=...` | Public + Rate Limit | Live PIN serviceability & local-fresh check against `serviceable_pincodes` |
+| `POST /api/shipping/quote` | Public + Rate Limit | Validate domestic PIN or international country eligibility, volumetric weight, export weight caps & GST |
+| `GET /api/shipping/export-batch/next` | Public | Next `OPEN` weekly international export batch countdown & corridor weight slabs |
+| `POST /api/checkout/create-order` | Public / Customer + Rate Limit | Re-validate cart, PIN, FSSAI & coupon scope; commit short PG tx (FEFO + wallet hold); automatically routes to Day-1 Manual UPI (24h hold) when `RAZORPAY_KEY_SECRET` is unset, or creates Razorpay order outside DB tx |
+| `GET /api/orders/[id]/status` | Owner / `frf_guest_order` Cookie | Non-PII order status + live UPI/Bank details for `/order-success/[id]` |
+| `POST /api/orders/[id]/manual-payment` | Owner / `frf_guest_order` Cookie + Rate Limit | Records customer-submitted 12-digit UPI UTR / Bank ref for Admin verification (never marks order PAID) |
+| `POST /api/orders/track` | Public + Rate Limit | Public Order # + mobile number lookup returning fulfillment & shipment AWB tracking for `/track` |
+| `POST /api/admin/orders/confirm-payment` | `orders:fulfill` | Verifies unique `MANUAL:<UTR>`, commits FEFO stock (or atomic late recovery), issues gap-free GST/Export invoice |
+| `POST /api/admin/orders/cancel-unpaid` | `orders:fulfill` | Releases held FEFO reservations, reverses held wallet credits, marks order cancelled |
+| `POST /api/admin/orders/dispatch` | `orders:fulfill` | Records manual courier & AWB (`provider = 'MANUAL'`) into `shipments` + `shipment_events` |
+| `POST /api/admin/orders/deliver` | `orders:fulfill` | Marks order delivered and starts 48h domestic vendor settlement clock |
+| `GET /api/admin/orders/[id]/invoice` | `orders:read` | Renders printable statutory GST Tax Invoice / Zero-Rated Export Invoice from immutable snapshots |
+| `POST /api/admin/refunds` | `orders:refund` (+ Step-Up) | 3-phase recoverable refund state machine, Razorpay→Wallet waterfall, gap-free GST Credit Note |
+| `GET /api/admin/reports/export?type=orders\|gst` | `reports:view` | Downloads RFC-4180 CSV for Orders or GSTR-1 Table-12 GST HSN Pack |
+| `POST /api/uploads/presign` & `POST /api/uploads/verify` | Authenticated | R2 private quarantine presigned PUT, magic-byte verification (rejects spoofed SVG/MIME), and CDN promotion |
+| `POST /api/webhooks/razorpay` | HMAC-SHA256 Verified | Atomic `webhook_events` dedupe, exact amount/currency check, all-or-nothing late-payment stock/wallet recovery, `refund.*`, `payment.dispute.*` (`DISPUTE_HOLD`) |
+| `POST /api/webhooks/shiprocket` | Token Verified | Atomic tracking events & 48h settlement window trigger on `DELIVERED` |
+| `GET /api/feeds/meta-catalog.xml` & `google-merchant.xml` | Public (ISR/CDN Cached) | In-stock, FSSAI-valid product feeds (returns `503` on DB outage in prod, plain text descriptions + MRP/sale price) |
+| `GET/POST/PUT /api/inngest` | Inngest Signing Key | Unified handler for scheduled crons (reservation expiry, wallet FIFO expiry, vendor settlement, outbox dispatch, export batch lock) |
+| `GET /api/health` | Public (Fail-Open Rate Limit) | Cheap `SELECT 1` DB + Upstash Redis connectivity probe |
 
 ---
 

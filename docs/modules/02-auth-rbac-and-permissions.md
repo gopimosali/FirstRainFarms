@@ -2,8 +2,9 @@
 
 ## 1. Authentication Strategy (Better Auth on Supabase PostgreSQL)
 
-- **Library:** **Better Auth** (`better-auth`) with the **Drizzle PostgreSQL adapter** (`provider: 'pg'`), storing users, sessions, accounts, and OTP verifications directly in Supabase PostgreSQL (`public` schema).
-- **Database-Backed Sessions:** Sessions live in PostgreSQL (`sessions`) with an optional short-lived signed cookie cache (disabled or bypassed for `/admin` and `/vendor` routes). Revoking a terminated employee or suspending a compromised vendor deletes their `sessions` rows and blocks access immediately across all devices.
+- **Library:** **Better Auth 1.7** (`better-auth`) with the **Drizzle PostgreSQL adapter** (`provider: 'pg'`), storing users, sessions, accounts (including nullable `password` column required by Better Auth 1.7), and OTP verifications directly in Supabase PostgreSQL (`public` schema).
+- **Database-Backed Sessions (`storeSessionInDatabase: true`):** Even with Upstash Redis configured as `secondaryStorage` for distributed serverless rate limiting, `session.storeSessionInDatabase: true` and `cookieCache.enabled: false` ensure every session is persisted in Supabase `public.sessions` and verified live on every privileged request. Revoking a terminated employee or suspending a compromised vendor deletes their `sessions` rows (`/admin/staff/[id]`) and cuts access immediately across all devices.
+- **Trusted Google Account Linking & Super-Admin Bootstrap:** `account.accountLinking: { enabled: true, trustedProviders: ['google'] }` seamlessly links Google OAuth to pre-bootstrapped founder/admin accounts created via `npm run admin:bootstrap -- <email>`.
 - **No Passwords Required:** Passwordless sign-in eliminates credential stuffing and reset flows.
 
 ### Supported Sign-In Methods by Audience
@@ -62,60 +63,21 @@ export const PERMISSIONS = {
 
 export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
 export const ALL_PERMISSIONS = new Set<string>(Object.values(PERMISSIONS));
-
-export const ROLE_TEMPLATES: Record<string, { label: string; permissions: Permission[] }> = {
-  super_admin: {
-    label: 'Super Admin',
-    permissions: Object.values(PERMISSIONS),
-  },
-  catalog_staff: {
-    label: 'Catalog Staff',
-    permissions: [
-      PERMISSIONS.PRODUCTS_READ,
-      PERMISSIONS.PRODUCTS_WRITE,
-      PERMISSIONS.PRODUCTS_APPROVE,
-      PERMISSIONS.INVENTORY_ADJUST,
-      PERMISSIONS.PROMOTIONS_MANAGE,
-    ],
-  },
-  ops_staff: {
-    label: 'Operations Staff',
-    permissions: [
-      PERMISSIONS.PRODUCTS_READ,
-      PERMISSIONS.ORDERS_READ,
-      PERMISSIONS.ORDERS_FULFILL,
-      PERMISSIONS.SHIPPING_MANAGE,
-      PERMISSIONS.INVENTORY_ADJUST,
-    ],
-  },
-  finance_staff: {
-    label: 'Finance Staff',
-    permissions: [
-      PERMISSIONS.ORDERS_READ,
-      PERMISSIONS.ORDERS_REFUND,
-      PERMISSIONS.PAYOUTS_EXECUTE,
-      PERMISSIONS.REPORTS_VIEW,
-    ],
-  },
-  support: {
-    label: 'Support Staff',
-    permissions: [
-      PERMISSIONS.PRODUCTS_READ,
-      PERMISSIONS.ORDERS_READ,
-      PERMISSIONS.CLAIMS_RESOLVE,
-    ],
-  },
-  vendor: {
-    label: 'Vendor (Own Data Scoped)',
-    permissions: [
-      PERMISSIONS.PRODUCTS_READ,
-      PERMISSIONS.PRODUCTS_WRITE,
-      PERMISSIONS.ORDERS_READ,
-      PERMISSIONS.ORDERS_FULFILL,
-    ],
-  },
-};
 ```
+
+**10 Active Role Templates** in `src/lib/auth/permissions.ts` (`ROLE_TEMPLATES`) plus grouped `PERMISSION_GROUPS` powering the dedicated **Granular Permission Matrix** at `/admin/staff/[id]`:
+- `super_admin` (all 15 permissions)
+- `administrator` (platform operations without payout execution)
+- `catalog_manager` (`products:read`, `products:write`, `products:approve`, `inventory:adjust`)
+- `catalog_reviewer` (`products:read`, `products:approve`)
+- `order_manager` (`products:read`, `orders:read`, `orders:fulfill`, `shipping:manage`, `claims:resolve`)
+- `fulfillment_staff` (`products:read`, `orders:read`, `orders:fulfill`, `inventory:adjust`, `shipping:manage`)
+- `customer_support` (`products:read`, `orders:read`, `claims:resolve`)
+- `finance_manager` (`orders:read`, `orders:refund`, `payouts:execute`, `reports:view`, `audit:read`)
+- `marketing_manager` (`products:read`, `promotions:manage`, `reports:view`)
+- `vendor` (strictly `vendor_id`-scoped: `products:read`, `products:write`, `orders:read`, `orders:fulfill`)
+
+*(Legacy aliases `catalog_staff`, `ops_staff`, `finance_staff`, `support` are retained for backward compatibility.)*
 
 ---
 
