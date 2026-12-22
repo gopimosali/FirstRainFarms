@@ -1,0 +1,167 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { desc, eq } from 'drizzle-orm';
+import { getDb, schema } from '@/lib/db';
+
+export const MEDIA_META_SETTINGS_KEY = 'media_library_meta';
+
+export interface MediaLibraryAsset {
+  id: string;
+  url: string;
+  filename: string;
+  source: 'LOCAL_PUBLIC' | 'R2_UPLOAD';
+  mimeType: string;
+  sizeBytes: number | null;
+  status: string;
+  altText: string;
+  usedByProducts: Array<{ id: string; title: string }>;
+  createdAtIso: string;
+}
+
+interface MediaMetaRecord {
+  alt_text?: string;
+  dimensions?: string;
+}
+
+function scanLocalPublicDir(subDir: string): Array<{ url: string; filename: string; sizeBytes: number; mtimeIso: string }> {
+  const fullDir = path.join(process.cwd(), 'public', subDir);
+  if (!fs.existsSync(fullDir)) return [];
+  const results: Array<{ url: string; filename: string; sizeBytes: number; mtimeIso: string }> = [];
+
+  function walk(dir: string, relPrefix: string) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const abs = path.join(dir, entry.name);
+      const rel = `${relPrefix}/${entry.name}`;
+      if (entry.isDirectory()) {
+        walk(abs, rel);
+      } else if (/\.(webp|jpg|jpeg|png)$/i.test(entry.name)) {
+        const stat = fs.statSync(abs);
+        results.push({
+          url: `/${rel}`,
+          filename: entry.name,
+          sizeBytes: stat.size,
+          mtimeIso: stat.mtime.toISOString(),
+        });
+      }
+    }
+  }
+
+  walk(fullDir, subDir);
+  return results;
+}
+
+export async function getCentralMediaLibrary(opts?: {
+  vendorId?: string | null;
+}): Promise<MediaLibraryAsset[]> {
+  const db = getDb();
+  const cdnBase = (process.env.R2_PUBLIC_CDN_URL ?? '').replace(/\/$/, '');
+
+  const [uploadRows, productRows, variantRows, [metaRow]] = await Promise.all([
+    opts?.vendorId
+      ? db
+          .select()
+          .from(schema.uploads)
+          .where(eq(schema.uploads.vendorId, opts.vendorId))
+          .orderBy(desc(schema.uploads.createdAt))
+          .limit(200)
+      : db.select().from(schema.uploads).orderBy(desc(schema.uploads.createdAt)).limit(200),
+    db
+      .select({
+        id: schema.products.id,
+        title: schema.products.title,
+        imageUrlsJson: schema.products.imageUrlsJson,
+      })
+      .from(schema.products),
+    db
+      .select({
+        productId: schema.productVariants.productId,
+        imageUrl: schema.productVariants.imageUrl,
+      })
+      .from(schema.productVariants),
+    db
+      .select({ valueJson: schema.storefrontSettings.valueJson })
+      .from(schema.storefrontSettings)
+      .where(eq(schema.storefrontSettings.key, MEDIA_META_SETTINGS_KEY))
+      .limit(1),
+  ]);
+
+  const metaMap = (metaRow?.valueJson ?? {}) as Record<string, MediaMetaRecord>;
+  const productTitleMap = new Map(productRows.map((p) => [p.id, p.title]));
+  const usageByUrl = new Map<string, Map<string, string>>();
+
+  function trackUsage(url: string | null | undefined, productId: string) {
+    if (!url) return;
+    const title = productTitleMap.get(productId);
+    if (!title) return;
+    let map = usageByUrl.get(url);
+    if (!map) {
+      map = new Map();
+      usageByUrl.set(url, map);
+    }
+    map.set(productId, title);
+  }
+
+  for (const p of productRows) {
+    for (const u of p.imageUrlsJson ?? []) {
+      trackUsage(u, p.id);
+    }
+  }
+  for (const v of variantRows) {
+    trackUsage(v.imageUrl, v.productId);
+  }
+
+  const assets: MediaLibraryAsset[] = [];
+  const seenUrls = new Set<string>();
+
+  for (const row of uploadRows) {
+    const key = row.publicKey ?? row.quarantineKey;
+    const url = key.startsWith('http') || key.startsWith('/') ? key : cdnBase ? `${cdnBase}/${key}` : `/${key}`;
+    seenUrls.add(url);
+    const meta = metaMap[url];
+    const usedMap = usageByUrl.get(url);
+    assets.push({
+      id: row.id,
+      url,
+      filename: path.basename(key),
+      source: 'R2_UPLOAD',
+      mimeType: row.mimeType,
+      sizeBytes: row.sizeBytes,
+      status: row.status,
+      altText: meta?.alt_text ?? '',
+      usedByProducts: usedMap
+        ? Array.from(usedMap.entries()).map(([id, title]) => ({ id, title }))
+        : [],
+      createdAtIso: row.createdAt.toISOString(),
+    });
+  }
+
+  // Include local curated catalog & brand WebP assets for admin (and shared catalog selection)
+  if (!opts?.vendorId) {
+    const localFiles = [...scanLocalPublicDir('products'), ...scanLocalPublicDir('brand')];
+    for (const f of localFiles) {
+      if (seenUrls.has(f.url)) continue;
+      seenUrls.add(f.url);
+      const ext = path.extname(f.filename).toLowerCase();
+      const mime =
+        ext === '.webp' ? 'image/webp' : ext === '.png' ? 'image/png' : 'image/jpeg';
+      const meta = metaMap[f.url];
+      const usedMap = usageByUrl.get(f.url);
+      assets.push({
+        id: `local:${f.url}`,
+        url: f.url,
+        filename: f.filename,
+        source: 'LOCAL_PUBLIC',
+        mimeType: mime,
+        sizeBytes: f.sizeBytes,
+        status: 'PUBLISHED',
+        altText: meta?.alt_text ?? '',
+        usedByProducts: usedMap
+          ? Array.from(usedMap.entries()).map(([id, title]) => ({ id, title }))
+          : [],
+        createdAtIso: f.mtimeIso,
+      });
+    }
+  }
+
+  return assets;
+}

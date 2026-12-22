@@ -1,6 +1,10 @@
+import { and, eq, sql } from 'drizzle-orm';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { ConsoleShell } from '@/components/console/ConsoleShell';
 import { getFreshSessionWithPermissions } from '@/lib/auth/guards';
+import { buildVendorNavGroups } from '@/lib/console/navigation';
+import { getDb, schema } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,19 +32,39 @@ export default async function VendorLayout({ children }: { children: React.React
     );
   }
 
+  const db = getDb();
+  const [[vendor], [pendingOrderCount]] = await Promise.all([
+    db
+      .select({ businessName: schema.vendors.businessName })
+      .from(schema.vendors)
+      .where(eq(schema.vendors.id, session.user.vendorId))
+      .limit(1),
+    db
+      .select({ cnt: sql<number>`count(*)::int` })
+      .from(schema.vendorOrders)
+      .where(
+        and(
+          eq(schema.vendorOrders.vendorId, session.user.vendorId),
+          sql`${schema.vendorOrders.fulfillmentStatus} IN ('UNFULFILLED','BATCHED_FOR_EXPORT','PACKING')`,
+        ),
+      ),
+  ]);
+
+  const navGroups = buildVendorNavGroups({
+    pendingOrders: pendingOrderCount?.cnt ?? 0,
+  });
+
   return (
-    <div className="min-h-screen bg-frf-cream">
-      <header className="sticky top-0 z-30 border-b border-frf-forest/15 bg-frf-forest text-frf-cream">
-        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between px-4">
-          <Link href="/vendor" className="font-heading text-sm font-bold text-frf-ochre">
-            First Rain · Producer Portal
-          </Link>
-          <Link href="/" className="text-xs font-semibold text-frf-cream/85 hover:text-frf-ochre">
-            Storefront ↗
-          </Link>
-        </div>
-      </header>
-      <main className="mx-auto max-w-4xl px-4 py-6">{children}</main>
-    </div>
+    <ConsoleShell
+      consoleName={vendor?.businessName ?? 'Vendor Console'}
+      consoleShortCode="VN"
+      rootHref="/vendor"
+      navGroups={navGroups}
+      userName={session.user.name}
+      userEmail={session.user.email ?? ''}
+      roleLabel="Village Producer"
+    >
+      {children}
+    </ConsoleShell>
   );
 }

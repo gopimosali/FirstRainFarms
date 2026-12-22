@@ -1,4 +1,11 @@
 import { desc, eq, sql } from 'drizzle-orm';
+import { Plus } from 'lucide-react';
+import Link from 'next/link';
+import {
+  ConsolePageHeader,
+  MetricCard,
+  StatusBadge,
+} from '@/components/console/ConsolePrimitives';
 import { requireVendorScope } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
 import { formatInrFromPaise } from '@/lib/tax/gst';
@@ -10,96 +17,148 @@ export default async function VendorDashboardPage() {
   const { vendorId } = await requireVendorScope('orders:read');
   const db = getDb();
 
-  const [[vendor], orders, [ledgerBal]] = await Promise.all([
+  const [[vendor], orders, [ledgerBal], [productStats], [revStats]] = await Promise.all([
     db.select().from(schema.vendors).where(eq(schema.vendors.id, vendorId)).limit(1),
     db
       .select()
       .from(schema.vendorOrders)
       .where(eq(schema.vendorOrders.vendorId, vendorId))
       .orderBy(desc(schema.vendorOrders.createdAt))
-      .limit(30),
+      .limit(12),
     db
       .select({
         balancePaise: sql<number>`COALESCE(SUM(${schema.vendorLedgerEntries.amountPaise}), 0)::bigint`,
       })
       .from(schema.vendorLedgerEntries)
       .where(eq(schema.vendorLedgerEntries.vendorId, vendorId)),
+    db
+      .select({
+        total: sql<number>`count(*)::int`,
+        approved: sql<number>`COALESCE(SUM(CASE WHEN ${schema.products.approvalStatus} = 'APPROVED' THEN 1 ELSE 0 END), 0)::int`,
+        pending: sql<number>`COALESCE(SUM(CASE WHEN ${schema.products.approvalStatus} = 'PENDING_REVIEW' THEN 1 ELSE 0 END), 0)::int`,
+      })
+      .from(schema.products)
+      .where(eq(schema.products.vendorId, vendorId)),
+    db
+      .select({
+        totalOrders: sql<number>`count(*)::int`,
+        netEarningsPaise: sql<number>`COALESCE(SUM(CASE WHEN ${schema.vendorOrders.paymentStatus} = 'PAID' THEN ${schema.vendorOrders.netPayablePaise} ELSE 0 END), 0)::bigint`,
+        pendingFulfillment: sql<number>`COALESCE(SUM(CASE WHEN ${schema.vendorOrders.paymentStatus} = 'PAID' AND ${schema.vendorOrders.fulfillmentStatus} IN ('UNFULFILLED','BATCHED_FOR_EXPORT','PACKING') THEN 1 ELSE 0 END), 0)::int`,
+      })
+      .from(schema.vendorOrders)
+      .where(eq(schema.vendorOrders.vendorId, vendorId)),
   ]);
 
   return (
     <div className="space-y-6">
-      <div className="frf-paper-card rounded-3xl p-5">
-        <p className="text-xs font-semibold uppercase tracking-wider text-frf-terracotta">
-          {vendor?.village}, {vendor?.state}
-        </p>
-        <h1 className="mt-1 font-heading text-2xl font-bold text-frf-forest">
-          {vendor?.businessName ?? 'Producer Portal'}
-        </h1>
-        <div className="mt-4 grid grid-cols-2 gap-3 border-t border-frf-forest/10 pt-4">
-          <div>
-            <p className="text-[11px] text-frf-forest/65">Unsettled / Payable Ledger</p>
-            <p className="font-heading text-xl font-bold tabular-nums text-frf-forest">
-              {formatInrFromPaise(Number(ledgerBal?.balancePaise ?? 0))}
-            </p>
-          </div>
-          <div>
-            <p className="text-[11px] text-frf-forest/65">FSSAI Valid Until</p>
-            <p className="font-mono text-sm font-bold text-frf-forest">
-              {vendor?.fssaiExpiresAt ?? '—'}
-            </p>
-          </div>
-        </div>
+      <ConsolePageHeader
+        title={vendor?.businessName ?? 'Producer Dashboard'}
+        description={`${vendor?.village ?? ''}, ${vendor?.state ?? ''} · Commission ${((vendor?.commissionBps ?? 1500) / 100).toFixed(1)}% · FSSAI valid until ${vendor?.fssaiExpiresAt ?? '—'}`}
+        actions={
+          <Link
+            href="/vendor/products/create"
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-frf-forest px-3.5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
+          >
+            <Plus className="h-4 w-4" />
+            Submit Product
+          </Link>
+        }
+      />
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <MetricCard
+          label="Net Paid Earnings"
+          value={formatInrFromPaise(Number(revStats?.netEarningsPaise ?? 0))}
+          subtext={`${revStats?.totalOrders ?? 0} total sub-orders`}
+          href="/vendor/payouts"
+          tone="success"
+        />
+        <MetricCard
+          label="Payable Ledger Balance"
+          value={formatInrFromPaise(Number(ledgerBal?.balancePaise ?? 0))}
+          subtext="Ready for next UTR settlement"
+          href="/vendor/payouts"
+        />
+        <MetricCard
+          label="Pending Fulfillment"
+          value={revStats?.pendingFulfillment ?? 0}
+          subtext="Orders to pack & mark ready"
+          href="/vendor/orders"
+          tone={(revStats?.pendingFulfillment ?? 0) > 0 ? 'alert' : 'default'}
+        />
+        <MetricCard
+          label="My Catalog Products"
+          value={productStats?.total ?? 0}
+          subtext={`${productStats?.approved ?? 0} live · ${productStats?.pending ?? 0} in review`}
+          href="/vendor/products"
+        />
       </div>
 
-      {/* Mobile-First Pack Queue (44px+ touch buttons) */}
-      <section className="space-y-3">
-        <h2 className="font-heading text-lg font-bold text-frf-forest">Your Pack Queue</h2>
-        {orders.length === 0 ? (
-          <div className="frf-paper-card rounded-2xl p-6 text-center text-sm text-frf-forest/70">
-            No orders assigned to your village yet.
-          </div>
-        ) : (
-          orders.map((vo) => (
-            <div key={vo.id} className="frf-paper-card rounded-2xl p-4">
-              <div className="flex items-center justify-between gap-2">
-                <p className="font-mono text-sm font-bold text-frf-forest">{vo.subOrderNumber}</p>
-                <span className="rounded-full bg-frf-forest/10 px-2.5 py-1 text-[11px] font-semibold text-frf-forest">
-                  {vo.fulfillmentStatus}
-                </span>
-              </div>
-              <p className="mt-1 text-xs text-frf-forest/70">
-                Mode: {vo.fulfillmentMode} · Net Payable:{' '}
-                <strong>{formatInrFromPaise(vo.netPayablePaise)}</strong>
-              </p>
-
-              {(vo.fulfillmentStatus === 'UNFULFILLED' ||
-                vo.fulfillmentStatus === 'BATCHED_FOR_EXPORT' ||
-                vo.fulfillmentStatus === 'PACKING') && (
-                <form action={advanceVendorOrderStatusAction} className="mt-3 flex gap-2">
-                  <input type="hidden" name="vendor_order_id" value={vo.id} />
-                  {vo.fulfillmentStatus !== 'PACKING' && (
-                    <button
-                      type="submit"
-                      name="next_status"
-                      value="PACKING"
-                      className="min-h-11 flex-1 rounded-full border border-frf-forest/25 bg-white px-4 text-xs font-semibold text-frf-forest"
-                    >
-                      Start Packing
-                    </button>
-                  )}
-                  <button
-                    type="submit"
-                    name="next_status"
-                    value="READY_TO_SHIP"
-                    className="min-h-11 flex-1 rounded-full bg-frf-forest px-4 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
+      {/* Pack Queue */}
+      <section className="overflow-hidden rounded-xl border border-frf-forest/12 bg-white shadow-2xs">
+        <div className="flex items-center justify-between border-b border-frf-forest/10 px-4 py-3">
+          <h2 className="font-heading text-sm font-bold text-frf-forest">Recent Sub-Orders &amp; Pack Queue</h2>
+          <Link href="/vendor/orders" className="text-xs font-semibold text-frf-terracotta hover:underline">
+            View all orders →
+          </Link>
+        </div>
+        <div className="divide-y divide-frf-forest/8">
+          {orders.length === 0 ? (
+            <p className="px-4 py-8 text-center text-xs text-frf-forest/60">
+              No sub-orders assigned to your village yet.
+            </p>
+          ) : (
+            orders.map((vo) => (
+              <div
+                key={vo.id}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-xs"
+              >
+                <div>
+                  <Link
+                    href={`/vendor/orders/${vo.id}`}
+                    className="font-mono font-bold text-frf-forest hover:text-frf-terracotta hover:underline"
                   >
-                    Mark Ready to Ship
-                  </button>
-                </form>
-              )}
-            </div>
-          ))
-        )}
+                    {vo.subOrderNumber}
+                  </Link>
+                  <p className="text-[11px] text-frf-forest/65">
+                    {vo.fulfillmentMode} · Net Payable:{' '}
+                    <strong>{formatInrFromPaise(vo.netPayablePaise)}</strong>
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusBadge status={vo.paymentStatus} />
+                  <StatusBadge status={vo.fulfillmentStatus} />
+                  {vo.paymentStatus === 'PAID' &&
+                    (vo.fulfillmentStatus === 'UNFULFILLED' ||
+                      vo.fulfillmentStatus === 'BATCHED_FOR_EXPORT' ||
+                      vo.fulfillmentStatus === 'PACKING') && (
+                      <form action={advanceVendorOrderStatusAction} className="inline-flex gap-1.5">
+                        <input type="hidden" name="vendor_order_id" value={vo.id} />
+                        {vo.fulfillmentStatus !== 'PACKING' && (
+                          <button
+                            type="submit"
+                            name="next_status"
+                            value="PACKING"
+                            className="h-8 rounded-md border border-frf-forest/25 bg-white px-2.5 text-[11px] font-semibold text-frf-forest hover:bg-frf-cream"
+                          >
+                            Start Packing
+                          </button>
+                        )}
+                        <button
+                          type="submit"
+                          name="next_status"
+                          value="READY_TO_SHIP"
+                          className="h-8 rounded-md bg-frf-forest px-2.5 text-[11px] font-semibold text-frf-cream hover:bg-frf-terracotta"
+                        >
+                          Mark Ready
+                        </button>
+                      </form>
+                    )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
       </section>
     </div>
   );

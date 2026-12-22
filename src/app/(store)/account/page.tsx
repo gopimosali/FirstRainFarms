@@ -30,9 +30,11 @@ export default async function AccountPage() {
 
   const walletBalancePaise = Number(walletRow?.balancePaise ?? 0);
   const hasAdminAccess =
-    session.permissions.has('reports:view') ||
-    session.permissions.has('orders:read') ||
-    session.permissions.has('users:manage');
+    !session.user.vendorId &&
+    (session.permissions.has('reports:view') ||
+      session.permissions.has('orders:read') ||
+      session.permissions.has('users:manage'));
+  const hasStaffAccess = !session.user.vendorId && session.permissions.size > 0;
   const hasVendorAccess = Boolean(session.user.vendorId && session.permissions.has('orders:read'));
 
   return (
@@ -60,12 +62,20 @@ export default async function AccountPage() {
               Admin Console
             </Link>
           )}
+          {hasStaffAccess && (
+            <Link
+              href="/staff"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-frf-forest/25 bg-white px-4 text-xs font-semibold text-frf-forest hover:border-frf-terracotta"
+            >
+              Staff Operations Desk
+            </Link>
+          )}
           {hasVendorAccess && (
             <Link
               href="/vendor"
               className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-frf-forest/25 bg-white px-4 text-xs font-semibold text-frf-forest hover:border-frf-terracotta"
             >
-              Vendor Portal
+              Vendor Console
             </Link>
           )}
         </div>

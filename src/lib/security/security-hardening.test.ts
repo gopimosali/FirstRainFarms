@@ -17,6 +17,11 @@ import {
   isLineEligibleForPromotionScope,
   selectExportShippingSlab,
 } from '@/lib/checkout/engine';
+import {
+  buildAdminNavGroups,
+  buildStaffNavGroups,
+  buildVendorNavGroups,
+} from '@/lib/console/navigation';
 import { resetEnvCacheForTests } from '@/lib/env';
 import { checkSlidingLimit, resetRedisCacheForTests } from '@/lib/security/rate-limit';
 import { serializeJsonLd, stripMarkdownToPlainText } from '@/lib/security/safe-json';
@@ -233,6 +238,31 @@ describe('Principal Security Review Regression Suite', () => {
         support_email: 'care@firstrainfarms.com',
       });
       expect(parsed.success).toBe(true);
+    });
+
+    it('filters Admin & Staff console navigation strictly by granted permissions', () => {
+      const reviewerNav = buildAdminNavGroups(new Set(['products:read', 'products:approve']));
+      const reviewerHrefs = reviewerNav.flatMap((g) => g.items.map((i) => i.href));
+      expect(reviewerHrefs).toContain('/admin/products');
+      expect(reviewerHrefs).not.toContain('/admin/orders');
+      expect(reviewerHrefs).not.toContain('/admin/staff');
+
+      const staffNav = buildStaffNavGroups(new Set(['claims:resolve']));
+      const staffHrefs = staffNav.flatMap((g) => g.items.map((i) => i.href));
+      expect(staffHrefs).toContain('/staff/support');
+      expect(staffHrefs).not.toContain('/staff/approvals');
+      expect(staffHrefs).not.toContain('/staff/fulfillment');
+
+      const vendorNav = buildVendorNavGroups({ pendingOrders: 3 });
+      const vendorHrefs = vendorNav.flatMap((g) => g.items.map((i) => i.href));
+      expect(vendorHrefs).toEqual([
+        '/vendor',
+        '/vendor/products',
+        '/vendor/media',
+        '/vendor/orders',
+        '/vendor/payouts',
+        '/vendor/profile',
+      ]);
     });
   });
 });

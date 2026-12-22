@@ -1,173 +1,332 @@
 import { desc, eq, sql } from 'drizzle-orm';
+import { Plus } from 'lucide-react';
 import Link from 'next/link';
+import {
+  ConsolePageHeader,
+  MetricCard,
+  StatusBadge,
+} from '@/components/console/ConsolePrimitives';
 import { requirePermission } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
 import { formatInrFromPaise } from '@/lib/tax/gst';
+import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminCommandCenterPage() {
-  await requirePermission('reports:view');
+export default async function AdminDashboardPage() {
+  await requirePermission('orders:read');
   const db = getDb();
+  const todayIso = getTodayIstIso();
+  const expiryWarnIso = addDaysIso(todayIso, 30);
 
-  const [orderStats] = await db
-    .select({
-      totalOrders: sql<number>`count(*)::int`,
-      paidGmvPaise: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.paymentStatus} = 'PAID' THEN ${schema.orders.grandTotalPaise} ELSE 0 END), 0)::bigint`,
-      pendingPayment: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.paymentStatus} = 'PENDING' THEN 1 ELSE 0 END), 0)::int`,
-      readyToShip: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.paymentStatus} = 'PAID' AND ${schema.orders.fulfillmentStatus} IN ('UNFULFILLED','BATCHED_FOR_EXPORT','PACKING','READY_TO_SHIP') THEN 1 ELSE 0 END), 0)::int`,
-      exportOrders: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.isExport} THEN 1 ELSE 0 END), 0)::int`,
-    })
-    .from(schema.orders);
+  const [
+    [orderStats],
+    [productStats],
+    [vendorStats],
+    [claimStats],
+    recentOrders,
+    lowStockBatches,
+    topProducts,
+  ] = await Promise.all([
+    db
+      .select({
+        totalOrders: sql<number>`count(*)::int`,
+        grossSalesPaise: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.paymentStatus} IN ('PAID','PARTIALLY_REFUNDED','REFUNDED') THEN ${schema.orders.grandTotalPaise} ELSE 0 END), 0)::bigint`,
+        refundedPaise: sql<number>`COALESCE(SUM(${schema.orders.refundedTotalPaise}), 0)::bigint`,
+        pendingPayment: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.paymentStatus} = 'PENDING' THEN 1 ELSE 0 END), 0)::int`,
+        readyToShip: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.paymentStatus} = 'PAID' AND ${schema.orders.fulfillmentStatus} IN ('UNFULFILLED','BATCHED_FOR_EXPORT','PACKING','READY_TO_SHIP') THEN 1 ELSE 0 END), 0)::int`,
+        exportOrders: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.isExport} THEN 1 ELSE 0 END), 0)::int`,
+      })
+      .from(schema.orders),
+    db
+      .select({
+        totalProducts: sql<number>`count(*)::int`,
+        approvedProducts: sql<number>`COALESCE(SUM(CASE WHEN ${schema.products.approvalStatus} = 'APPROVED' THEN 1 ELSE 0 END), 0)::int`,
+        pendingReview: sql<number>`COALESCE(SUM(CASE WHEN ${schema.products.approvalStatus} = 'PENDING_REVIEW' THEN 1 ELSE 0 END), 0)::int`,
+      })
+      .from(schema.products),
+    db
+      .select({
+        activeVendors: sql<number>`COALESCE(SUM(CASE WHEN ${schema.vendors.status} = 'ACTIVE' THEN 1 ELSE 0 END), 0)::int`,
+        pendingVendors: sql<number>`COALESCE(SUM(CASE WHEN ${schema.vendors.status} = 'PENDING_APPROVAL' THEN 1 ELSE 0 END), 0)::int`,
+      })
+      .from(schema.vendors),
+    db
+      .select({ openClaims: sql<number>`count(*)::int` })
+      .from(schema.claims)
+      .where(eq(schema.claims.status, 'REQUESTED')),
+    db.select().from(schema.orders).orderBy(desc(schema.orders.createdAt)).limit(8),
+    db
+      .select({
+        batchId: schema.productBatches.id,
+        batchCode: schema.productBatches.batchCode,
+        onHand: schema.productBatches.onHand,
+        reserved: schema.productBatches.reserved,
+        expiryDate: schema.productBatches.expiryDate,
+        variantLabel: schema.productVariants.label,
+        sku: schema.productVariants.sku,
+        productId: schema.products.id,
+        productTitle: schema.products.title,
+      })
+      .from(schema.productBatches)
+      .innerJoin(schema.productVariants, eq(schema.productBatches.variantId, schema.productVariants.id))
+      .innerJoin(schema.products, eq(schema.productVariants.productId, schema.products.id))
+      .where(
+        sql`${schema.productBatches.status} = 'ACTIVE' AND ((${schema.productBatches.onHand} - ${schema.productBatches.reserved}) <= 10 OR ${schema.productBatches.expiryDate} <= ${expiryWarnIso})`,
+      )
+      .limit(8),
+    db
+      .select({
+        productId: schema.orderItems.productId,
+        title: schema.orderItems.productTitleSnapshot,
+        unitsSold: sql<number>`COALESCE(SUM(${schema.orderItems.quantity}), 0)::int`,
+        revenuePaise: sql<number>`COALESCE(SUM(${schema.orderItems.lineTotalPaise}), 0)::bigint`,
+      })
+      .from(schema.orderItems)
+      .groupBy(schema.orderItems.productId, schema.orderItems.productTitleSnapshot)
+      .orderBy(desc(sql`SUM(${schema.orderItems.lineTotalPaise})`))
+      .limit(5),
+  ]);
 
-  const [vendorStats] = await db
-    .select({
-      activeVendors: sql<number>`COALESCE(SUM(CASE WHEN ${schema.vendors.status} = 'ACTIVE' THEN 1 ELSE 0 END), 0)::int`,
-    })
-    .from(schema.vendors);
-
-  const [claimStats] = await db
-    .select({
-      openClaims: sql<number>`count(*)::int`,
-    })
-    .from(schema.claims)
-    .where(eq(schema.claims.status, 'REQUESTED'));
-
-  const [outboxStats] = await db
-    .select({
-      pendingEvents: sql<number>`count(*)::int`,
-    })
-    .from(schema.domainOutboxEvents)
-    .where(eq(schema.domainOutboxEvents.status, 'PENDING'));
-
-  const recentOrders = await db
-    .select()
-    .from(schema.orders)
-    .orderBy(desc(schema.orders.createdAt))
-    .limit(8);
+  const grossPaise = Number(orderStats?.grossSalesPaise ?? 0);
+  const netPaise = Math.max(0, grossPaise - Number(orderStats?.refundedPaise ?? 0));
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-2xl font-bold text-frf-forest sm:text-3xl">
-            Command Center
-          </h1>
-          <p className="mt-1 text-sm text-frf-forest/70">
-            Live operational snapshot across domestic orders, Friday international export batches,
-            and village producers.
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            href="/admin/orders?queue=pending_payment"
-            className="rounded-full bg-frf-ochre/25 px-4 py-2 text-xs font-bold text-frf-forest hover:bg-frf-ochre/40"
-          >
-            Pending UPI Verification: {orderStats?.pendingPayment ?? 0} →
-          </Link>
-          <Link
-            href="/admin/orders?queue=to_ship"
-            className="rounded-full bg-frf-terracotta px-4 py-2 text-xs font-bold text-white hover:bg-frf-forest"
-          >
-            Ready to Ship: {orderStats?.readyToShip ?? 0} →
-          </Link>
-          <Link
-            href="/admin/settings"
-            className="rounded-full border border-frf-forest/20 bg-white px-4 py-2 text-xs font-semibold text-frf-forest hover:border-frf-forest"
-          >
-            UPI / Bank Settings
-          </Link>
-        </div>
+    <div className="space-y-6">
+      <ConsolePageHeader
+        title="Platform Overview"
+        description="Real-time commerce health across domestic orders, Friday international export batches, catalog approvals, and village producers."
+        actions={
+          <>
+            <Link
+              href="/admin/products/create"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-frf-forest px-3.5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Add Product
+            </Link>
+            <Link
+              href="/admin/vendors/create"
+              className="inline-flex h-9 items-center rounded-lg border border-frf-forest/20 bg-white px-3.5 text-xs font-semibold text-frf-forest hover:bg-frf-cream"
+            >
+              Register Vendor
+            </Link>
+          </>
+        }
+      />
+
+      {/* Primary KPI Strip */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
+        <MetricCard
+          label="Gross Sales"
+          value={formatInrFromPaise(grossPaise)}
+          subtext={`${orderStats?.totalOrders ?? 0} total orders`}
+          href="/admin/reports"
+          tone="success"
+        />
+        <MetricCard
+          label="Net Sales"
+          value={formatInrFromPaise(netPaise)}
+          subtext={`Refunded ${formatInrFromPaise(Number(orderStats?.refundedPaise ?? 0))}`}
+          href="/admin/payments"
+        />
+        <MetricCard
+          label="Pending UPI / Payment"
+          value={orderStats?.pendingPayment ?? 0}
+          subtext="Awaiting UTR confirmation"
+          href="/admin/orders?queue=pending_payment"
+          tone={(orderStats?.pendingPayment ?? 0) > 0 ? 'alert' : 'default'}
+        />
+        <MetricCard
+          label="Ready to Ship"
+          value={orderStats?.readyToShip ?? 0}
+          subtext={`${orderStats?.exportOrders ?? 0} export total`}
+          href="/admin/orders?queue=to_ship"
+          tone={(orderStats?.readyToShip ?? 0) > 0 ? 'alert' : 'default'}
+        />
+        <MetricCard
+          label="Catalog Products"
+          value={productStats?.totalProducts ?? 0}
+          subtext={`${productStats?.approvedProducts ?? 0} live · ${productStats?.pendingReview ?? 0} pending review`}
+          href="/admin/products"
+          tone={(productStats?.pendingReview ?? 0) > 0 ? 'alert' : 'default'}
+        />
+        <MetricCard
+          label="Active Villages"
+          value={vendorStats?.activeVendors ?? 0}
+          subtext={`${vendorStats?.pendingVendors ?? 0} pending · ${claimStats?.openClaims ?? 0} open claims`}
+          href="/admin/vendors"
+        />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="frf-paper-card rounded-2xl p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-frf-terracotta">
-            Paid GMV
-          </p>
-          <p className="mt-2 font-heading text-2xl font-bold tabular-nums text-frf-forest">
-            {formatInrFromPaise(Number(orderStats?.paidGmvPaise ?? 0))}
-          </p>
-          <p className="mt-1 text-xs text-frf-forest/65">
-            {orderStats?.totalOrders ?? 0} total orders ({orderStats?.exportOrders ?? 0} export)
-          </p>
-        </div>
-
-        <div className="frf-paper-card rounded-2xl p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-frf-terracotta">
-            Active Villages
-          </p>
-          <p className="mt-2 font-heading text-2xl font-bold tabular-nums text-frf-forest">
-            {vendorStats?.activeVendors ?? 0}
-          </p>
-          <p className="mt-1 text-xs text-frf-forest/65">FSSAI-monitored producers</p>
-        </div>
-
-        <div className="frf-paper-card rounded-2xl p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-frf-terracotta">
-            Open Damage Claims
-          </p>
-          <p className="mt-2 font-heading text-2xl font-bold tabular-nums text-frf-forest">
-            {claimStats?.openClaims ?? 0}
-          </p>
-          <p className="mt-1 text-xs text-frf-forest/65">48-hour replacement SLA</p>
-        </div>
-
-        <div className="frf-paper-card rounded-2xl p-5">
-          <p className="text-xs font-semibold uppercase tracking-wider text-frf-terracotta">
-            Pending Outbox Events
-          </p>
-          <p className="mt-2 font-heading text-2xl font-bold tabular-nums text-frf-forest">
-            {outboxStats?.pendingEvents ?? 0}
-          </p>
-          <p className="mt-1 text-xs text-frf-forest/65">Drained every 2 min via Inngest</p>
-        </div>
-      </div>
-
-      <section className="frf-paper-card overflow-hidden rounded-2xl">
-        <div className="flex items-center justify-between border-b border-frf-forest/10 px-5 py-4">
-          <h2 className="font-heading text-lg font-bold text-frf-forest">Recent Orders</h2>
-          <Link href="/admin/orders" className="text-xs font-semibold text-frf-terracotta underline">
-            View all →
-          </Link>
-        </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-frf-cream-dark/60 text-frf-forest/75 uppercase">
-              <tr>
-                <th className="px-4 py-3">Order #</th>
-                <th className="px-4 py-3">Customer</th>
-                <th className="px-4 py-3">Country</th>
-                <th className="px-4 py-3">Payment</th>
-                <th className="px-4 py-3">Fulfillment</th>
-                <th className="px-4 py-3 text-right">Total</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-frf-forest/10">
-              {recentOrders.length === 0 ? (
+      {/* Main Two-Column Operational Grid */}
+      <div className="grid gap-5 xl:grid-cols-3">
+        {/* Recent Orders Table (2/3 width on desktop) */}
+        <section className="overflow-hidden rounded-xl border border-frf-forest/12 bg-white shadow-2xs xl:col-span-2">
+          <div className="flex items-center justify-between border-b border-frf-forest/10 px-4 py-3">
+            <div>
+              <h2 className="font-heading text-sm font-bold text-frf-forest">Recent Orders</h2>
+              <p className="text-[11px] text-frf-forest/60">
+                Click any order number to open its dedicated management workspace
+              </p>
+            </div>
+            <Link
+              href="/admin/orders"
+              className="text-xs font-semibold text-frf-terracotta hover:underline"
+            >
+              Manage all orders →
+            </Link>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-frf-forest/10 bg-frf-cream/55 text-[11px] font-semibold uppercase text-frf-forest/65">
                 <tr>
-                  <td colSpan={6} className="px-4 py-8 text-center text-frf-forest/60">
-                    No orders recorded yet.
-                  </td>
+                  <th className="px-4 py-2.5">Order #</th>
+                  <th className="px-4 py-2.5">Customer</th>
+                  <th className="px-4 py-2.5">Dest</th>
+                  <th className="px-4 py-2.5">Payment</th>
+                  <th className="px-4 py-2.5">Fulfillment</th>
+                  <th className="px-4 py-2.5 text-right">Total</th>
                 </tr>
-              ) : (
-                recentOrders.map((o) => (
-                  <tr key={o.id}>
-                    <td className="px-4 py-3 font-mono font-bold text-frf-forest">{o.orderNumber}</td>
-                    <td className="px-4 py-3">{o.customerName}</td>
-                    <td className="px-4 py-3">{o.destinationCountryCode}</td>
-                    <td className="px-4 py-3">{o.paymentStatus}</td>
-                    <td className="px-4 py-3">{o.fulfillmentStatus}</td>
-                    <td className="px-4 py-3 text-right font-semibold tabular-nums">
-                      {formatInrFromPaise(o.grandTotalPaise)}
+              </thead>
+              <tbody className="divide-y divide-frf-forest/8">
+                {recentOrders.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-8 text-center text-frf-forest/60">
+                      No orders recorded yet. Configure your UPI details in{' '}
+                      <Link href="/admin/settings" className="font-semibold text-frf-terracotta underline">
+                        Store Settings
+                      </Link>{' '}
+                      to start accepting orders.
                     </td>
                   </tr>
+                ) : (
+                  recentOrders.map((o) => (
+                    <tr key={o.id} className="hover:bg-frf-cream/35">
+                      <td className="px-4 py-2.5">
+                        <Link
+                          href={`/admin/orders/${o.id}`}
+                          className="font-mono font-bold text-frf-forest hover:text-frf-terracotta hover:underline"
+                        >
+                          {o.orderNumber}
+                        </Link>
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <p className="font-medium text-frf-forest">{o.customerName}</p>
+                        <p className="text-[11px] text-frf-forest/55">{o.customerPhoneE164}</p>
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-[11px]">
+                        {o.destinationCountryCode}
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <StatusBadge status={o.paymentStatus} />
+                      </td>
+                      <td className="px-4 py-2.5">
+                        <StatusBadge status={o.fulfillmentStatus} />
+                      </td>
+                      <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
+                        {formatInrFromPaise(o.grandTotalPaise)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* Right Column: Inventory Alerts + Top Products */}
+        <div className="space-y-5">
+          <section className="rounded-xl border border-frf-forest/12 bg-white shadow-2xs">
+            <div className="flex items-center justify-between border-b border-frf-forest/10 px-4 py-3">
+              <h2 className="font-heading text-sm font-bold text-frf-forest">
+                Inventory &amp; FEFO Alerts
+              </h2>
+              <Link
+                href="/admin/inventory"
+                className="text-xs font-semibold text-frf-terracotta hover:underline"
+              >
+                All batches →
+              </Link>
+            </div>
+            <div className="divide-y divide-frf-forest/8">
+              {lowStockBatches.length === 0 ? (
+                <p className="px-4 py-6 text-center text-xs text-frf-forest/60">
+                  All active harvest batches have healthy stock (&gt;10) and &gt;30d shelf life.
+                </p>
+              ) : (
+                lowStockBatches.map((b) => {
+                  const avail = Math.max(0, b.onHand - b.reserved);
+                  const expiringSoon = b.expiryDate <= expiryWarnIso;
+                  return (
+                    <Link
+                      key={b.batchId}
+                      href={`/admin/products/${b.productId}`}
+                      className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs hover:bg-frf-cream/40"
+                    >
+                      <div className="min-w-0">
+                        <p className="truncate font-semibold text-frf-forest">{b.productTitle}</p>
+                        <p className="truncate text-[11px] text-frf-forest/60">
+                          {b.variantLabel} · <span className="font-mono">{b.batchCode}</span>
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <span
+                          className={`block font-mono text-[11px] font-bold ${
+                            avail <= 5 ? 'text-rose-700' : 'text-amber-700'
+                          }`}
+                        >
+                          {avail} avail
+                        </span>
+                        {expiringSoon && (
+                          <span className="block text-[10px] font-semibold text-frf-terracotta">
+                            Exp {b.expiryDate}
+                          </span>
+                        )}
+                      </div>
+                    </Link>
+                  );
+                })
+              )}
+            </div>
+          </section>
+
+          <section className="rounded-xl border border-frf-forest/12 bg-white shadow-2xs">
+            <div className="flex items-center justify-between border-b border-frf-forest/10 px-4 py-3">
+              <h2 className="font-heading text-sm font-bold text-frf-forest">Top-Selling Products</h2>
+              <Link
+                href="/admin/reports"
+                className="text-xs font-semibold text-frf-terracotta hover:underline"
+              >
+                Analytics →
+              </Link>
+            </div>
+            <div className="divide-y divide-frf-forest/8">
+              {topProducts.length === 0 ? (
+                <p className="px-4 py-6 text-center text-xs text-frf-forest/60">
+                  Sales rankings will populate automatically once orders are placed.
+                </p>
+              ) : (
+                topProducts.map((p) => (
+                  <Link
+                    key={p.productId}
+                    href={`/admin/products/${p.productId}`}
+                    className="flex items-center justify-between gap-2 px-4 py-2.5 text-xs hover:bg-frf-cream/40"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-frf-forest">{p.title}</p>
+                      <p className="text-[11px] text-frf-forest/60">{p.unitsSold} units ordered</p>
+                    </div>
+                    <span className="shrink-0 font-semibold tabular-nums text-frf-forest">
+                      {formatInrFromPaise(Number(p.revenuePaise))}
+                    </span>
+                  </Link>
                 ))
               )}
-            </tbody>
-          </table>
+            </div>
+          </section>
         </div>
-      </section>
+      </div>
     </div>
   );
 }

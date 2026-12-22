@@ -1,42 +1,50 @@
-# Module 10: Dashboards & Portal Screen Maps
+# Module 10: Dashboards & Three-Console Operations Architecture
 
-All dashboards follow Shopify's **exception-driven** philosophy: surface urgent action queues first, vanity charts second.
-
----
-
-## 1. Admin & Internal Ops Console (`/(admin)/admin`)
-
-The Admin Console uses a **Vercel / AWS Console–inspired full-width two-column shell** (`src/components/admin/AdminConsoleShell.tsx`):
-- **Collapsible Left Navigation Sidebar (`224px` expanded / `64px` icon rail on desktop, slide-over drawer on mobile):** Compact Deep Forest Green (`#1E3F32`) rail with active Golden Ochre (`#C98A4B`) highlights, grouped into **Operations** and **Configuration**, plus the signed-in admin identity and quick links to the Storefront & Account.
-- **Sticky `48px` Console Utility Bar + Full-Width Main Workspace:** Edge-to-edge warm ivory workspace (`#FAF8F3`, zero narrow `max-w` boxing) with live breadcrumbs, sidebar collapse toggle, and tight console padding so wide order queues, packing lists, and catalog tables use the full viewport width.
-
-Every screen enforces `requirePermission(...)` server-side against live PostgreSQL Better Auth sessions (`public.sessions` + `permission_user`):
-
-| Screen | Status | Required Permission | Primary Queues & Actions |
-| :--- | :---: | :--- | :--- |
-| **Command Center** (`/admin`) | **Live** | `reports:view` | Paid GMV, Active Villages, Open Claims, Pending Outbox Events, plus Day-1 shortcut pills for *Pending UPI Verification*, *Ready to Ship*, and *UPI/Bank Settings*. |
-| **Orders & Fulfillment** (`/admin/orders`) | **Live** | `orders:read` / `orders:fulfill` / `orders:refund` | Filter tabs (`?queue=pending_payment \| to_ship \| shipped \| delivered \| all`), immutable packing lists (SKU + Batch Code), customer-submitted UTR badges, **Confirm Paid** (unique `MANUAL:<UTR>`, atomic FEFO stock commit & gap-free GST invoice), **Cancel Unpaid**, **Ship Manually** (Courier, AWB #, Tracking URL, cost → `shipments`), **Mark Delivered**, **Printable Statutory GST Invoice** (`/api/admin/orders/[id]/invoice`), **Refunds** (step-up auth gated), and **1-click WhatsApp customer updates**. |
-| **Catalog & Stock** (`/admin/catalog`) | **Live** | `products:write` / `products:approve` / `inventory:adjust` | **Add New Farm Product** (creates product + initial variant + initial harvest batch atomically), inline **Variant MRP / Sale Price & Active** editor, **Harvest Batch Stock Adjustments** (`+ / -` logged to `inventory_movements`), **Add Fresh Harvest Batch**, and Approve/Archive controls. |
-| **Vendors & Payouts** (`/admin/vendors`) | **Live** | `vendors:manage` | Producer directory, FSSAI expiry status, commission & fulfillment mode visibility (UTR payout batch execution UI in Phase 2). |
-| **Payment & Settings** (`/admin/settings`) | **Live** | `vendors:manage` | Configure live UPI ID (VPA), Payee Name, Bank Account/IFSC, WhatsApp Support #, Support Email, and Payment Note stored in `storefront_settings` (`manual_payment_and_support`); displays active Gateway & Dispatch mode status. |
-| **Staff & Invites** (`/admin/staff`) | **Live** | `users:manage` | Invite staff/vendors via verified Google OAuth email, assign role templates (`super_admin`, `ops_staff`, `catalog_staff`, `finance_staff`, `support`, `vendor`) & view active invitations. |
-| **Audit Logs** (`/admin/audit`) | **Live** | `audit:read` | Immutable chronological trail of every privileged admin mutation (`actor`, `action`, `entity`, `before -> after`, IP address). |
-| **Shipping, Claims & Campaigns** (`/admin/shipping`, `/admin/claims`, `/admin/campaigns`) | **Planned (Phase 2)** | `shipping:manage` / `claims:resolve` / `promotions:manage` | Bulk Shiprocket label print & NDR queue, customer photo-proof claim resolution UI, and scheduled seasonal campaign builder. |
+First Rain Farms implements a cohesive, enterprise-grade **three-console operations platform** built around a shared, Vercel/AWS-inspired full-width application shell (`src/components/console/ConsoleShell.tsx`) with collapsible left sidebar (`224px` ↔ `64px` icon rail), sticky `48px` breadcrumb bar, role-based permission filtering, and **strictly dedicated routes for every create, edit, and detail workflow** (zero modal-based CRUD).
 
 ---
 
-## 2. Vendor Portal (`/(vendor)/vendor`)
+## 1. Admin Console (`/(admin)/admin`)
 
-Strictly row-scoped by `WHERE vendor_id = session.user.vendorId` on every query:
-- **Pack & Dispatch Queue (`/vendor`):** Shows only `PAID` + `UNFULFILLED` sub-orders for the logged-in producer with pack-by deadlines and harvest batch codes.
-- **Products & Harvest Batches (Phase 2):** Submit new products for review, log new harvest batches (batch code, harvest date, expiry, lab report PDF to R2, quantity), view low-stock & `<30`-day expiry alerts.
-- **Earnings & Statements (Phase 2):** Accrued (pending 48h window) vs. Payable balance, TCS/TDS/commission breakdown, settled payout history with UTRs.
+Platform-wide administration and business oversight (requires internal non-vendor staff permissions):
+
+| Domain | Dedicated Routes | Required Permission | Capabilities |
+| :--- | :--- | :--- | :--- |
+| **Overview** | `/admin` | `orders:read` | Gross & Net Sales, Pending UPI Payments, Ready to Ship, Catalog counts, Active Villages, FEFO Inventory Alerts, Top-Selling Products, Recent Orders. |
+| **Catalog — Products** | `/admin/products`, `/admin/products/create`, `/admin/products/[id]`, `/admin/products/[id]/edit`, `/admin/products/[id]/variants/create` | `products:read` / `products:write` / `products:approve` | Search, category/vendor/status filters, pagination, bulk publish/reject/archive, full-page Product Editor with inline Media Library picker, variant management, and FEFO harvest batch stock control. |
+| **Catalog — Categories** | `/admin/categories`, `/admin/categories/create`, `/admin/categories/[id]/edit` | `products:read` / `products:write` | Parent/subcategory hierarchy, URL slugs, sort order, product counts, storefront visibility. |
+| **Media Library** | `/admin/media` | `products:read` / `products:write` | Centralized reusable assets (Cloudflare R2 quarantine drag-and-drop multi-upload + local curated WebP catalog), alt-text metadata, search, and **Used vs. Unused Media** detection with product links. |
+| **Sales & Orders** | `/admin/orders`, `/admin/orders/[id]` | `orders:read` / `orders:fulfill` / `orders:refund` | Queue tabs, search/destination filters, dedicated Order Detail workspace with immutable line-item & GST snapshots, Manual UPI UTR verification (`MANUAL:<UTR>`), Manual Courier Dispatch AWB, Mark Delivered, Refunds, Printable Statutory Invoices, Audit Timeline & 1-click WhatsApp updates. |
+| **Returns & Claims** | `/admin/returns`, `/admin/returns/[id]` | `orders:read` / `claims:resolve` | Breakage/leakage claims queue + dedicated Claim Resolution workspace (fault attribution, wallet credit, replacement, refund, reject). |
+| **Payments & Invoices** | `/admin/payments` | `orders:read` | Statutory GST / Zero-Rated Export invoices, Credit Notes, reconciliation references, and refund history. |
+| **Vendors** | `/admin/vendors`, `/admin/vendors/create`, `/admin/vendors/[id]` | `vendors:manage` / `payouts:execute` | Village producer onboarding, FSSAI expiry & auto-gating, commission & fulfillment mode settings, product/sub-order visibility, append-only ledger statement, and `FOR UPDATE`-locked UTR payout settlement. |
+| **Customers** | `/admin/customers`, `/admin/customers/[id]` | `orders:read` | Customer directory, phone-only & Google accounts, lifetime paid spend, order history, and First Rain Wallet ledger. |
+| **Inventory & Batches** | `/admin/inventory` | `products:read` / `inventory:adjust` | Cross-catalog FEFO batch monitor (`All`, `Low Stock ≤10`, `Expiring ≤30d`), atomic stock adjustments, and append-only `inventory_movements` trail. |
+| **Marketing & Reviews** | `/admin/marketing`, `/admin/marketing/create` | `promotions:manage` | Coupon & promotion creation with atomic usage caps, pause/activate toggles, and verified-buyer review moderation (`PENDING` → `PUBLISHED`/`HIDDEN`). |
+| **Reports & Analytics** | `/admin/reports`, `GET /api/admin/reports/export` | `reports:view` | Gross/Net sales, AOV, GST HSN Table-12 summary, vendor sales/commission performance, top products, and RFC-4180 CSV downloads (`orders` & `gst`). |
+| **Staff & Permissions** | `/admin/staff`, `/admin/staff/invite`, `/admin/staff/[id]` | `users:manage` | Invite-only Google OAuth onboarding across 10 role templates, dedicated **Granular Permission Matrix** (`permission_user`), account suspension, and instant session revocation. |
+| **Audit Logs & Settings** | `/admin/audit`, `/admin/settings` | `audit:read` / `vendors:manage` | Immutable privileged activity trail + live UPI/Bank/WhatsApp storefront settings (`storefront_settings`). |
 
 ---
 
-## 3. Customer Account (`/(store)/account`)
+## 2. Vendor Console (`/(vendor)/vendor`)
 
-Accessible via **Phone OTP (WhatsApp/SMS)** or **Google OAuth**:
-- **Admin / Vendor Console Shortcuts:** Staff and vendor users automatically see a direct **Admin Console** or **Vendor Portal** button at the top of `/account`.
-- **First Rain Wallet:** Live append-only store credit balance (`SUM(amount_paise)` across all `customer_wallet_entries`).
-- **Order History & Tracking:** Click any order to open `/order-success/[id]` (or use public `/track` with Order # + mobile number) to view payment status, submit a manual UPI UTR, or check live courier AWB tracking.
+Strictly isolated by `requireVendorScope(...)` (`WHERE vendor_id = session.user.vendorId`) on every query and mutation — vendors can never read or alter another vendor's data:
+
+- **Dashboard (`/vendor`):** Net Paid Earnings, Payable Ledger Balance, Pending Fulfillment, Product counts, and Quick Pack Queue.
+- **Products (`/vendor/products`, `/vendor/products/create`, `/vendor/products/[id]/edit`):** Dedicated product submission (always enters `PENDING_REVIEW` for staff moderation) and editing.
+- **Media Library (`/vendor/media`):** Vendor-scoped asset uploads and reuse across products.
+- **Orders (`/vendor/orders`, `/vendor/orders/[id]`):** Vendor sub-orders, FEFO batch packing lists, and permitted `PACKING` → `READY_TO_SHIP` status transitions.
+- **Earnings & Statements (`/vendor/payouts`):** Double-entry ledger history and settled UTR payout batches.
+- **Farm Profile (`/vendor/profile`):** Contact details, read-only FSSAI compliance dates, and village origin story.
+
+---
+
+## 3. Internal Staff Operations Console (`/(staff)/staff`)
+
+Focused exception-driven operations workspace for non-vendor internal staff, dynamically filtered by `permission_user`:
+
+- **Operations Desk (`/staff`):** Unified inbox showing Pending Product Approvals, Orders Requiring Action, Open Support Claims, and Recent Ops Activity.
+- **Catalog Moderation (`/staff/approvals`):** Dedicated review queue (`products:approve`) for vendor product submissions.
+- **Order Fulfillment (`/staff/fulfillment`):** Active payment verification & dispatch queue (`orders:fulfill`).
+- **Support & Claims (`/staff/support`):** Breakage & leakage resolution queue (`claims:resolve`).

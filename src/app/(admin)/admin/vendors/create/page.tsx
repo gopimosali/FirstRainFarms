@@ -1,0 +1,197 @@
+import { createVendorAction } from '@/app/(admin)/admin/vendor-actions';
+import { ConsolePageHeader } from '@/components/console/ConsolePrimitives';
+import { requirePermission } from '@/lib/auth/guards';
+import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
+
+export const dynamic = 'force-dynamic';
+
+export default async function AdminCreateVendorPage() {
+  await requirePermission('vendors:manage');
+  const defaultFssaiExpiry = addDaysIso(getTodayIstIso(), 365);
+
+  return (
+    <div className="space-y-6">
+      <ConsolePageHeader
+        title="Register Village Producer / Vendor"
+        description="Onboard a verified farm producer under the First Rain Farms brand (Seller of Record default: PRINCIPAL_INVENTORY)."
+        backHref="/admin/vendors"
+        backLabel="Back to Vendors"
+      />
+
+      <form
+        action={createVendorAction}
+        className="space-y-5 rounded-xl border border-frf-forest/12 bg-white p-5 text-xs shadow-2xs"
+      >
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <div>
+            <label className="mb-1 block font-semibold text-frf-forest">Business / Farm Name *</label>
+            <input
+              name="business_name"
+              required
+              placeholder="e.g. Krishna Valley Desi Dairy Collective"
+              className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold text-frf-forest">Contact Person *</label>
+            <input
+              name="contact_name"
+              required
+              placeholder="Farmer / Collective Lead Name"
+              className="h-10 w-full rounded-lg border border-frf-forest/20 px-3"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold text-frf-forest">Contact Email *</label>
+            <input
+              name="contact_email"
+              type="email"
+              required
+              placeholder="producer@example.com"
+              className="h-10 w-full rounded-lg border border-frf-forest/20 px-3"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold text-frf-forest">Contact Phone *</label>
+            <input
+              name="contact_phone"
+              required
+              placeholder="+919876543210"
+              className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 font-mono"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold text-frf-forest">Village *</label>
+            <input
+              name="village"
+              required
+              placeholder="e.g. Mangalagiri"
+              className="h-10 w-full rounded-lg border border-frf-forest/20 px-3"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold text-frf-forest">District *</label>
+            <input
+              name="district"
+              required
+              placeholder="e.g. Guntur"
+              className="h-10 w-full rounded-lg border border-frf-forest/20 px-3"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold text-frf-forest">State *</label>
+            <input
+              name="state"
+              required
+              defaultValue="Andhra Pradesh"
+              className="h-10 w-full rounded-lg border border-frf-forest/20 px-3"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold text-frf-forest">Pickup PIN Code *</label>
+            <input
+              name="pickup_pincode"
+              required
+              pattern="\d{6}"
+              placeholder="522001"
+              className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 font-mono"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold text-frf-forest">Fulfillment Mode *</label>
+            <select
+              name="fulfillment_mode"
+              defaultValue="HUB_CONSOLIDATED"
+              className="h-10 w-full rounded-lg border border-frf-forest/20 bg-white px-2.5"
+            >
+              <option value="HUB_CONSOLIDATED">Hub Consolidated (Recommended)</option>
+              <option value="VENDOR_DIRECT">Vendor Direct</option>
+              <option value="LOCAL_DELIVERY">Local Delivery Only</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold text-frf-forest">FSSAI License # *</label>
+            <input
+              name="fssai_license_no"
+              required
+              placeholder="14-digit FSSAI Registration / License"
+              className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 font-mono"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold text-frf-forest">FSSAI Expiry Date *</label>
+            <input
+              name="fssai_expires_at"
+              type="date"
+              required
+              defaultValue={defaultFssaiExpiry}
+              className="h-10 w-full rounded-lg border border-frf-forest/20 px-3"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold text-frf-forest">
+              Platform Commission (bps, 1500 = 15%)
+            </label>
+            <input
+              name="commission_bps"
+              type="number"
+              min={0}
+              max={5000}
+              defaultValue={1500}
+              className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 font-mono"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold text-frf-forest">Tax Model</label>
+            <select
+              name="tax_model"
+              defaultValue="PRINCIPAL_INVENTORY"
+              className="h-10 w-full rounded-lg border border-frf-forest/20 bg-white px-2.5"
+            >
+              <option value="PRINCIPAL_INVENTORY">Principal Inventory (First Rain Seller of Record)</option>
+              <option value="MARKETPLACE_ECO">Marketplace ECO (Requires Vendor GSTIN)</option>
+            </select>
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold text-frf-forest">GSTIN (Optional)</label>
+            <input
+              name="gstin"
+              placeholder="Required only for Marketplace ECO"
+              className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 font-mono uppercase"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block font-semibold text-frf-forest">Initial Status</label>
+            <select
+              name="status"
+              defaultValue="ACTIVE"
+              className="h-10 w-full rounded-lg border border-frf-forest/20 bg-white px-2.5"
+            >
+              <option value="ACTIVE">Active</option>
+              <option value="PENDING_APPROVAL">Pending Approval</option>
+              <option value="SUSPENDED">Suspended</option>
+            </select>
+          </div>
+          <div className="sm:col-span-2 lg:col-span-3">
+            <label className="mb-1 block font-semibold text-frf-forest">Village Origin Story</label>
+            <textarea
+              name="origin_story_md"
+              rows={3}
+              placeholder="Tell customers about the village craft, soil, and harvest methods..."
+              className="w-full rounded-lg border border-frf-forest/20 p-3"
+            />
+          </div>
+        </div>
+
+        <div className="flex justify-end border-t border-frf-forest/10 pt-4">
+          <button
+            type="submit"
+            className="h-10 rounded-lg bg-frf-forest px-5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
+          >
+            Register Village Producer
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

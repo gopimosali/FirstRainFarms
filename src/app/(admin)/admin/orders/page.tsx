@@ -1,6 +1,12 @@
 import { desc, inArray } from 'drizzle-orm';
+import { ArrowRight, Search } from 'lucide-react';
 import Link from 'next/link';
-import { AdminOrderActions } from '@/components/admin/AdminOrderActions';
+import {
+  ConsolePageHeader,
+  EmptyState,
+  PaginationBar,
+  StatusBadge,
+} from '@/components/console/ConsolePrimitives';
 import { requirePermission } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
 import { formatInrFromPaise } from '@/lib/tax/gst';
@@ -16,14 +22,14 @@ const READY_TO_SHIP_STATES = new Set([
   'READY_TO_SHIP',
 ]);
 
+const PAGE_SIZE = 25;
+
 export default async function AdminOrdersPage({
   searchParams,
 }: {
-  searchParams: Promise<{ queue?: string }>;
+  searchParams: Promise<{ queue?: string; q?: string; country?: string; page?: string }>;
 }) {
-  const session = await requirePermission('orders:read');
-  const canFulfill = session.permissions.has('orders:fulfill');
-  const canRefund = session.permissions.has('orders:refund');
+  await requirePermission('orders:read');
   const sp = await searchParams;
   const activeQueue: QueueKey =
     sp.queue === 'pending_payment' ||
@@ -32,18 +38,18 @@ export default async function AdminOrdersPage({
     sp.queue === 'delivered'
       ? sp.queue
       : 'all';
+  const q = (sp.q ?? '').trim().toLowerCase();
+  const countryFilter = (sp.country ?? '').trim().toUpperCase();
+  const page = Math.max(1, Number(sp.page ?? 1) || 1);
 
   const db = getDb();
-  const rows = await db.select().from(schema.orders).orderBy(desc(schema.orders.createdAt)).limit(100);
+  const rows = await db.select().from(schema.orders).orderBy(desc(schema.orders.createdAt)).limit(200);
   const orderIds = rows.map((r) => r.id);
 
   const [allItems, allShipments, allInvoices] =
     orderIds.length > 0
       ? await Promise.all([
-          db
-            .select()
-            .from(schema.orderItems)
-            .where(inArray(schema.orderItems.orderId, orderIds)),
+          db.select().from(schema.orderItems).where(inArray(schema.orderItems.orderId, orderIds)),
           db
             .select()
             .from(schema.shipments)
@@ -66,16 +72,12 @@ export default async function AdminOrdersPage({
 
   const latestShipmentByOrder = new Map<string, (typeof allShipments)[number]>();
   for (const sh of allShipments) {
-    if (!latestShipmentByOrder.has(sh.orderId)) {
-      latestShipmentByOrder.set(sh.orderId, sh);
-    }
+    if (!latestShipmentByOrder.has(sh.orderId)) latestShipmentByOrder.set(sh.orderId, sh);
   }
 
   const latestInvoiceByOrder = new Map<string, (typeof allInvoices)[number]>();
   for (const inv of allInvoices) {
-    if (!latestInvoiceByOrder.has(inv.orderId)) {
-      latestInvoiceByOrder.set(inv.orderId, inv);
-    }
+    if (!latestInvoiceByOrder.has(inv.orderId)) latestInvoiceByOrder.set(inv.orderId, inv);
   }
 
   const counts = {
@@ -91,17 +93,39 @@ export default async function AdminOrdersPage({
   };
 
   const filtered = rows.filter((o) => {
-    if (activeQueue === 'pending_payment') return o.paymentStatus === 'PENDING';
-    if (activeQueue === 'to_ship') {
-      return (
+    if (activeQueue === 'pending_payment' && o.paymentStatus !== 'PENDING') return false;
+    if (
+      activeQueue === 'to_ship' &&
+      !(
         (o.paymentStatus === 'PAID' || o.paymentStatus === 'PARTIALLY_REFUNDED') &&
         READY_TO_SHIP_STATES.has(o.fulfillmentStatus)
-      );
+      )
+    ) {
+      return false;
     }
-    if (activeQueue === 'shipped') return o.fulfillmentStatus === 'SHIPPED';
-    if (activeQueue === 'delivered') return o.fulfillmentStatus === 'DELIVERED';
+    if (activeQueue === 'shipped' && o.fulfillmentStatus !== 'SHIPPED') return false;
+    if (activeQueue === 'delivered' && o.fulfillmentStatus !== 'DELIVERED') return false;
+    if (countryFilter === 'IN' && o.destinationCountryCode !== 'IN') return false;
+    if (countryFilter === 'EXPORT' && !o.isExport) return false;
+    if (q) {
+      const attr = (o.attributionJson ?? {}) as Record<string, unknown>;
+      const hay = [
+        o.orderNumber,
+        o.customerName,
+        o.customerPhoneE164,
+        o.razorpayPaymentId ?? '',
+        String(attr.manual_utr_submitted ?? ''),
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
     return true;
   });
+
+  const totalItems = filtered.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+  const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const tabs: Array<{ key: QueueKey; label: string; count: number }> = [
     { key: 'pending_payment', label: 'Pending Payment', count: counts.pending_payment },
@@ -112,42 +136,45 @@ export default async function AdminOrdersPage({
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-heading text-2xl font-bold text-frf-forest">
-            Orders &amp; Fulfillment Queue
-          </h1>
-          <p className="mt-1 text-sm text-frf-forest/70">
-            Verify manual UPI / bank UTRs, print statutory GST invoices, enter courier AWBs, and
-            send 1-click WhatsApp customer updates.
-          </p>
-        </div>
-        <Link
-          href="/admin/settings"
-          className="rounded-full border border-frf-forest/20 bg-white px-4 py-2 text-xs font-semibold text-frf-forest hover:border-frf-forest"
-        >
-          Edit UPI / Bank Details →
-        </Link>
-      </div>
+    <div className="space-y-5">
+      <ConsolePageHeader
+        title="Sales & Orders"
+        description="Click any order to open its full detail workspace for UPI UTR confirmation, manual courier dispatch, GST invoices, and refunds."
+        actions={
+          <>
+            <Link
+              href="/api/admin/reports/export?type=orders"
+              className="inline-flex h-9 items-center rounded-lg border border-frf-forest/20 bg-white px-3 text-xs font-semibold text-frf-forest hover:bg-frf-cream"
+            >
+              Export Orders CSV
+            </Link>
+            <Link
+              href="/admin/settings"
+              className="inline-flex h-9 items-center rounded-lg bg-frf-forest px-3.5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
+            >
+              UPI / Bank Settings
+            </Link>
+          </>
+        }
+      />
 
-      {/* Queue Filter Tabs (snake_case URL param ?queue=...) */}
-      <div className="flex flex-wrap gap-2">
+      {/* Queue Tabs */}
+      <div className="flex flex-wrap items-center gap-1.5">
         {tabs.map((tab) => {
           const isActive = activeQueue === tab.key;
           return (
             <Link
               key={tab.key}
               href={tab.key === 'all' ? '/admin/orders' : `/admin/orders?queue=${tab.key}`}
-              className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-semibold transition ${
+              className={`inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 isActive
                   ? 'bg-frf-forest text-frf-cream'
-                  : 'border border-frf-forest/15 bg-white text-frf-forest hover:border-frf-forest/40'
+                  : 'border border-frf-forest/15 bg-white text-frf-forest hover:bg-frf-cream'
               }`}
             >
               <span>{tab.label}</span>
               <span
-                className={`rounded-full px-2 py-0.5 text-[11px] tabular-nums ${
+                className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
                   isActive ? 'bg-white/20 text-white' : 'bg-frf-cream text-frf-forest'
                 }`}
               >
@@ -158,156 +185,170 @@ export default async function AdminOrdersPage({
         })}
       </div>
 
-      {/* Orders List */}
-      <div className="space-y-4">
-        {filtered.length === 0 ? (
-          <div className="frf-paper-card rounded-2xl p-10 text-center text-sm text-frf-forest/65">
-            No orders in this queue right now.
-          </div>
-        ) : (
-          filtered.map((o) => {
-            const attr = (o.attributionJson ?? {}) as Record<string, unknown>;
-            const submittedUtr =
-              typeof attr.manual_utr_submitted === 'string' ? attr.manual_utr_submitted : null;
-            const addr = (o.shippingAddressJson ?? {}) as Record<string, string | undefined>;
-            const items = itemsByOrder.get(o.id) ?? [];
-            const shipment = latestShipmentByOrder.get(o.id) ?? null;
-            const invoice = latestInvoiceByOrder.get(o.id) ?? null;
+      {/* Filter Bar */}
+      <form
+        method="GET"
+        action="/admin/orders"
+        className="grid gap-2.5 rounded-xl border border-frf-forest/12 bg-white p-3 sm:grid-cols-2 lg:grid-cols-4"
+      >
+        {activeQueue !== 'all' && <input type="hidden" name="queue" value={activeQueue} />}
+        <div className="relative lg:col-span-2">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-frf-forest/45" />
+          <input
+            type="search"
+            name="q"
+            defaultValue={sp.q ?? ''}
+            placeholder="Search order #, customer, phone, or UTR..."
+            className="h-9 w-full rounded-lg border border-frf-forest/18 bg-white pl-8 pr-3 text-xs"
+          />
+        </div>
+        <select
+          name="country"
+          defaultValue={countryFilter}
+          className="h-9 rounded-lg border border-frf-forest/18 bg-white px-2.5 text-xs"
+        >
+          <option value="">All Destinations</option>
+          <option value="IN">Domestic (India)</option>
+          <option value="EXPORT">International Export</option>
+        </select>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="submit"
+            className="h-9 flex-1 rounded-lg bg-frf-forest px-3 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
+          >
+            Filter
+          </button>
+          {(q || countryFilter) && (
+            <Link
+              href={activeQueue === 'all' ? '/admin/orders' : `/admin/orders?queue=${activeQueue}`}
+              className="inline-flex h-9 items-center rounded-lg border border-frf-forest/20 px-2.5 text-xs font-semibold text-frf-forest"
+            >
+              Reset
+            </Link>
+          )}
+        </div>
+      </form>
 
-            return (
-              <div
-                key={o.id}
-                className="frf-paper-card rounded-2xl border border-frf-forest/15 bg-white p-5 shadow-2xs"
-              >
-                <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                  {/* Left: Order Metadata & Packing Items */}
-                  <div className="space-y-2.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-sm font-bold text-frf-forest">
-                        {o.orderNumber}
-                      </span>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                          o.paymentStatus === 'PAID'
-                            ? 'bg-frf-sage/15 text-frf-forest'
-                            : o.paymentStatus === 'PENDING'
-                              ? 'bg-frf-ochre/25 text-frf-forest'
-                              : 'bg-frf-terracotta/15 text-frf-terracotta'
-                        }`}
-                      >
-                        {o.paymentStatus}
-                      </span>
-                      <span className="rounded-full bg-frf-cream px-2.5 py-0.5 text-[11px] font-semibold text-frf-forest">
-                        {o.fulfillmentStatus}
-                      </span>
-                      {o.isExport && (
-                        <span className="rounded-full bg-frf-forest px-2.5 py-0.5 text-[11px] font-semibold text-frf-ochre">
-                          EXPORT · {o.destinationCountryCode}
-                        </span>
-                      )}
-                      <span className="text-[11px] text-frf-forest/55">
-                        {o.createdAt.toISOString().slice(0, 16).replace('T', ' ')} UTC
-                      </span>
-                    </div>
+      {paged.length === 0 ? (
+        <EmptyState
+          title="No orders found in this queue"
+          description="Orders placed via Manual UPI / Bank Transfer or Razorpay appear here with live FEFO batch reservations."
+        />
+      ) : (
+        <>
+          <div className="overflow-x-auto rounded-xl border border-frf-forest/12 bg-white shadow-2xs">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-frf-forest/10 bg-frf-cream/55 text-[11px] font-semibold uppercase text-frf-forest/65">
+                <tr>
+                  <th className="px-4 py-2.5">Order #</th>
+                  <th className="px-4 py-2.5">Date</th>
+                  <th className="px-4 py-2.5">Customer</th>
+                  <th className="px-4 py-2.5">Items</th>
+                  <th className="px-4 py-2.5">Payment</th>
+                  <th className="px-4 py-2.5">Fulfillment</th>
+                  <th className="px-4 py-2.5">Shipment / Invoice</th>
+                  <th className="px-4 py-2.5 text-right">Total</th>
+                  <th className="px-4 py-2.5 text-right">Manage</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-frf-forest/8">
+                {paged.map((o) => {
+                  const items = itemsByOrder.get(o.id) ?? [];
+                  const shipment = latestShipmentByOrder.get(o.id);
+                  const invoice = latestInvoiceByOrder.get(o.id);
+                  const attr = (o.attributionJson ?? {}) as Record<string, unknown>;
+                  const submittedUtr =
+                    typeof attr.manual_utr_submitted === 'string'
+                      ? attr.manual_utr_submitted
+                      : null;
 
-                    <div className="text-xs text-frf-forest/85">
-                      <span className="font-semibold text-frf-forest">{o.customerName}</span> ·{' '}
-                      <span className="font-mono">{o.customerPhoneE164}</span>
-                      {addr.city && (
-                        <span>
-                          {' '}
-                          · {addr.line1 ? `${addr.line1}, ` : ''}
-                          {addr.city}, {addr.state} {addr.pincode}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Submitted UTR or Verified Payment Ref */}
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      {submittedUtr && o.paymentStatus === 'PENDING' && (
-                        <span className="rounded-lg border border-frf-ochre/50 bg-frf-ochre/15 px-2.5 py-1 font-mono text-[11px] font-bold text-frf-forest">
-                          Customer UTR Submitted: {submittedUtr}
-                        </span>
-                      )}
-                      {o.razorpayPaymentId && (
-                        <span className="rounded-lg bg-frf-cream px-2.5 py-1 font-mono text-[11px] text-frf-forest/80">
-                          Ref: {o.razorpayPaymentId}
-                        </span>
-                      )}
-                      {invoice && (
-                        <span className="rounded-lg bg-frf-sage/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-frf-forest">
-                          Invoice: {invoice.documentNumber}
-                        </span>
-                      )}
-                      {shipment?.awbCode && (
-                        <span className="rounded-lg bg-frf-cream px-2.5 py-1 font-mono text-[11px] text-frf-forest">
-                          {shipment.courierName}: {shipment.awbCode}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Packing List (immutable order_items snapshots) */}
-                    {items.length > 0 && (
-                      <div className="rounded-xl bg-frf-cream/55 px-3 py-2 text-[11px] text-frf-forest/85">
-                        <p className="mb-1 font-bold uppercase tracking-wider text-frf-forest/60">
-                          Packing List
+                  return (
+                    <tr key={o.id} className="hover:bg-frf-cream/30">
+                      <td className="px-4 py-3">
+                        <Link
+                          href={`/admin/orders/${o.id}`}
+                          className="font-mono font-bold text-frf-forest hover:text-frf-terracotta hover:underline"
+                        >
+                          {o.orderNumber}
+                        </Link>
+                        {o.isExport && (
+                          <span className="ml-1.5 rounded bg-frf-forest px-1.5 py-0.5 text-[9px] font-bold text-frf-ochre">
+                            {o.destinationCountryCode}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[11px] text-frf-forest/65">
+                        {o.createdAt.toISOString().slice(0, 10)}
+                      </td>
+                      <td className="px-4 py-3">
+                        <p className="font-semibold text-frf-forest">{o.customerName}</p>
+                        <p className="font-mono text-[11px] text-frf-forest/60">
+                          {o.customerPhoneE164}
                         </p>
-                        <ul className="space-y-0.5">
-                          {items.map((item) => (
-                            <li key={item.id}>
-                              <strong>{item.quantity} ×</strong> {item.productTitleSnapshot} (
-                              {item.variantLabelSnapshot}) ·{' '}
-                              <span className="font-mono text-frf-terracotta">
-                                Batch {item.batchCodeSnapshot}
-                              </span>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Right: Total + Guarded Interactive Actions */}
-                  <div className="flex shrink-0 flex-col items-start gap-2.5 lg:items-end">
-                    <div className="lg:text-right">
-                      <p className="font-heading text-lg font-bold tabular-nums text-frf-forest">
+                      </td>
+                      <td className="px-4 py-3 text-[11px] text-frf-forest/75">
+                        {items.length} line{items.length === 1 ? '' : 's'}
+                        {items[0] && (
+                          <span className="block max-w-44 truncate text-frf-forest/55">
+                            {items[0].quantity}× {items[0].productTitleSnapshot}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusBadge status={o.paymentStatus} />
+                        {submittedUtr && o.paymentStatus === 'PENDING' && (
+                          <span className="mt-1 block font-mono text-[10px] font-bold text-amber-800">
+                            UTR: {submittedUtr}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusBadge status={o.fulfillmentStatus} />
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[11px] text-frf-forest/70">
+                        {shipment?.awbCode ? (
+                          <span>
+                            {shipment.courierName}: {shipment.awbCode}
+                          </span>
+                        ) : invoice ? (
+                          <span>{invoice.documentNumber}</span>
+                        ) : (
+                          <span className="text-frf-forest/40">—</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right font-semibold tabular-nums text-frf-forest">
                         {formatInrFromPaise(o.grandTotalPaise)}
-                      </p>
-                      <p className="text-[11px] text-frf-forest/60">
-                        Due: {formatInrFromPaise(o.amountDuePaise)}
-                        {o.walletUsedPaise > 0
-                          ? ` · Wallet: ${formatInrFromPaise(o.walletUsedPaise)}`
-                          : ''}
-                        {o.refundedTotalPaise > 0
-                          ? ` · Refunded: ${formatInrFromPaise(o.refundedTotalPaise)}`
-                          : ''}
-                      </p>
-                    </div>
+                        {o.refundedTotalPaise > 0 && (
+                          <span className="block text-[10px] text-rose-700">
+                            -{formatInrFromPaise(o.refundedTotalPaise)}
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        <Link
+                          href={`/admin/orders/${o.id}`}
+                          className="inline-flex items-center gap-1 rounded-md bg-frf-forest px-2.5 py-1 text-[11px] font-semibold text-frf-cream hover:bg-frf-terracotta"
+                        >
+                          Manage
+                          <ArrowRight className="h-3 w-3" />
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
 
-                    <AdminOrderActions
-                      orderId={o.id}
-                      orderNumber={o.orderNumber}
-                      customerName={o.customerName}
-                      customerPhoneE164={o.customerPhoneE164}
-                      grandTotalPaise={o.grandTotalPaise}
-                      refundedTotalPaise={o.refundedTotalPaise}
-                      paymentStatus={o.paymentStatus}
-                      fulfillmentStatus={o.fulfillmentStatus}
-                      submittedUtr={submittedUtr}
-                      invoiceNumber={invoice?.documentNumber ?? null}
-                      courierName={shipment?.courierName ?? null}
-                      awbCode={shipment?.awbCode ?? null}
-                      trackingUrl={shipment?.trackingUrl ?? null}
-                      canFulfill={canFulfill}
-                      canRefund={canRefund}
-                    />
-                  </div>
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
+          <PaginationBar
+            page={page}
+            totalPages={totalPages}
+            totalItems={totalItems}
+            baseHref="/admin/orders"
+            extraParams={{ queue: sp.queue, q: sp.q, country: sp.country }}
+          />
+        </>
+      )}
     </div>
   );
 }
