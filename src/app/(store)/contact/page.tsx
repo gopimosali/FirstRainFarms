@@ -1,164 +1,118 @@
-import { type Metadata } from 'next';
+import { ArrowRight, ChevronDown, Clock, Gift, PackageSearch, Truck } from 'lucide-react';
+import type { Metadata } from 'next';
 import Link from 'next/link';
-import {
-  Clock,
-  Gift,
-  Mail,
-  MapPin,
-  MessageCircle,
-  ShieldCheck,
-  Sprout,
-  Truck,
-} from 'lucide-react';
-import { buildWhatsAppLink, getPaymentSupportSettings } from '@/lib/settings/storefront-settings';
+import { ContactWorkspace } from '@/components/store/contact-workspace';
+import { getPaymentSupportSettings } from '@/lib/settings/storefront-settings';
 
 export const revalidate = 300;
 
 export const metadata: Metadata = {
-  title: 'Contact Us',
+  title: 'Contact Us — First Rain Farms',
   description:
-    'Reach First Rain Farms for order support, 48-hour breakage replacements, weekly global shipping queries, bulk gifting, or village farmer partnerships.',
+    'Write to First Rain Farms for order care, harvest questions, festival gift boxes, weekly worldwide shipping, or introducing a village farmer.',
 };
+
+const QUICK_ANSWERS = [
+  {
+    q: 'How soon is my order packed and shipped?',
+    a: 'Orders across India are freshly packed from the current harvest batch and dispatched within 1–2 working days. Orders placed for overseas addresses are packed fresh and dispatched together every Friday (cutoff: Wednesday 11:59 PM IST).',
+  },
+  {
+    q: 'What should I do if a glass jar arrives damaged?',
+    a: 'Send us a quick photo along with your order number on WhatsApp or using the form above within 48 hours of delivery. We will arrange a free replacement or a full refund promptly.',
+  },
+  {
+    q: 'Can I customize gift boxes for weddings, festivals, or corporate teams?',
+    a: 'Yes — select “Festival & Gifting” in the form above with your occasion, rough quantity, and date. We can include personal notes and custom assortments of ghee, oils, spices, honey, and traditional snacks.',
+  },
+] as const;
 
 export default async function ContactPage() {
   const settings = await getPaymentSupportSettings();
-  const waHref = buildWhatsAppLink(
-    settings.whatsapp_number,
-    'Hi First Rain Farms! I have a question about an order or product.',
-  );
 
   return (
-    <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
-      <div className="max-w-2xl">
-        <p className="text-xs font-bold uppercase tracking-wider text-frf-terracotta">
-          We&apos;re Here to Help
-        </p>
-        <h1 className="mt-1.5 font-heading text-3xl font-bold text-frf-forest sm:text-4xl">
-          Contact First Rain Farms
-        </h1>
-        <p className="mt-2.5 text-sm leading-relaxed text-frf-forest/75">
-          Questions about a harvest batch, delivery timeline, glass-jar replacement, or Friday
-          international dispatch? Message our farm support team directly.
-        </p>
-      </div>
-
-      {/* Primary Contact Channels */}
-      <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-        <div className="rounded-2xl border border-frf-forest/10 bg-white p-5 shadow-2xs">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-frf-cream text-frf-terracotta">
-            <MessageCircle className="h-5 w-5" />
+    <div className="bg-frf-ivory">
+      {/* Warm Editorial Contact Header */}
+      <section className="border-b border-frf-forest/10 bg-frf-cream/75">
+        <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16 lg:px-8">
+          <div className="max-w-2xl">
+            <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.22em] text-frf-terracotta">
+              <Clock className="h-3.5 w-3.5" />
+              Real People · Mon–Sat, 9:00 AM – 7:00 PM IST
+            </p>
+            <h1 className="mt-3 font-heading text-3xl font-bold leading-tight text-frf-forest sm:text-4xl lg:text-[44px]">
+              We’d love to hear from you.
+            </h1>
+            <p className="mt-3 text-sm leading-relaxed text-frf-forest/80 sm:text-base">
+              Whether you have a question about a harvest, need help with a delivery, want to plan
+              family gift boxes, or would like to introduce a village farmer — our team reads and
+              replies to every message personally.
+            </p>
           </div>
-          <h2 className="mt-3.5 font-heading text-base font-bold text-frf-forest">
-            WhatsApp Support
-          </h2>
-          <p className="mt-1 text-xs leading-relaxed text-frf-forest/70">
-            Fastest response for order updates, UPI screenshots, PIN checks, and 48-hour breakage
-            photo claims.
-          </p>
-          <a
-            href={waHref}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-frf-forest px-3.5 py-1.5 font-mono text-xs font-bold text-frf-cream hover:bg-frf-terracotta"
-          >
-            <MessageCircle className="h-3.5 w-3.5" />
-            {settings.whatsapp_number}
-          </a>
-          <p className="mt-2 inline-flex items-center gap-1 text-[11px] text-frf-sage">
-            <Clock className="h-3 w-3" /> Mon–Sat · 9:00 AM – 7:00 PM IST
-          </p>
-        </div>
 
-        <div className="rounded-2xl border border-frf-forest/10 bg-white p-5 shadow-2xs">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-frf-cream text-frf-terracotta">
-            <Mail className="h-5 w-5" />
+          {/* Instant Self-Service Shortcuts */}
+          <div className="mt-7 flex flex-wrap gap-2.5">
+            <Link
+              href="/track"
+              className="inline-flex min-h-10 items-center gap-2 rounded-full border border-frf-forest/15 bg-white px-4 text-xs font-semibold text-frf-forest shadow-2xs transition hover:border-frf-terracotta hover:text-frf-terracotta"
+            >
+              <PackageSearch className="h-3.5 w-3.5 text-frf-terracotta" />
+              Track an Order or Batch QR
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+            <Link
+              href="/gifting"
+              className="inline-flex min-h-10 items-center gap-2 rounded-full border border-frf-forest/15 bg-white px-4 text-xs font-semibold text-frf-forest shadow-2xs transition hover:border-frf-terracotta hover:text-frf-terracotta"
+            >
+              <Gift className="h-3.5 w-3.5 text-frf-terracotta" />
+              Combos &amp; Gift Boxes
+            </Link>
+            <Link
+              href="/policies/shipping"
+              className="inline-flex min-h-10 items-center gap-2 rounded-full border border-frf-forest/15 bg-white px-4 text-xs font-semibold text-frf-forest shadow-2xs transition hover:border-frf-terracotta hover:text-frf-terracotta"
+            >
+              <Truck className="h-3.5 w-3.5 text-frf-terracotta" />
+              Shipping Timelines
+            </Link>
           </div>
-          <h2 className="mt-3.5 font-heading text-base font-bold text-frf-forest">
-            Email Support
-          </h2>
-          <p className="mt-1 text-xs leading-relaxed text-frf-forest/70">
-            For GST invoice copies, international customs queries, and order assistance.
-          </p>
-          <a
-            href={`mailto:${settings.support_email}`}
-            className="mt-3 inline-block text-xs font-bold text-frf-terracotta underline underline-offset-4 hover:text-frf-forest"
-          >
-            {settings.support_email}
-          </a>
-          <p className="mt-1 text-[11px] text-frf-forest/60">Typically replies within 4 business hours</p>
         </div>
+      </section>
 
-        <div className="rounded-2xl border border-frf-forest/10 bg-white p-5 shadow-2xs sm:col-span-2 lg:col-span-1">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-frf-cream text-frf-terracotta">
-            <MapPin className="h-5 w-5" />
+      {/* Main Split Contact Workspace */}
+      <section className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
+        <ContactWorkspace
+          whatsappNumber={settings.whatsapp_number}
+          supportEmail={settings.support_email}
+        />
+
+        {/* Quick Helpful Answers */}
+        <div className="mt-12 rounded-3xl border border-frf-forest/10 bg-white p-6 shadow-2xs sm:p-8">
+          <div className="grid gap-8 lg:grid-cols-12">
+            <div className="lg:col-span-4">
+              <p className="text-xs font-bold uppercase tracking-[0.2em] text-frf-terracotta">
+                Quick Answers
+              </p>
+              <h2 className="mt-1.5 font-heading text-xl font-bold text-frf-forest sm:text-2xl">
+                Common questions before you write
+              </h2>
+              <p className="mt-2 text-xs leading-relaxed text-frf-forest/70 sm:text-sm">
+                A few quick answers on dispatch timing, glass-jar care, and custom gift boxes.
+              </p>
+            </div>
+            <div className="divide-y divide-frf-forest/10 lg:col-span-8">
+              {QUICK_ANSWERS.map((item) => (
+                <details key={item.q} className="group py-3.5 first:pt-0 last:pb-0">
+                  <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-4 text-sm font-semibold text-frf-forest transition hover:text-frf-terracotta [&::-webkit-details-marker]:hidden">
+                    <span>{item.q}</span>
+                    <ChevronDown className="h-4 w-4 shrink-0 text-frf-terracotta transition-transform group-open:rotate-180" />
+                  </summary>
+                  <p className="mt-2.5 pr-6 text-sm leading-relaxed text-frf-forest/75">{item.a}</p>
+                </details>
+              ))}
+            </div>
           </div>
-          <h2 className="mt-3.5 font-heading text-base font-bold text-frf-forest">
-            Dispatch &amp; Export Hub
-          </h2>
-          <p className="mt-1 text-xs leading-relaxed text-frf-forest/70">
-            First Rain Farms (Seller of Record)
-            <br />
-            Guntur / Vijayawada Region, Andhra Pradesh — 522001, India
-          </p>
-          <p className="mt-3 inline-flex items-center gap-1 text-[11px] font-semibold text-frf-sage">
-            <ShieldCheck className="h-3.5 w-3.5" /> FSSAI Registered · GST &amp; LUT Compliant
-          </p>
         </div>
-      </div>
-
-      {/* Specialized Help Cards */}
-      <div className="mt-8 grid gap-5 sm:grid-cols-3">
-        <div className="rounded-2xl border border-frf-forest/10 bg-frf-cream/65 p-5">
-          <Truck className="h-5 w-5 text-frf-terracotta" />
-          <h3 className="mt-3 font-heading text-sm font-bold text-frf-forest">
-            48-Hour Breakage Replacement
-          </h3>
-          <p className="mt-1 text-xs leading-relaxed text-frf-forest/75">
-            Received a cracked jar or leaking seal? Send a photo with your order number within 48
-            hours for a free replacement or full refund.
-          </p>
-          <Link
-            href="/track"
-            className="mt-3 inline-block text-xs font-bold text-frf-terracotta hover:text-frf-forest"
-          >
-            Track order first →
-          </Link>
-        </div>
-
-        <div className="rounded-2xl border border-frf-forest/10 bg-frf-cream/65 p-5">
-          <Gift className="h-5 w-5 text-frf-terracotta" />
-          <h3 className="mt-3 font-heading text-sm font-bold text-frf-forest">
-            Bulk &amp; Festival Gifting
-          </h3>
-          <p className="mt-1 text-xs leading-relaxed text-frf-forest/75">
-            Custom village food gift hampers for weddings, corporate teams, and festivals with
-            branded thank-you cards.
-          </p>
-          <Link
-            href="/gifting"
-            className="mt-3 inline-block text-xs font-bold text-frf-terracotta hover:text-frf-forest"
-          >
-            Explore gift packs →
-          </Link>
-        </div>
-
-        <div className="rounded-2xl border border-frf-forest/10 bg-frf-cream/65 p-5">
-          <Sprout className="h-5 w-5 text-frf-terracotta" />
-          <h3 className="mt-3 font-heading text-sm font-bold text-frf-forest">
-            Partner as a Village Farmer
-          </h3>
-          <p className="mt-1 text-xs leading-relaxed text-frf-forest/75">
-            Produce pure small-batch ghee, cold-pressed oils, spices, or millets with valid FSSAI?
-            Write to us to join our verified village network.
-          </p>
-          <a
-            href="mailto:farms@firstrainfarms.com"
-            className="mt-3 inline-block text-xs font-bold text-frf-terracotta hover:text-frf-forest"
-          >
-            farms@firstrainfarms.com →
-          </a>
-        </div>
-      </div>
+      </section>
     </div>
   );
 }
