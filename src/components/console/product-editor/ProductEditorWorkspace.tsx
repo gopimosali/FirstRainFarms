@@ -805,66 +805,44 @@ export function ProductEditorWorkspace({
                   )}
                 </div>
 
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <label className="mb-1 block font-semibold text-frf-forest">
-                      Product Category *
-                    </label>
-                    <select
-                      value={categoryId}
-                      onChange={(e) => {
-                        setCategoryId(e.target.value);
+                <div>
+                  <label className="mb-1 block font-semibold text-frf-forest">Product Type</label>
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHasVariations(false);
+                        if (variants.length > 1) setVariants([variants[0]!]);
                         markDirty();
                       }}
-                      className="h-10 w-full rounded-lg border border-frf-forest/20 bg-white px-3"
+                      className={`rounded-lg border px-3.5 py-2.5 text-left transition ${
+                        !hasVariations
+                          ? 'border-frf-forest bg-frf-forest/8 font-semibold text-frf-forest'
+                          : 'border-frf-forest/15 text-frf-forest/70 hover:bg-frf-cream/50'
+                      }`}
                     >
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="mb-1 block font-semibold text-frf-forest">Product Type</label>
-                    <div className="grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setHasVariations(false);
-                          if (variants.length > 1) setVariants([variants[0]!]);
-                          markDirty();
-                        }}
-                        className={`rounded-lg border px-3 py-2 text-left transition ${
-                          !hasVariations
-                            ? 'border-frf-forest bg-frf-forest/8 font-semibold text-frf-forest'
-                            : 'border-frf-forest/15 text-frf-forest/70 hover:bg-frf-cream/50'
-                        }`}
-                      >
-                        <span className="block text-xs">Simple Product</span>
-                        <span className="block text-[10px] font-normal opacity-75">
-                          Single pack size
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setHasVariations(true);
-                          markDirty();
-                        }}
-                        className={`rounded-lg border px-3 py-2 text-left transition ${
-                          hasVariations
-                            ? 'border-frf-forest bg-frf-forest/8 font-semibold text-frf-forest'
-                            : 'border-frf-forest/15 text-frf-forest/70 hover:bg-frf-cream/50'
-                        }`}
-                      >
-                        <span className="block text-xs">Multiple Options</span>
-                        <span className="block text-[10px] font-normal opacity-75">
-                          Sizes / pack types
-                        </span>
-                      </button>
-                    </div>
+                      <span className="block text-xs">Simple Product</span>
+                      <span className="block text-[10px] font-normal opacity-75">
+                        Single pack size (e.g. one 500 ml jar)
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHasVariations(true);
+                        markDirty();
+                      }}
+                      className={`rounded-lg border px-3.5 py-2.5 text-left transition ${
+                        hasVariations
+                          ? 'border-frf-forest bg-frf-forest/8 font-semibold text-frf-forest'
+                          : 'border-frf-forest/15 text-frf-forest/70 hover:bg-frf-cream/50'
+                      }`}
+                    >
+                      <span className="block text-xs">Multiple Options</span>
+                      <span className="block text-[10px] font-normal opacity-75">
+                        Multiple sizes, weights, or pack types
+                      </span>
+                    </button>
                   </div>
                 </div>
               </div>
@@ -2112,7 +2090,7 @@ export function ProductEditorWorkspace({
             <div className="mt-3 space-y-3">
               <div>
                 <label className="mb-1 block text-[11px] font-semibold text-frf-forest/75">
-                  Product Category
+                  Product Category *
                 </label>
                 <select
                   value={categoryId}
@@ -2120,7 +2098,9 @@ export function ProductEditorWorkspace({
                     setCategoryId(e.target.value);
                     markDirty();
                   }}
-                  className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-2.5"
+                  className={`h-9 w-full rounded-lg border bg-white px-2.5 ${
+                    fieldErrors.category_id ? 'border-rose-500 bg-rose-50/40' : 'border-frf-forest/20'
+                  }`}
                 >
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -2128,6 +2108,9 @@ export function ProductEditorWorkspace({
                     </option>
                   ))}
                 </select>
+                {fieldErrors.category_id && (
+                  <p className="mt-1 text-[11px] text-rose-700">{fieldErrors.category_id}</p>
+                )}
               </div>
 
               <div>

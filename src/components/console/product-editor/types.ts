@@ -17,7 +17,7 @@ export interface EditorSectionMeta {
 }
 
 export const EDITOR_SECTIONS: EditorSectionMeta[] = [
-  { id: 'general', label: 'General', shortHint: 'Name, description & category' },
+  { id: 'general', label: 'General', shortHint: 'Name, story & product type' },
   { id: 'details', label: 'Product Details', shortHint: 'Ingredients, origin & shelf life' },
   { id: 'media', label: 'Photos & Videos', shortHint: 'Upload or pick product photos' },
   { id: 'price', label: 'Price', shortHint: 'Selling price, MRP & GST tax' },
