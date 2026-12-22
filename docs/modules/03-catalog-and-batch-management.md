@@ -7,10 +7,6 @@ Food products at First Rain Farms have three distinct layers:
 2. **`product_variants`** — Purchasable SKUs (e.g., `100g Trial Pack`, `250g Glass Jar`, `500g Glass Jar`, `1kg Value Pack`) with price in paise, GST metadata, physical dimensions/weight, and shipping profile.
 3. **`product_batches`** — Physical farm harvest or small-batch production runs with `batch_code`, `harvest_date`, `packed_date`, `expiry_date`, lab purity report PDF (Cloudflare R2 URL), and FEFO stock counts.
 
-The Admin and Vendor **Create Product** editors guide single-pack products through General, Product Details, Price, Delivery & Shipping, and Photos. Use **More settings** for additional pack sizes, opening stock, SKU overrides, SEO, and advanced settings. Choose a category and, as an admin, a producer when more than one is available. The producer selection fills the product's origin, which admins can override in Product Details.
-
-Each pack needs a selling price. Blank MRP uses that pack's selling price, and a blank SKU is generated from the product name and pack label. Opening stock starts at zero for every pack, and blank batch expiry is calculated from the harvest date and shelf life. Saving a draft still requires the core details; vendors submit for review rather than publishing directly.
-
 ---
 
 ## 2. Database Schema (PostgreSQL / Supabase)

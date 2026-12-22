@@ -26,23 +26,18 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { StatusBadge } from '@/components/console/ConsolePrimitives';
 import {
-  CREATE_PRODUCT_STEPS,
-  createSectionForField,
   EDITOR_SECTIONS,
   type EditorMediaOption,
-  type EditorProducerOption,
   type EditorSectionId,
   type EditorSelectOption,
   generateSkuFromParts,
   generateVariationCombinations,
-  parseEditorPricePaise,
   type PackagingType,
   type ProductEditorInitialData,
   slugifyProductName,
-  validateCreatePacks,
   type VariantDraft,
 } from './types';
 
@@ -57,11 +52,6 @@ const SECTION_ICONS: Record<EditorSectionId, React.ComponentType<{ className?: s
   seo: Search,
   advanced: Settings2,
 };
-
-const CREATE_STEPS = CREATE_PRODUCT_STEPS.map((id) => EDITOR_SECTIONS.find((section) => section.id === id)!);
-const CREATE_OPTIONAL_SECTIONS = EDITOR_SECTIONS.filter(
-  (section) => !CREATE_STEPS.some((step) => step.id === section.id),
-);
 
 const GST_PRESETS = [
   { bps: 0, label: '0% — Fresh produce / unbranded farm grain' },
@@ -86,7 +76,7 @@ export interface ProductEditorWorkspaceProps {
   backLabel: string;
   initialData: ProductEditorInitialData;
   categories: EditorSelectOption[];
-  vendors: EditorProducerOption[];
+  vendors: EditorSelectOption[];
   shippingProfiles: EditorSelectOption[];
   mediaLibrary: EditorMediaOption[];
   r2Configured: boolean;
@@ -108,13 +98,8 @@ export function ProductEditorWorkspace({
   vendorDisplayName,
 }: ProductEditorWorkspaceProps) {
   const router = useRouter();
-  const isCreate = mode === 'create';
 
   const [activeSection, setActiveSection] = useState<EditorSectionId>('general');
-  const [showMoreSections, setShowMoreSections] = useState(false);
-  const lastCreateStep = useRef<EditorSectionId>('general');
-  const sectionRef = useRef<HTMLElement>(null);
-  const errorRef = useRef<HTMLDivElement>(null);
   const [dirty, setDirty] = useState(false);
 
   // Core Product State (shared across all 9 sections)
@@ -124,8 +109,8 @@ export function ProductEditorWorkspace({
   const [subtitle, setSubtitle] = useState(initialData.subtitle);
   const [descriptionMd, setDescriptionMd] = useState(initialData.descriptionMd);
   const [ingredients, setIngredients] = useState(initialData.ingredients);
-  const [categoryId, setCategoryId] = useState(initialData.categoryId || (isCreate ? '' : categories[0]?.id ?? ''));
-  const [vendorId, setVendorId] = useState(initialData.vendorId || (isCreate ? '' : vendors[0]?.id ?? ''));
+  const [categoryId, setCategoryId] = useState(initialData.categoryId || categories[0]?.id || '');
+  const [vendorId, setVendorId] = useState(initialData.vendorId || vendors[0]?.id || '');
   const [villageOrigin, setVillageOrigin] = useState(initialData.villageOrigin);
   const [stateOrigin, setStateOrigin] = useState(initialData.stateOrigin);
   const [storageInstructions, setStorageInstructions] = useState(initialData.storageInstructions);
@@ -165,24 +150,6 @@ export function ProductEditorWorkspace({
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
 
   const primaryVariant = variants[0]!;
-  const isCreateStep = CREATE_STEPS.some((step) => step.id === activeSection);
-
-  function selectSection(id: EditorSectionId) {
-    setActiveSection(id);
-    if (isCreate) {
-      if (CREATE_STEPS.some((step) => step.id === id)) lastCreateStep.current = id;
-      else setShowMoreSections(true);
-    }
-  }
-
-  function goToSection(id: EditorSectionId) {
-    selectSection(id);
-    if (isCreate) requestAnimationFrame(() => sectionRef.current?.focus());
-  }
-
-  useEffect(() => {
-    if (isCreate && errorBanner) errorRef.current?.focus();
-  }, [isCreate, errorBanner, fieldErrors]);
 
   // Warn user before accidentally closing tab with unsaved changes
   useEffect(() => {
@@ -198,10 +165,6 @@ export function ProductEditorWorkspace({
   function markDirty() {
     if (!dirty) setDirty(true);
     if (successBanner) setSuccessBanner(null);
-    if (isCreate && errorBanner) {
-      setErrorBanner(null);
-      setFieldErrors({});
-    }
   }
 
   function handleTitleChange(nextTitle: string) {
@@ -209,6 +172,9 @@ export function ProductEditorWorkspace({
     markDirty();
     if (!slugTouched) {
       setSlug(slugifyProductName(nextTitle));
+    }
+    if (mode === 'create' && !hasVariations && variants[0] && !variants[0].sku) {
+      updatePrimaryVariant({ sku: generateSkuFromParts(nextTitle, variants[0].label) });
     }
   }
 
@@ -231,8 +197,8 @@ export function ProductEditorWorkspace({
         ...base,
         id: undefined,
         label: `Pack ${prev.length + 1}`,
-        sku: isCreate ? '' : generateSkuFromParts(title || 'ITEM', `P${prev.length + 1}`),
-        openingStock: isCreate ? '0' : '20',
+        sku: generateSkuFromParts(title || 'ITEM', `P${prev.length + 1}`),
+        openingStock: '20',
         batchCode: '',
       },
     ]);
@@ -259,8 +225,8 @@ export function ProductEditorWorkspace({
         ...base,
         id: undefined,
         label: combo,
-        sku: isCreate ? '' : generateSkuFromParts(title || 'ITEM', combo),
-        openingStock: isCreate ? '0' : base.openingStock || '20',
+        sku: generateSkuFromParts(title || 'ITEM', combo),
+        openingStock: base.openingStock || '20',
         batchCode: '',
       };
     });
@@ -382,11 +348,9 @@ export function ProductEditorWorkspace({
   // Computed pricing savings preview for the primary variant
   const primarySaleNum = Number(primaryVariant.salePriceRupees) || 0;
   const primaryMrpNum = Number(primaryVariant.mrpRupees) || 0;
-  const salePaise = parseEditorPricePaise(primaryVariant.salePriceRupees);
-  const mrpPaise = parseEditorPricePaise(primaryVariant.mrpRupees);
-  const savingsPaise = salePaise !== null && mrpPaise !== null ? Math.max(0, mrpPaise - salePaise) : 0;
+  const savingsRupees = Math.max(0, primaryMrpNum - primarySaleNum);
   const savingsPct =
-    mrpPaise !== null ? Math.round((savingsPaise * 100) / mrpPaise) : 0;
+    primaryMrpNum > 0 && savingsRupees > 0 ? Math.round((savingsRupees / primaryMrpNum) * 100) : 0;
 
   // Section completion indicators for the Left Sidebar
   const sectionCompletion = useMemo<Record<EditorSectionId, 'done' | 'todo' | 'optional'>>(() => {
@@ -466,45 +430,27 @@ export function ProductEditorWorkspace({
     setSuccessBanner(null);
     setFieldErrors({});
 
-    const createPacks = isCreate ? validateCreatePacks(title, variants) : null;
+    // Friendly client-side pre-check so the user gets immediate, clear guidance
     const localErrs: Record<string, string> = {};
     if (title.trim().length < 3) localErrs.title = 'Enter a product name (at least 3 letters).';
     if (descriptionMd.trim().length < 10)
       localErrs.description_md = 'Write at least one short sentence describing this product.';
     if (!categoryId) localErrs.category_id = 'Choose a product category.';
-    if (isCreate && role === 'admin' && !vendorId) localErrs.vendor_id = 'Choose a village producer.';
     if (ingredients.trim().length < 2)
       localErrs.ingredients = 'List the main ingredients (e.g. 100% A2 Cow Milk).';
-    if (createPacks) {
-      if (villageOrigin.trim().length < 2 || stateOrigin.trim().length < 2) {
-        localErrs.village_origin = role === 'admin'
-          ? 'Enter the village and state of origin.'
-          : 'Your producer profile is missing its village or state. Contact First Rain Farms to update it.';
-      }
-      Object.assign(localErrs, createPacks.errors);
-    } else {
-      if (primarySaleNum <= 0)
-        localErrs['variants.0.sale_price_rupees'] = 'Enter a selling price greater than ₹0.';
-      if (primaryMrpNum < primarySaleNum)
-        localErrs['variants.0.sale_price_rupees'] =
-          'Selling price cannot be higher than the Original Price (MRP).';
-      if (!primaryVariant.sku.trim())
-        localErrs['variants.0.sku'] = 'Enter a short product code (or click Auto-Generate).';
-    }
-
-    function showFieldErrors(errors: Record<string, string>) {
-      setFieldErrors(errors);
-      const firstField = Object.keys(errors)[0];
-      if (!firstField) return;
-      const section = isCreate
-        ? createSectionForField(firstField, hasVariations)
-        : findSectionForField(firstField);
-      selectSection(section);
-    }
+    if (primarySaleNum <= 0)
+      localErrs['variants.0.sale_price_rupees'] = 'Enter a selling price greater than ₹0.';
+    if (primaryMrpNum < primarySaleNum)
+      localErrs['variants.0.sale_price_rupees'] =
+        'Selling price cannot be higher than the Original Price (MRP).';
+    if (!primaryVariant.sku.trim())
+      localErrs['variants.0.sku'] = 'Enter a short product code (or click Auto-Generate).';
 
     if (Object.keys(localErrs).length > 0) {
-      setErrorBanner(Object.values(localErrs)[0]!);
-      showFieldErrors(localErrs);
+      setFieldErrors(localErrs);
+      const firstKey = Object.keys(localErrs)[0]!;
+      setErrorBanner(localErrs[firstKey]!);
+      setActiveSection(findSectionForField(firstKey));
       return;
     }
 
@@ -534,36 +480,29 @@ export function ProductEditorWorkspace({
         restricted_country_codes: restrictedCodes,
         image_urls: images,
         intent,
-        variants: variants.map((v, index) => {
-          const pack = createPacks?.packs[index];
-          return {
-            id: v.id,
-            label: v.label.trim() || 'Standard Pack',
-            sku: pack?.sku ?? v.sku.trim().toUpperCase(),
-            packaging_type: v.packagingType,
-            image_url: v.imageUrl.trim() || images[0] || null,
-            is_trial_size: v.isTrialSize,
-            mrp_rupees: pack
-              ? (pack.mrpPaise === null ? null : pack.mrpPaise / 100)
-              : Number(v.mrpRupees) || Number(v.salePriceRupees) || 1,
-            sale_price_rupees: pack
-              ? (pack.salePaise === null ? null : pack.salePaise / 100)
-              : Number(v.salePriceRupees) || 1,
-            hsn_code: v.hsnCode.trim() || '0910',
-            gst_rate_bps: v.gstRateBps,
-            net_weight_grams: Math.max(10, Number(v.netWeightGrams) || 500),
-            gross_weight_grams: Math.max(10, Number(v.grossWeightGrams) || 600),
-            length_cm: Math.max(2, Number(v.lengthCm) || 12),
-            width_cm: Math.max(2, Number(v.widthCm) || 12),
-            height_cm: Math.max(2, Number(v.heightCm) || 16),
-            shipping_profile_id: v.shippingProfileId || shippingProfiles[0]?.id,
-            is_active: v.isActive,
-            opening_stock: pack?.stock ?? (trackStock ? Math.max(0, Number(v.openingStock) || 0) : 0),
-            batch_code: v.batchCode.trim() || undefined,
-            harvest_date: v.harvestDate || undefined,
-            expiry_date: v.expiryDate || undefined,
-          };
-        }),
+        variants: variants.map((v) => ({
+          id: v.id,
+          label: v.label.trim() || 'Standard Pack',
+          sku: v.sku.trim().toUpperCase(),
+          packaging_type: v.packagingType,
+          image_url: v.imageUrl.trim() || images[0] || null,
+          is_trial_size: v.isTrialSize,
+          mrp_rupees: Number(v.mrpRupees) || Number(v.salePriceRupees) || 1,
+          sale_price_rupees: Number(v.salePriceRupees) || 1,
+          hsn_code: v.hsnCode.trim() || '0910',
+          gst_rate_bps: v.gstRateBps,
+          net_weight_grams: Math.max(10, Number(v.netWeightGrams) || 500),
+          gross_weight_grams: Math.max(10, Number(v.grossWeightGrams) || 600),
+          length_cm: Math.max(2, Number(v.lengthCm) || 12),
+          width_cm: Math.max(2, Number(v.widthCm) || 12),
+          height_cm: Math.max(2, Number(v.heightCm) || 16),
+          shipping_profile_id: v.shippingProfileId || shippingProfiles[0]?.id,
+          is_active: v.isActive,
+          opening_stock: trackStock ? Math.max(0, Number(v.openingStock) || 0) : 0,
+          batch_code: v.batchCode.trim() || undefined,
+          harvest_date: v.harvestDate || undefined,
+          expiry_date: v.expiryDate || undefined,
+        })),
       };
 
       const endpoint =
@@ -587,7 +526,11 @@ export function ProductEditorWorkspace({
 
       if (!res.ok || !json.ok || !json.product) {
         setErrorBanner(json.error ?? 'Could not save product. Please check your entries.');
-        if (json.fieldErrors) showFieldErrors(json.fieldErrors);
+        if (json.fieldErrors) {
+          setFieldErrors(json.fieldErrors);
+          const firstField = Object.keys(json.fieldErrors)[0];
+          if (firstField) setActiveSection(findSectionForField(firstField));
+        }
         return;
       }
 
@@ -618,12 +561,10 @@ export function ProductEditorWorkspace({
     }
   }
 
-  const orderedSections = isCreate ? CREATE_STEPS : EDITOR_SECTIONS;
-  const activeIndex = orderedSections.findIndex((s) => s.id === activeSection);
-  const prevSection = activeIndex > 0 ? orderedSections[activeIndex - 1] : null;
-  const nextSection = activeIndex >= 0 ? orderedSections[activeIndex + 1] : null;
-  const createSectionErrors = isCreate ? Object.entries(fieldErrors)
-    .filter(([path]) => createSectionForField(path, hasVariations) === activeSection) : [];
+  const activeIndex = EDITOR_SECTIONS.findIndex((s) => s.id === activeSection);
+  const prevSection = activeIndex > 0 ? EDITOR_SECTIONS[activeIndex - 1] : null;
+  const nextSection =
+    activeIndex < EDITOR_SECTIONS.length - 1 ? EDITOR_SECTIONS[activeIndex + 1] : null;
 
   const filteredLibrary = availableMedia.filter(
     (m) =>
@@ -670,9 +611,7 @@ export function ProductEditorWorkspace({
       {/* Inline Feedback Banners */}
       {errorBanner && (
         <div
-          ref={errorRef}
           role="alert"
-          tabIndex={isCreate ? -1 : undefined}
           className="flex items-start gap-2.5 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-900"
         >
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" />
@@ -689,63 +628,8 @@ export function ProductEditorWorkspace({
         </div>
       )}
 
-      {isCreate && (
-        <nav aria-label="Product setup" className="space-y-2 rounded-xl border border-frf-forest/12 bg-white p-3">
-          <p className="text-xs font-semibold text-frf-forest">
-            {isCreateStep ? `Step ${activeIndex + 1} of ${CREATE_STEPS.length} · ${CREATE_STEPS[activeIndex]?.label}` : 'Optional settings'}
-          </p>
-          <div className="flex flex-wrap gap-1.5">
-            {CREATE_STEPS.map((step, index) => (
-              <button
-                key={step.id}
-                type="button"
-                aria-current={activeSection === step.id ? 'step' : undefined}
-                onClick={() => goToSection(step.id)}
-                className={`min-h-11 rounded-lg border px-3 text-xs font-semibold ${
-                  activeSection === step.id
-                    ? 'border-frf-forest bg-frf-forest text-frf-cream'
-                    : 'border-frf-forest/15 text-frf-forest hover:bg-frf-cream'
-                }`}
-              >
-                {index + 1}. {step.id === 'media' ? 'Photos' : step.label}
-              </button>
-            ))}
-          </div>
-          <button
-            type="button"
-            aria-expanded={showMoreSections}
-            onClick={() => {
-              if (showMoreSections && !isCreateStep) goToSection(lastCreateStep.current);
-              setShowMoreSections(!showMoreSections);
-            }}
-            className="min-h-11 rounded-lg px-2 text-left text-xs font-semibold text-frf-terracotta hover:underline"
-          >
-            {showMoreSections ? 'Hide optional settings' : 'More settings: variations, stock, SEO and advanced'}
-          </button>
-          {showMoreSections && (
-            <div className="flex flex-wrap gap-1.5">
-              {CREATE_OPTIONAL_SECTIONS.map((section) => (
-                <button
-                  key={section.id}
-                  type="button"
-                  aria-current={activeSection === section.id ? 'step' : undefined}
-                  onClick={() => goToSection(section.id)}
-                  className={`min-h-11 rounded-lg border px-3 text-xs font-semibold ${
-                    activeSection === section.id
-                      ? 'border-frf-forest bg-frf-forest text-frf-cream'
-                      : 'border-frf-forest/15 text-frf-forest hover:bg-frf-cream'
-                  }`}
-                >
-                  {section.label}
-                </button>
-              ))}
-            </div>
-          )}
-        </nav>
-      )}
-
       {/* Mobile Section Strip (< lg) */}
-      {!isCreate && <div className="flex gap-1.5 overflow-x-auto pb-1 lg:hidden">
+      <div className="flex gap-1.5 overflow-x-auto pb-1 lg:hidden">
         {EDITOR_SECTIONS.map((sec) => {
           const isCurrent = sec.id === activeSection;
           const state = sectionCompletion[sec.id];
@@ -767,14 +651,12 @@ export function ProductEditorWorkspace({
             </button>
           );
         })}
-      </div>}
+      </div>
 
       {/* THREE-COLUMN WORDPRESS-INSPIRED LAYOUT */}
-      <div className={`grid items-start gap-5 ${
-        isCreate ? 'lg:grid-cols-[minmax(0,1fr)_280px]' : 'lg:grid-cols-[220px_minmax(0,1fr)_280px]'
-      }`}>
+      <div className="grid items-start gap-5 lg:grid-cols-[220px_minmax(0,1fr)_280px]">
         {/* COLUMN 1 — Persistent Left Section Navigation */}
-        {!isCreate && <aside className="hidden lg:sticky lg:top-16 lg:block">
+        <aside className="hidden lg:sticky lg:top-16 lg:block">
           <div className="overflow-hidden rounded-xl border border-frf-forest/12 bg-white shadow-2xs">
             <div className="border-b border-frf-forest/10 bg-frf-cream/45 px-3.5 py-2.5">
               <p className="text-[11px] font-bold uppercase tracking-wider text-frf-forest/65">
@@ -840,25 +722,10 @@ export function ProductEditorWorkspace({
               })}
             </nav>
           </div>
-        </aside>}
+        </aside>
 
         {/* COLUMN 2 — Spacious Central Editing Workspace */}
-        <section
-          ref={sectionRef}
-          aria-label={EDITOR_SECTIONS.find((section) => section.id === activeSection)?.label}
-          tabIndex={isCreate ? -1 : undefined}
-          className="min-w-0 scroll-mt-20 rounded-xl border border-frf-forest/12 bg-white shadow-2xs"
-        >
-          {createSectionErrors.length > 0 && (
-            <ul className="mx-5 mt-5 list-disc space-y-1 rounded-lg bg-rose-50 py-3 pl-7 pr-3 text-xs text-rose-900">
-              {createSectionErrors.map(([path, message]) => {
-                const pack = /^variants\.(\d+)\./.exec(path);
-                return (
-                  <li key={path}>{pack && hasVariations ? `Pack ${Number(pack[1]) + 1}: ` : ''}{message}</li>
-                );
-              })}
-            </ul>
-          )}
+        <section className="min-w-0 rounded-xl border border-frf-forest/12 bg-white shadow-2xs">
           {/* Section 1: General */}
           {activeSection === 'general' && (
             <div className="space-y-5 p-5 sm:p-6">
@@ -872,12 +739,11 @@ export function ProductEditorWorkspace({
 
               <div className="space-y-4 text-xs">
                 <div>
-                  <label htmlFor="product-editor-title" className="mb-1 flex items-center justify-between font-semibold text-frf-forest">
+                  <label className="mb-1 flex items-center justify-between font-semibold text-frf-forest">
                     <span>Product Name *</span>
                     <span className="font-normal text-frf-forest/50">Required</span>
                   </label>
                   <input
-                    id="product-editor-title"
                     type="text"
                     value={title}
                     onChange={(e) => handleTitleChange(e.target.value)}
@@ -886,7 +752,7 @@ export function ProductEditorWorkspace({
                       fieldErrors.title ? 'border-rose-500 bg-rose-50/40' : 'border-frf-forest/20'
                     }`}
                   />
-                  {!isCreate && fieldErrors.title ? (
+                  {fieldErrors.title ? (
                     <p className="mt-1 text-rose-700">{fieldErrors.title}</p>
                   ) : (
                     <p className="mt-1 text-frf-forest/55">
@@ -916,12 +782,11 @@ export function ProductEditorWorkspace({
                 </div>
 
                 <div>
-                  <label htmlFor="product-editor-description" className="mb-1 flex items-center justify-between font-semibold text-frf-forest">
+                  <label className="mb-1 flex items-center justify-between font-semibold text-frf-forest">
                     <span>Full Product Description *</span>
                     <span className="font-normal text-frf-forest/50">Required</span>
                   </label>
                   <textarea
-                    id="product-editor-description"
                     rows={5}
                     value={descriptionMd}
                     onChange={(e) => {
@@ -935,26 +800,24 @@ export function ProductEditorWorkspace({
                         : 'border-frf-forest/20'
                     }`}
                   />
-                  {!isCreate && fieldErrors.description_md && (
+                  {fieldErrors.description_md && (
                     <p className="mt-1 text-rose-700">{fieldErrors.description_md}</p>
                   )}
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <label htmlFor="product-editor-category" className="mb-1 block font-semibold text-frf-forest">
+                    <label className="mb-1 block font-semibold text-frf-forest">
                       Product Category *
                     </label>
                     <select
-                      id="product-editor-category"
                       value={categoryId}
                       onChange={(e) => {
                         setCategoryId(e.target.value);
                         markDirty();
                       }}
-                      className="h-11 w-full rounded-lg border border-frf-forest/20 bg-white px-3"
+                      className="h-10 w-full rounded-lg border border-frf-forest/20 bg-white px-3"
                     >
-                      {isCreate && <option value="" disabled>Choose a category</option>}
                       {categories.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name}
@@ -963,36 +826,7 @@ export function ProductEditorWorkspace({
                     </select>
                   </div>
 
-                  {role === 'admin' && (
-                    <div>
-                      <label htmlFor="product-editor-producer" className="mb-1 block font-semibold text-frf-forest">
-                        Village Producer *
-                      </label>
-                      <select
-                        id="product-editor-producer"
-                        value={vendorId}
-                        onChange={(e) => {
-                          const producer = vendors.find((vendor) => vendor.id === e.target.value);
-                          if (!producer) return;
-                          setVendorId(producer.id);
-                          if (producer.village) setVillageOrigin(producer.village);
-                          if (producer.state) setStateOrigin(producer.state);
-                          markDirty();
-                        }}
-                        className="h-11 w-full rounded-lg border border-frf-forest/20 bg-white px-3"
-                      >
-                        <option value="" disabled>Choose a producer</option>
-                        {vendors.map((vendor) => <option key={vendor.id} value={vendor.id}>{vendor.name}</option>)}
-                      </select>
-                      <p className="mt-1 text-frf-forest/55">Changing the producer fills in its village and state.</p>
-                    </div>
-                  )}
-                  {role === 'vendor' && vendorDisplayName && (
-                    <p className="self-end text-frf-forest/65">
-                      Listed under <span className="font-semibold text-frf-forest">{vendorDisplayName}</span>
-                    </p>
-                  )}
-                  {!isCreate && <div>
+                  <div>
                     <label className="mb-1 block font-semibold text-frf-forest">Product Type</label>
                     <div className="grid grid-cols-2 gap-2">
                       <button
@@ -1031,7 +865,7 @@ export function ProductEditorWorkspace({
                         </span>
                       </button>
                     </div>
-                  </div>}
+                  </div>
                 </div>
               </div>
             </div>
@@ -1068,7 +902,7 @@ export function ProductEditorWorkspace({
                         : 'border-frf-forest/20'
                     }`}
                   />
-                  {!isCreate && fieldErrors.ingredients && (
+                  {fieldErrors.ingredients && (
                     <p className="mt-1 text-rose-700">{fieldErrors.ingredients}</p>
                   )}
                 </div>
@@ -1278,13 +1112,13 @@ export function ProductEditorWorkspace({
               </div>
 
               {/* Paste Image URL / Path */}
-              <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="flex items-center gap-2 text-xs">
                 <input
                   type="text"
                   value={customImageUrl}
                   onChange={(e) => setCustomImageUrl(e.target.value)}
                   placeholder="Or paste an image URL / path (e.g. /products/cow-ghee-500ml.webp)"
-                  className="h-11 min-w-0 flex-1 rounded-lg border border-frf-forest/20 px-3"
+                  className="h-9 flex-1 rounded-lg border border-frf-forest/20 px-3"
                 />
                 <button
                   type="button"
@@ -1292,7 +1126,7 @@ export function ProductEditorWorkspace({
                     addImageUrl(customImageUrl);
                     setCustomImageUrl('');
                   }}
-                  className="h-11 rounded-lg border border-frf-forest/25 bg-white px-3.5 font-semibold text-frf-forest hover:bg-frf-cream"
+                  className="h-9 rounded-lg border border-frf-forest/25 bg-white px-3.5 font-semibold text-frf-forest hover:bg-frf-cream"
                 >
                   Add Link
                 </button>
@@ -1368,7 +1202,7 @@ export function ProductEditorWorkspace({
                   variation&apos;s price in{' '}
                   <button
                     type="button"
-                    onClick={() => goToSection('variations')}
+                    onClick={() => setActiveSection('variations')}
                     className="font-bold text-frf-terracotta underline"
                   >
                     Options &amp; Variations
@@ -1379,16 +1213,14 @@ export function ProductEditorWorkspace({
 
               <div className="grid gap-4 text-xs sm:grid-cols-2">
                 <div>
-                  <label htmlFor="product-editor-sale-price" className="mb-1 flex items-center justify-between font-semibold text-frf-forest">
+                  <label className="mb-1 flex items-center justify-between font-semibold text-frf-forest">
                     <span>Selling Price (₹) *</span>
                     <span className="font-normal text-frf-forest/50">What customer pays</span>
                   </label>
                   <input
-                    id="product-editor-sale-price"
                     type="number"
-                    min={isCreate ? '0.01' : '1'}
-                    step={isCreate ? '0.01' : '1'}
-                    inputMode="decimal"
+                    min={1}
+                    step="1"
                     value={primaryVariant.salePriceRupees}
                     onChange={(e) => updatePrimaryVariant({ salePriceRupees: e.target.value })}
                     placeholder="e.g. 899"
@@ -1398,7 +1230,7 @@ export function ProductEditorWorkspace({
                         : 'border-frf-forest/20'
                     }`}
                   />
-                  {!isCreate && fieldErrors['variants.0.sale_price_rupees'] && (
+                  {fieldErrors['variants.0.sale_price_rupees'] && (
                     <p className="mt-1 text-rose-700">
                       {fieldErrors['variants.0.sale_price_rupees']}
                     </p>
@@ -1406,30 +1238,26 @@ export function ProductEditorWorkspace({
                 </div>
 
                 <div>
-                  <label htmlFor="product-editor-mrp" className="mb-1 flex items-center justify-between font-semibold text-frf-forest">
-                    <span>Original Price / MRP (₹){!isCreate && ' *'}</span>
-                    {isCreate && <span className="font-normal text-frf-forest/50">Optional</span>}
+                  <label className="mb-1 flex items-center justify-between font-semibold text-frf-forest">
+                    <span>Original Price / MRP (₹) *</span>
+                    <span className="font-normal text-frf-forest/50">Optional discount anchor</span>
                   </label>
                   <input
-                    id="product-editor-mrp"
                     type="number"
-                    min={isCreate ? '0.01' : '1'}
-                    step={isCreate ? '0.01' : '1'}
-                    inputMode="decimal"
+                    min={1}
+                    step="1"
                     value={primaryVariant.mrpRupees}
                     onChange={(e) => updatePrimaryVariant({ mrpRupees: e.target.value })}
                     placeholder="e.g. 999"
                     className="h-11 w-full rounded-lg border border-frf-forest/20 px-3 font-mono text-base"
                   />
-                  {savingsPaise > 0 ? (
+                  {savingsRupees > 0 ? (
                     <p className="mt-1 font-semibold text-emerald-700">
-                      Customers save ₹{(savingsPaise / 100).toFixed(2)} ({savingsPct}% off)
+                      Customers save ₹{savingsRupees} ({savingsPct}% off)
                     </p>
                   ) : (
                     <p className="mt-1 text-frf-forest/55">
-                      {isCreate
-                        ? 'Leave blank to use the selling price as MRP.'
-                        : 'Set higher than Selling Price to display a discount badge.'}
+                      Set higher than Selling Price to display a discount badge.
                     </p>
                   )}
                 </div>
@@ -1493,11 +1321,6 @@ export function ProductEditorWorkspace({
                   </div>
                 )}
               </div>
-              {isCreate && !hasVariations && (
-                <button type="button" onClick={() => goToSection('variations')} className="min-h-11 text-xs font-semibold text-frf-terracotta hover:underline">
-                  Selling more than one pack size? Set up variations
-                </button>
-              )}
             </div>
           )}
 
@@ -1518,16 +1341,13 @@ export function ProductEditorWorkspace({
                   <input
                     type="checkbox"
                     checked={hasVariations}
-                    disabled={isCreate && variants.length > 1}
                     onChange={(e) => {
                       setHasVariations(e.target.checked);
                       markDirty();
                     }}
                     className="h-4 w-4 accent-frf-forest"
                   />
-                  {isCreate && variants.length > 1
-                    ? 'Remove extra packs to switch back to one pack'
-                    : 'This product has multiple options'}
+                  This product has multiple options
                 </label>
               </div>
 
@@ -1639,12 +1459,11 @@ export function ProductEditorWorkspace({
                           </div>
                           <div>
                             <label className="mb-0.5 block text-[10px] font-semibold text-frf-forest/70">
-                              SKU {isCreate ? '(optional)' : '*'}
+                              Product Code (SKU) *
                             </label>
                             <input
                               type="text"
                               value={v.sku}
-                              placeholder={isCreate && title.trim() ? generateSkuFromParts(title, v.label) : undefined}
                               onChange={(e) => updateVariant(idx, { sku: e.target.value })}
                               className="h-9 w-full rounded-lg border border-frf-forest/20 px-2 font-mono uppercase"
                             />
@@ -1655,9 +1474,7 @@ export function ProductEditorWorkspace({
                             </label>
                             <input
                               type="number"
-                              min={isCreate ? '0.01' : '1'}
-                              step={isCreate ? '0.01' : undefined}
-                              inputMode="decimal"
+                              min={1}
                               value={v.salePriceRupees}
                               onChange={(e) =>
                                 updateVariant(idx, { salePriceRupees: e.target.value })
@@ -1667,13 +1484,11 @@ export function ProductEditorWorkspace({
                           </div>
                           <div>
                             <label className="mb-0.5 block text-[10px] font-semibold text-frf-forest/70">
-                              MRP ₹ {isCreate ? '(optional)' : '*'}
+                              Original ₹ *
                             </label>
                             <input
                               type="number"
-                              min={isCreate ? '0.01' : '1'}
-                              step={isCreate ? '0.01' : undefined}
-                              inputMode="decimal"
+                              min={1}
                               value={v.mrpRupees}
                               onChange={(e) => updateVariant(idx, { mrpRupees: e.target.value })}
                               className="h-9 w-full rounded-lg border border-frf-forest/20 px-2 font-mono"
@@ -1736,7 +1551,7 @@ export function ProductEditorWorkspace({
                     batches are automatically sold first (FEFO).
                   </p>
                 </div>
-                {!isCreate && <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-frf-forest/20 bg-frf-cream/50 px-3 py-2 text-xs font-semibold text-frf-forest">
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-frf-forest/20 bg-frf-cream/50 px-3 py-2 text-xs font-semibold text-frf-forest">
                   <input
                     type="checkbox"
                     checked={trackStock}
@@ -1747,21 +1562,21 @@ export function ProductEditorWorkspace({
                     className="h-4 w-4 accent-frf-forest"
                   />
                   Track Stock
-                </label>}
+                </label>
               </div>
 
               <div className="grid gap-4 text-xs sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block font-semibold text-frf-forest">
-                    Product Code (SKU) {isCreate ? '(optional)' : '*'}
+                    Product Code (SKU) *
                   </label>
                   <div className="flex gap-1.5">
                     <input
                       type="text"
                       value={primaryVariant.sku}
                       onChange={(e) => updatePrimaryVariant({ sku: e.target.value })}
-                      placeholder={isCreate && title.trim() ? generateSkuFromParts(title, primaryVariant.label) : 'e.g. FRF-GHEE-500ML'}
-                      className={`h-11 min-w-0 flex-1 rounded-lg border px-3 font-mono uppercase ${
+                      placeholder="e.g. FRF-GHEE-500ML"
+                      className={`h-10 flex-1 rounded-lg border px-3 font-mono uppercase ${
                         fieldErrors['variants.0.sku']
                           ? 'border-rose-500 bg-rose-50/40'
                           : 'border-frf-forest/20'
@@ -1774,22 +1589,20 @@ export function ProductEditorWorkspace({
                           sku: generateSkuFromParts(title || 'PROD', primaryVariant.label),
                         })
                       }
-                      className="h-11 rounded-lg border border-frf-forest/20 bg-frf-cream/60 px-3 font-semibold text-frf-forest hover:bg-frf-cream"
+                      className="h-10 rounded-lg border border-frf-forest/20 bg-frf-cream/60 px-3 font-semibold text-frf-forest hover:bg-frf-cream"
                     >
                       Auto
                     </button>
                   </div>
                   <p className="mt-1 text-frf-forest/55">
-                    {isCreate
-                      ? 'Leave blank to generate a code from the product name and pack size.'
-                      : 'A unique short code used on packing slips and invoices.'}
+                    A unique short code used on packing slips and invoices.
                   </p>
                 </div>
 
                 {trackStock && mode === 'create' && (
                   <div>
                     <label className="mb-1 block font-semibold text-frf-forest">
-                      Starting Stock Quantity
+                      Starting Stock Quantity *
                     </label>
                     <input
                       type="number"
@@ -1799,7 +1612,7 @@ export function ProductEditorWorkspace({
                       className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 font-mono"
                     />
                     <p className="mt-1 text-frf-forest/55">
-                      Leave at zero if no packs are ready to sell.
+                      How many jars/packs are ready to sell right now.
                     </p>
                   </div>
                 )}
@@ -1819,7 +1632,7 @@ export function ProductEditorWorkspace({
                         className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 font-mono uppercase"
                       />
                     </div>
-                    <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="grid grid-cols-2 gap-2">
                       <div>
                         <label className="mb-1 block font-semibold text-frf-forest">
                           Harvest / Packed Date
@@ -1841,7 +1654,6 @@ export function ProductEditorWorkspace({
                           onChange={(e) => updatePrimaryVariant({ expiryDate: e.target.value })}
                           className="h-10 w-full rounded-lg border border-frf-forest/20 px-2.5"
                         />
-                        <p className="mt-1 text-frf-forest/55">If blank, calculated from the harvest date and shelf life.</p>
                       </div>
                     </div>
                   </>
@@ -2180,16 +1992,11 @@ export function ProductEditorWorkspace({
 
           {/* Section Stepper Footer */}
           <div className="flex items-center justify-between border-t border-frf-forest/10 bg-frf-cream/25 px-5 py-3 text-xs">
-            {isCreate && !isCreateStep ? (
-              <button type="button" onClick={() => goToSection(lastCreateStep.current)} className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-frf-forest hover:text-frf-terracotta">
-                <ArrowLeft className="h-3.5 w-3.5" />
-                Back to product setup
-              </button>
-            ) : prevSection ? (
+            {prevSection ? (
               <button
                 type="button"
-                onClick={() => goToSection(prevSection.id)}
-                className="inline-flex min-h-11 items-center gap-1.5 font-semibold text-frf-forest hover:text-frf-terracotta"
+                onClick={() => setActiveSection(prevSection.id)}
+                className="inline-flex items-center gap-1.5 font-semibold text-frf-forest hover:text-frf-terracotta"
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 {prevSection.label}
@@ -2200,19 +2007,19 @@ export function ProductEditorWorkspace({
             {nextSection ? (
               <button
                 type="button"
-                onClick={() => goToSection(nextSection.id)}
-                className="inline-flex min-h-11 items-center gap-1.5 text-right font-semibold text-frf-forest hover:text-frf-terracotta"
+                onClick={() => setActiveSection(nextSection.id)}
+                className="inline-flex items-center gap-1.5 font-semibold text-frf-forest hover:text-frf-terracotta"
               >
-                Next: {isCreate && nextSection.id === 'media' ? 'Photos' : nextSection.label}
+                Next: {nextSection.label}
                 <ArrowRight className="h-3.5 w-3.5" />
               </button>
-            ) : !isCreate ? (
+            ) : (
               <span className="text-frf-forest/55">All sections reviewed</span>
-            ) : null}
+            )}
           </div>
         </section>
 
-        {/* COLUMN 3 — Sticky Right Sidebar: Publish & Checklist */}
+        {/* COLUMN 3 — Sticky Right Sidebar: Publish, Organization & Checklist */}
         <aside className="space-y-4 lg:sticky lg:top-16">
           {/* Panel 1: Publish */}
           <div className="rounded-xl border border-frf-forest/12 bg-white p-4 shadow-2xs">
@@ -2252,11 +2059,11 @@ export function ProductEditorWorkspace({
               {canPublishDirectly ? (
                 <button
                   type="button"
-                  disabled={savingIntent !== null || uploadingMedia}
+                  disabled={savingIntent !== null}
                   onClick={() =>
                     void submitProduct(mode === 'edit' ? approvalStatus : 'APPROVED')
                   }
-                  className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-frf-forest px-4 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta disabled:opacity-50"
+                  className="flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-frf-forest px-4 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta disabled:opacity-50"
                 >
                   {savingIntent === 'APPROVED' || (mode === 'edit' && savingIntent === approvalStatus) ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -2266,9 +2073,9 @@ export function ProductEditorWorkspace({
               ) : (
                 <button
                   type="button"
-                  disabled={savingIntent !== null || uploadingMedia}
+                  disabled={savingIntent !== null}
                   onClick={() => void submitProduct('PENDING_REVIEW')}
-                  className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg bg-frf-forest px-4 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta disabled:opacity-50"
+                  className="flex h-10 w-full items-center justify-center gap-1.5 rounded-lg bg-frf-forest px-4 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta disabled:opacity-50"
                 >
                   {savingIntent === 'PENDING_REVIEW' && (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -2280,9 +2087,9 @@ export function ProductEditorWorkspace({
               {/* Secondary Draft Action */}
               <button
                 type="button"
-                disabled={savingIntent !== null || uploadingMedia}
+                disabled={savingIntent !== null}
                 onClick={() => void submitProduct('DRAFT')}
-                className="flex min-h-11 w-full items-center justify-center gap-1.5 rounded-lg border border-frf-forest/20 bg-white px-4 text-xs font-semibold text-frf-forest hover:bg-frf-cream disabled:opacity-50"
+                className="flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border border-frf-forest/20 bg-white px-4 text-xs font-semibold text-frf-forest hover:bg-frf-cream disabled:opacity-50"
               >
                 {savingIntent === 'DRAFT' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Save as Draft
@@ -2294,16 +2101,76 @@ export function ProductEditorWorkspace({
                   the storefront.
                 </p>
               )}
-              {isCreate && (
-                <p className="text-[11px] leading-relaxed text-frf-forest/60">
-                  All save actions require the core product and pack details. A draft stays hidden.
-                </p>
-              )}
+            </div>
+          </div>
+
+          {/* Panel 2: Product Organization */}
+          <div className="rounded-xl border border-frf-forest/12 bg-white p-4 text-xs shadow-2xs">
+            <h3 className="border-b border-frf-forest/10 pb-2.5 font-heading text-xs font-bold uppercase tracking-wider text-frf-forest">
+              Organization
+            </h3>
+            <div className="mt-3 space-y-3">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-frf-forest/75">
+                  Product Category
+                </label>
+                <select
+                  value={categoryId}
+                  onChange={(e) => {
+                    setCategoryId(e.target.value);
+                    markDirty();
+                  }}
+                  className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-2.5"
+                >
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-frf-forest/75">
+                  Village Producer
+                </label>
+                {role === 'admin' ? (
+                  <select
+                    value={vendorId}
+                    onChange={(e) => {
+                      setVendorId(e.target.value);
+                      markDirty();
+                    }}
+                    className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-2.5"
+                  >
+                    {vendors.map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.name}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p className="rounded-lg bg-frf-cream/55 px-2.5 py-2 font-semibold text-frf-forest">
+                    {vendorDisplayName ?? 'Your Village Farm'}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center justify-between border-t border-frf-forest/8 pt-2.5 text-[11px]">
+                <span className="text-frf-forest/65">Shipping Reach</span>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('shipping')}
+                  className="font-semibold text-frf-forest hover:text-frf-terracotta"
+                >
+                  {isExportEligible ? 'India + Global Export' : 'India Only'}
+                </button>
+              </div>
             </div>
           </div>
 
           {/* Panel 3: Readiness Checklist */}
-          {!isCreate && <div className="rounded-xl border border-frf-forest/12 bg-white p-4 text-xs shadow-2xs">
+          <div className="rounded-xl border border-frf-forest/12 bg-white p-4 text-xs shadow-2xs">
             <div className="flex items-center justify-between border-b border-frf-forest/10 pb-2">
               <h3 className="font-heading text-xs font-bold uppercase tracking-wider text-frf-forest">
                 Readiness
@@ -2336,7 +2203,7 @@ export function ProductEditorWorkspace({
                 </li>
               ))}
             </ul>
-          </div>}
+          </div>
         </aside>
       </div>
     </div>
