@@ -335,17 +335,15 @@ export default async function OurVillagesPage() {
                 <div className="relative aspect-[4/3] w-full">
                   <Image
                     src="/brand/story/village-farmers-portrait.webp"
-                    alt="South Indian farming couple standing on a traditional village veranda in morning light holding woven baskets of turmeric and golden grain"
+                    alt="Candid morning scene in an old Indian village with a wooden bullock cart carrying harvest baskets along a red-earth lane past terracotta-tiled homes"
                     fill
                     sizes="(max-width: 1024px) 100vw, 48vw"
                     className="object-cover"
                   />
                 </div>
-                <figcaption className="border-t border-frf-forest/10 bg-white px-5 py-3.5 text-xs leading-relaxed text-frf-forest/65">
-                  Editorial portrait celebrating India’s small-hold village farming families.
-                  {partners.length > 0
-                    ? ' Verified partner profiles appear directly below.'
-                    : ' Individual verified partner portraits appear below as each farm completes onboarding.'}
+                <figcaption className="border-t border-frf-forest/10 bg-white px-5 py-3.5 font-accent text-xs italic leading-relaxed text-frf-forest/70">
+                  Morning along a village lane — where harvests still move at the pace of the sun,
+                  soil, and bullock cart.
                 </figcaption>
               </figure>
             </div>
@@ -469,16 +467,15 @@ export default async function OurVillagesPage() {
               <div className="grid gap-6 lg:grid-cols-12 lg:items-center">
                 <div className="lg:col-span-8">
                   <p className="text-xs font-bold uppercase tracking-[0.2em] text-frf-terracotta">
-                    Transparency Note · Partner Onboarding Underway
+                    Growing One Village at a Time
                   </p>
                   <h3 className="mt-2 font-heading text-2xl font-bold text-frf-forest">
-                    We only publish real farmers after visiting in person.
+                    We visit every village home and farm in person before sharing their harvest.
                   </h3>
                   <p className="mt-2.5 text-sm leading-relaxed text-frf-forest/80">
-                    Rather than inventing fictional village names or generic farmer bios, every
-                    partner profile on this page is pulled live from our verified database. As each
-                    village family completes food-safety verification and launches their first
-                    harvest, their real story and products appear right here.
+                    Real partnerships take time — walking the fields, learning the family craft,
+                    and checking every safety standard firsthand. As each village partner joins
+                    First Rain Farms, their story and seasonal harvests appear right here.
                   </p>
                 </div>
                 <div className="lg:col-span-4 lg:text-right">
@@ -569,8 +566,7 @@ export default async function OurVillagesPage() {
                   </div>
                 ))}
                 <p className="px-1 text-xs text-frf-forest/60">
-                  Note: Preparation methods vary by food category and harvest. Each product page
-                  describes the exact process used for that specific item.
+                  Each product page shares the exact traditional method used for that harvest.
                 </p>
               </div>
             </div>

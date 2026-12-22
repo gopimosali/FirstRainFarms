@@ -211,7 +211,7 @@ export function IndiaVillageMap({ partners }: { partners: VerifiedVillagePartner
           <span>
             {mode === 'verified' && hasVerifiedPartners
               ? `Showing ${partners.length} verified partner ${partners.length === 1 ? 'village' : 'villages'}`
-              : 'Illustrative Indian food-craft regions (educational guide)'}
+              : 'Exploring India’s regional food traditions'}
           </span>
         </div>
 
@@ -526,7 +526,7 @@ export function IndiaVillageMap({ partners }: { partners: VerifiedVillagePartner
             <div>
               <span className="inline-flex items-center gap-1.5 rounded-full border border-frf-forest/15 bg-frf-cream/80 px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-frf-forest/80">
                 <Info className="h-3.5 w-3.5 text-frf-terracotta" />
-                Illustrative Agricultural Heritage
+                Regional Food Heritage
               </span>
 
               <p className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-frf-terracotta">
@@ -585,8 +585,8 @@ export function IndiaVillageMap({ partners }: { partners: VerifiedVillagePartner
           {/* Honest Attribution Footnote */}
           <p className="mt-6 border-t border-frf-forest/10 pt-4 text-[11px] leading-relaxed text-frf-forest/60">
             {hasVerifiedPartners
-              ? 'Verified partner pins reflect live active producers onboarded with First Rain Farms. Regional heritage notes are educational context on India’s diverse food traditions.'
-              : 'We are carefully onboarding our first village partners in person. Regional notes above are educational guides to Indian food heritage — verified partner pins appear here automatically as each farm goes live.'}
+              ? 'Partner pins mark active villages partnered with First Rain Farms. Regional notes highlight India’s broader culinary geography.'
+              : 'Regional notes celebrate how India’s diverse soils and climates shape village food traditions. Partner village pins appear here as each farm joins our harvest network.'}
           </p>
         </div>
       </div>

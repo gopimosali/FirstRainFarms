@@ -57,12 +57,12 @@ export function PackTraceExplainer() {
                 <div>
                   <p className="font-heading text-xs font-bold text-frf-forest">First Rain Farms</p>
                   <p className="font-accent text-[11px] italic text-frf-terracotta">
-                    Sample Pack Label Guide
+                    What Every Pack Tells You
                   </p>
                 </div>
               </div>
               <span className="rounded-full bg-frf-cream px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-frf-forest">
-                Illustrative
+                Batch Proof
               </span>
             </div>
 

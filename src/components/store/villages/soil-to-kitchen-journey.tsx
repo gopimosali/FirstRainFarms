@@ -42,7 +42,8 @@ const STAGES: JourneyStage[] = [
     whyItMatters:
       'Keeping harvests single-source means nothing gets diluted with lower-grade stock, and every jar can be traced back to where it actually grew.',
     image: '/brand/story/village-farmers-portrait.webp',
-    imageAlt: 'Indian village farming family holding woven baskets of fresh harvest in morning light',
+    imageAlt:
+      'Old Indian village morning with a wooden bullock cart carrying harvest baskets along a quiet dirt lane',
     caption: 'Direct relationships replace layers of anonymous traders and brokers.',
     icon: Sprout,
   },
