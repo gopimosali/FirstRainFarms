@@ -29,7 +29,7 @@ Use whenever creating or modifying auth handlers, Phone OTP flows, OAuth callbac
    - Store granted keys in `permission_user (user_id, permission VARCHAR(80), assigned_by, assigned_at)`—never PostgreSQL `ENUM` or `roles`/`user_roles` tables.
    - Validate all submitted permission strings against `ALL_PERMISSIONS` before writing; sync founder accounts with `npm run admin:bootstrap -- <email>` whenever new permission keys are added.
 4. **Defense in Depth:**
-   - Call `await requirePermission(PERMISSIONS.X)` (or `requireAnyPermission([...])` for multi-scope pages) at the top of every Server Action, Server Component, and Route Handler.
+   - Call `await requirePermission(PERMISSIONS.X)` (or `requireAnyPermission([...])` for multi-scope pages) at the top of every Server Action, Server Component, and Route Handler. These are platform-only gates: they reject any user with a `vendor_id`, because vendors share keys such as `orders:read` with staff.
    - For vendor routes/actions, call `await requireVendorScope(PERMISSIONS.X)` and pass `vendorId` (FK-constrained on `users.vendor_id` → `vendors.id`) into every SQL `WHERE vendor_id = $1` clause. Never grant vendors `categories:manage`, `payments:verify`, `customers:read`, `settings:manage`, or `products:approve`.
 5. **Self-Lockout Prevention & Invite-Only Elevation:**
    - Never allow an admin to remove `users:manage` from themselves or the last user holding `users:manage`.

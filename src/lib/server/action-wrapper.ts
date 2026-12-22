@@ -3,6 +3,7 @@ import { type z } from 'zod';
 import {
   requirePermission,
   requireStepUpAuth,
+  requireVendorScope,
   type SessionWithPermissions,
 } from '@/lib/auth/guards';
 import { type Permission } from '@/lib/auth/permissions';
@@ -46,16 +47,14 @@ export async function executeGuardedMutation<TSchema extends z.ZodTypeAny, TResu
 }): Promise<ActionResult<TResult>> {
   let session: SessionWithPermissions;
   try {
-    session = STEP_UP_PERMISSIONS.has(opts.permission)
-      ? await requireStepUpAuth(opts.permission)
-      : await requirePermission(opts.permission);
+    session = opts.requireVendor
+      ? (await requireVendorScope(opts.permission)).session
+      : STEP_UP_PERMISSIONS.has(opts.permission)
+        ? await requireStepUpAuth(opts.permission)
+        : await requirePermission(opts.permission);
   } catch (err) {
     const code = err instanceof Error ? err.message : 'UNAUTHORIZED';
     return { ok: false, code, error: code };
-  }
-
-  if (opts.requireVendor && !session.user.vendorId) {
-    return { ok: false, code: 'VENDOR_SCOPE_REQUIRED', error: 'Vendor scope is required' };
   }
 
   const parsed = opts.schema.safeParse(opts.rawInput);

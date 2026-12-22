@@ -1,0 +1,148 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { z } from 'zod';
+import { ROLE_TEMPLATES, type Permission } from './permissions';
+
+interface FakeAccount {
+  vendorId: string | null;
+  permissions: Permission[];
+  stepUpVerifiedAt?: Date | null;
+}
+
+const state = vi.hoisted(() => ({
+  account: null as FakeAccount | null,
+  handler: vi.fn(),
+}));
+
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers(),
+  cookies: async () => ({ get: () => undefined }),
+}));
+vi.mock('./auth', () => ({
+  getAuth: () => ({
+    api: {
+      getSession: async () =>
+        state.account ? { user: { id: 'user-1' }, session: { id: 'session-1' } } : null,
+    },
+  }),
+}));
+vi.mock('@/lib/db', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/db')>();
+  const rowsFor = (table: unknown): unknown[] => {
+    const account = state.account!;
+    if (table === actual.schema.users) {
+      return [{
+        id: 'user-1',
+        email: 'member@example.com',
+        emailVerified: true,
+        emailIsSynthetic: false,
+        phoneE164: null,
+        name: 'Member',
+        vendorId: account.vendorId,
+        status: 'ACTIVE',
+        twoFactorEnabled: false,
+      }];
+    }
+    if (table === actual.schema.sessions) {
+      return [{ createdAt: new Date(), stepUpVerifiedAt: account.stepUpVerifiedAt ?? null }];
+    }
+    return account.permissions.map((permission) => ({ permission }));
+  };
+  const db = {
+    select: () => ({
+      from: (table: unknown) => ({
+        where: () => {
+          const rows = Promise.resolve(rowsFor(table));
+          return { limit: () => rows, then: rows.then.bind(rows) };
+        },
+      }),
+    }),
+    transaction: async (fn: (tx: unknown) => unknown) =>
+      fn({ insert: () => ({ values: async () => undefined }) }),
+  };
+  return { ...actual, getDb: () => db };
+});
+
+const { requireAnyPermission, requirePermission, requireVendorScope } = await import('./guards');
+const { executeGuardedMutation } = await import('@/lib/server/action-wrapper');
+const { GET: getInvoice } = await import('@/app/api/admin/orders/[id]/invoice/route');
+const { POST: dispatchOrder } = await import('@/app/api/admin/orders/dispatch/route');
+const { GET: getOrderStatus } = await import('@/app/api/orders/[id]/status/route');
+
+const ORDER_ID = '00000000-0000-4000-8000-000000000001';
+const vendor: FakeAccount = { vendorId: 'vendor-1', permissions: ROLE_TEMPLATES.vendor!.permissions };
+const fulfillmentStaff: FakeAccount = {
+  vendorId: null,
+  permissions: ROLE_TEMPLATES.fulfillment_staff!.permissions,
+};
+
+function guardedMutation(permission: Permission, requireVendor = false) {
+  return executeGuardedMutation({
+    permission,
+    requireVendor,
+    schema: z.object({}),
+    rawInput: {},
+    handler: async ({ vendorId }) => {
+      state.handler(vendorId);
+      return { data: { vendorId } };
+    },
+  });
+}
+
+beforeEach(() => {
+  state.account = null;
+  state.handler.mockClear();
+});
+
+describe('Permission gates', () => {
+  it('rejects vendor accounts from platform gates even when they hold the shared key', async () => {
+    state.account = vendor;
+    await expect(requirePermission('orders:read')).rejects.toThrow('FORBIDDEN');
+    await expect(requireAnyPermission(['products:read', 'media:manage'])).rejects.toThrow('FORBIDDEN');
+    await expect(requireVendorScope('orders:read')).resolves.toMatchObject({ vendorId: 'vendor-1' });
+  });
+
+  it('keeps staff on platform gates and out of the vendor portal', async () => {
+    state.account = fulfillmentStaff;
+    await expect(requirePermission('orders:fulfill')).resolves.toBeDefined();
+    await expect(requirePermission('payments:verify')).rejects.toThrow('FORBIDDEN');
+    await expect(requireVendorScope('orders:read')).rejects.toThrow('VENDOR_SCOPE_REQUIRED');
+    state.account = null;
+    await expect(requirePermission('orders:read')).rejects.toThrow('UNAUTHORIZED');
+  });
+
+  it('blocks vendors from platform mutations before running the handler', async () => {
+    state.account = vendor;
+    await expect(guardedMutation('orders:fulfill')).resolves.toMatchObject({ ok: false, code: 'FORBIDDEN' });
+    await expect(guardedMutation('orders:fulfill', true)).resolves.toEqual({ ok: true, data: { vendorId: 'vendor-1' } });
+    state.account = fulfillmentStaff;
+    await expect(guardedMutation('orders:fulfill', true)).resolves.toMatchObject({ code: 'VENDOR_SCOPE_REQUIRED' });
+    expect(state.handler).toHaveBeenCalledTimes(1);
+  });
+
+  it('requires a fresh step-up for refunds, payouts and access changes', async () => {
+    state.account = { vendorId: null, permissions: ['orders:refund'], stepUpVerifiedAt: null };
+    await expect(guardedMutation('orders:refund')).resolves.toMatchObject({ code: 'STEP_UP_AUTH_REQUIRED' });
+    state.account.stepUpVerifiedAt = new Date();
+    await expect(guardedMutation('orders:refund')).resolves.toMatchObject({ ok: true });
+  });
+
+  it('returns 403 from admin order APIs and staff order status for vendor sessions', async () => {
+    state.account = vendor;
+    const invoice = await getInvoice(new Request('http://test/invoice'), {
+      params: Promise.resolve({ id: ORDER_ID }),
+    });
+    const dispatch = await dispatchOrder(new Request('http://test/dispatch', {
+      method: 'POST',
+      body: JSON.stringify({ order_id: ORDER_ID }),
+    }));
+    expect([invoice.status, dispatch.status]).toEqual([403, 403]);
+  });
+
+  it('does not let a vendor read another customer order through the status API', async () => {
+    state.account = vendor;
+    const response = await getOrderStatus(new Request('http://test/status'), {
+      params: Promise.resolve({ id: ORDER_ID }),
+    });
+    expect(response.status).toBe(403);
+  });
+});

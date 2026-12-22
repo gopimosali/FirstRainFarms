@@ -94,20 +94,29 @@ export async function getFreshSessionWithPermissions(): Promise<SessionWithPermi
   };
 }
 
-export async function requirePermission(required: Permission): Promise<SessionWithPermissions> {
-  const session = await getFreshSessionWithPermissions();
-  if (!session) throw new Error('UNAUTHORIZED');
-  if (!session.permissions.has(required)) throw new Error('FORBIDDEN');
-  return session;
-}
-
-export async function requireAnyPermission(
+async function requireSessionWith(
   required: Permission[],
+  scope: 'platform' | 'vendor',
 ): Promise<SessionWithPermissions> {
   const session = await getFreshSessionWithPermissions();
   if (!session) throw new Error('UNAUTHORIZED');
   if (!required.some((p) => session.permissions.has(p))) throw new Error('FORBIDDEN');
+  // Vendor accounts share keys like orders:read with staff; those keys are vendor-scoped for them.
+  if (scope === 'platform' && session.user.vendorId) throw new Error('FORBIDDEN');
+  if (scope === 'vendor' && !session.user.vendorId) throw new Error('VENDOR_SCOPE_REQUIRED');
   return session;
+}
+
+/** Platform-wide (Admin/Staff) gate: vendor accounts are always rejected. */
+export async function requirePermission(required: Permission): Promise<SessionWithPermissions> {
+  return requireSessionWith([required], 'platform');
+}
+
+/** Platform-wide (Admin/Staff) gate: vendor accounts are always rejected. */
+export async function requireAnyPermission(
+  required: Permission[],
+): Promise<SessionWithPermissions> {
+  return requireSessionWith(required, 'platform');
 }
 
 /**
@@ -135,9 +144,8 @@ export async function requireStepUpAuth(required: Permission): Promise<SessionWi
 export async function requireVendorScope(
   required: Permission,
 ): Promise<{ session: SessionWithPermissions; vendorId: string }> {
-  const session = await requirePermission(required);
-  if (!session.user.vendorId) throw new Error('VENDOR_SCOPE_REQUIRED');
-  return { session, vendorId: session.user.vendorId };
+  const session = await requireSessionWith([required], 'vendor');
+  return { session, vendorId: session.user.vendorId! };
 }
 
 /**

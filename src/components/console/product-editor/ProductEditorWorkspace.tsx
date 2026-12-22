@@ -316,7 +316,7 @@ export function ProductEditorWorkspace({
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ upload_id: presign.upload_id, promote: true }),
+          body: JSON.stringify({ upload_id: presign.upload_id, promote_to_public: true }),
         });
         const verified = (await verifyRes.json().catch(() => ({}))) as {
           public_url?: string;

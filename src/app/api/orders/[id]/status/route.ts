@@ -38,7 +38,7 @@ export async function GET(
 
   const isOwner =
     (session?.user?.id && order.userId === session.user.id) ||
-    session?.permissions.has('orders:read') ||
+    (session?.permissions.has('orders:read') && !session.user.vendorId) ||
     guestOrderId === order.id;
 
   if (!isOwner) {

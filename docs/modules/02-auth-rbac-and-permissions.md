@@ -195,18 +195,23 @@ ALTER TABLE invitations
 
 ## 6. Runtime Guards & Defense in Depth
 
-Never rely on `middleware.ts` alone. Enforce both **permission** and **row scope** inside every Server Component, Server Action, and Route Handler (bypassing cookie cache so revocations take effect immediately):
+Never rely on `middleware.ts` alone. Enforce both **permission** and **row scope** inside every Server Component, Server Action, and Route Handler (bypassing cookie cache so revocations take effect immediately).
+
+Vendor accounts share keys such as `products:read`, `products:write`, `media:manage`, `orders:read`, and `orders:fulfill` with staff, so a key alone never grants platform-wide access. `requirePermission` / `requireAnyPermission` are **platform-only** gates that reject any user with a `vendor_id`; `requireVendorScope` is the **vendor-only** gate. `executeGuardedMutation` applies the same split (`requireVendor: true` → vendor-only, otherwise platform-only), and route handlers that check `permissions.has(...)` directly must also exclude vendors:
 
 ```ts
 export async function requirePermission(required: Permission) {
   const session = await getFreshSessionWithPermissions();
-  if (!session || session.user.status !== 'ACTIVE') throw new Error('UNAUTHORIZED');
+  if (!session) throw new Error('UNAUTHORIZED');
   if (!session.permissions.has(required)) throw new Error('FORBIDDEN');
+  if (session.user.vendorId) throw new Error('FORBIDDEN'); // platform-only
   return session;
 }
 
 export async function requireVendorScope(required: Permission) {
-  const session = await requirePermission(required);
+  const session = await getFreshSessionWithPermissions();
+  if (!session) throw new Error('UNAUTHORIZED');
+  if (!session.permissions.has(required)) throw new Error('FORBIDDEN');
   if (!session.user.vendorId) throw new Error('VENDOR_SCOPE_REQUIRED');
   return { session, vendorId: session.user.vendorId };
 }

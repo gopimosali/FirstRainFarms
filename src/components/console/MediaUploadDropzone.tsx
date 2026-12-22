@@ -59,7 +59,7 @@ export function MediaUploadDropzone({ r2Configured }: { r2Configured: boolean })
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ upload_id: presign.upload_id, promote: true }),
+          body: JSON.stringify({ upload_id: presign.upload_id, promote_to_public: true }),
         });
 
         if (!verifyRes.ok) {
