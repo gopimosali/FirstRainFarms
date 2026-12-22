@@ -35,9 +35,14 @@ function createAuth() {
   const env = getEnv();
   const db = getDb();
   const secondaryStorage = buildBetterAuthSecondaryStorage();
+  const baseURL = env.BETTER_AUTH_URL ?? env.NEXT_PUBLIC_APP_URL;
+  const isProdCustomDomain = isProdRuntime() && baseURL.includes('firstrainfarms.com');
 
   return betterAuth({
-    baseURL: env.BETTER_AUTH_URL ?? env.NEXT_PUBLIC_APP_URL,
+    baseURL,
+    onAPIError: {
+      errorURL: '/login',
+    },
     trustedOrigins: [
       'http://localhost:3000',
       'https://firstrainfarms.com',
@@ -141,6 +146,14 @@ function createAuth() {
       database: {
         generateId: false, // PostgreSQL gen_random_uuid()
       },
+      ...(isProdCustomDomain
+        ? {
+            crossSubDomainCookies: {
+              enabled: true,
+              domain: 'firstrainfarms.com',
+            },
+          }
+        : {}),
       defaultCookieAttributes: {
         httpOnly: true,
         sameSite: 'lax',

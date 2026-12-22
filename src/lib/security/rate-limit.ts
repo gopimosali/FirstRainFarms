@@ -176,8 +176,9 @@ export function buildBetterAuthSecondaryStorage() {
   if (!redis) return undefined;
   return {
     get: async (key: string) => {
-      const val = await redis.get<string>(`frf:ba:${key}`);
-      return val ?? null;
+      const val = await redis.get<unknown>(`frf:ba:${key}`);
+      if (val === null || val === undefined) return null;
+      return typeof val === 'string' ? val : JSON.stringify(val);
     },
     set: async (key: string, value: string, ttl?: number) => {
       if (ttl && ttl > 0) {
@@ -190,10 +191,10 @@ export function buildBetterAuthSecondaryStorage() {
       await redis.del(`frf:ba:${key}`);
     },
     getAndDelete: async (key: string) => {
-      const val = await redis.get<string>(`frf:ba:${key}`);
+      const val = await redis.get<unknown>(`frf:ba:${key}`);
       if (val !== null && val !== undefined) {
         await redis.del(`frf:ba:${key}`);
-        return val;
+        return typeof val === 'string' ? val : JSON.stringify(val);
       }
       return null;
     },

@@ -39,6 +39,7 @@ const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ?? '';
 
 const subscribeNoop = () => () => {};
 const getDefaultNextPath = () => '/account';
+const getEmptyString = () => '';
 
 function getSafeNextPath(): string {
   if (typeof window === 'undefined') return '/account';
@@ -46,6 +47,19 @@ function getSafeNextPath(): string {
   return nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')
     ? nextParam
     : '/account';
+}
+
+function getAuthQueryError(): string {
+  if (typeof window === 'undefined') return '';
+  const code = new URLSearchParams(window.location.search).get('error');
+  if (!code) return '';
+  if (code === 'state_mismatch') {
+    return 'Your sign-in session expired or switched domains. Please click Continue with Google again.';
+  }
+  if (code === 'access_denied') {
+    return 'Google sign-in was cancelled. You can try again anytime.';
+  }
+  return 'Could not complete sign-in. Please try again.';
 }
 
 function GoogleGlyph() {
@@ -78,6 +92,7 @@ export default function LoginPage() {
   const [step, setStep] = useState<'phone' | 'otp'>('phone');
   const [phoneE164, setPhoneE164] = useState('');
   const nextPath = useSyncExternalStore(subscribeNoop, getSafeNextPath, getDefaultNextPath);
+  const queryError = useSyncExternalStore(subscribeNoop, getAuthQueryError, getEmptyString);
   const [resendIn, setResendIn] = useState(0);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
   const [turnstileReady, setTurnstileReady] = useState(false);
@@ -348,12 +363,12 @@ export default function LoginPage() {
               </div>
             )}
 
-            {error && (
+            {(error || queryError) && (
               <div
                 role="alert"
                 className="mt-4 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-900"
               >
-                {error}
+                {error || queryError}
               </div>
             )}
 
