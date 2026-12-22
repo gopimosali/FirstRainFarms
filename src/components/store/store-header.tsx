@@ -19,12 +19,20 @@ import {
 import { usePathname, useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useState } from 'react';
 import { getCopy, SUPPORTED_LOCALES } from '@/lib/i18n/translations';
+import {
+  DEFAULT_ANNOUNCEMENT_BAR_SETTINGS,
+  type AnnouncementBarSettings,
+} from '@/lib/settings/payment-links';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
 import { useDeliveryContextStore } from '@/stores/delivery-context-store';
 import { LanguageSelector } from './language-selector';
 
-export function StoreHeader() {
+export function StoreHeader({
+  announcementBar = DEFAULT_ANNOUNCEMENT_BAR_SETTINGS,
+}: {
+  announcementBar?: AnnouncementBarSettings;
+} = {}) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -82,10 +90,32 @@ export function StoreHeader() {
 
   return (
     <header className="sticky top-0 z-40 bg-white shadow-[0_1px_4px_rgba(30,63,50,0.06)]">
-      {/* Slim Non-Navigational Status Line */}
-      <div className="border-b border-frf-forest/8 bg-frf-cream/80 px-4 py-1.5 text-center text-[11px] font-medium text-frf-forest/85">
-        Free India delivery above ₹999 · QR-traced fresh batches · Worldwide dispatch every Friday
-      </div>
+      {/* Slim Announcement Strip (Managed in /admin/settings) */}
+      {announcementBar.enabled && announcementBar.text.trim().length > 0 && (
+        <div className="border-b border-frf-forest/8 bg-frf-cream/80 px-4 py-1.5 text-center text-[11px] font-medium text-frf-forest/85">
+          {announcementBar.link_url ? (
+            announcementBar.link_url.startsWith('/') ? (
+              <Link
+                href={announcementBar.link_url}
+                className="transition hover:text-frf-terracotta hover:underline"
+              >
+                {announcementBar.text}
+              </Link>
+            ) : (
+              <a
+                href={announcementBar.link_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="transition hover:text-frf-terracotta hover:underline"
+              >
+                {announcementBar.text}
+              </a>
+            )
+          ) : (
+            announcementBar.text
+          )}
+        </div>
+      )}
 
       {/* Sleek Single-Row Header: Logo | 2-Zone Nav | Quick Search + Language + Account + Cart */}
       <div className="border-b border-frf-forest/10">

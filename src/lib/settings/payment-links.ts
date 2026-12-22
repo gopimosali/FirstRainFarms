@@ -1,6 +1,29 @@
 import { z } from 'zod';
 
 export const PAYMENT_SUPPORT_SETTINGS_KEY = 'manual_payment_and_support';
+export const ANNOUNCEMENT_BAR_SETTINGS_KEY = 'storefront_announcement_bar';
+
+export const announcementBarSettingsSchema = z.object({
+  enabled: z.boolean().default(true),
+  text: z.string().trim().min(1, 'Announcement text is required').max(220),
+  link_url: z
+    .string()
+    .trim()
+    .max(200)
+    .default('')
+    .refine(
+      (val) => val === '' || val.startsWith('/') || val.startsWith('https://'),
+      'Link must be empty, an internal path starting with /, or an https:// URL',
+    ),
+});
+
+export type AnnouncementBarSettings = z.infer<typeof announcementBarSettingsSchema>;
+
+export const DEFAULT_ANNOUNCEMENT_BAR_SETTINGS: AnnouncementBarSettings = {
+  enabled: true,
+  text: 'Free India delivery above ₹999 · QR-traced fresh batches · Worldwide dispatch every Friday',
+  link_url: '',
+};
 
 export const paymentSupportSettingsSchema = z.object({
   upi_id: z.string().trim().min(3).max(100),

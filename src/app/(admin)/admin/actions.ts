@@ -2,11 +2,14 @@
 
 import { and, eq, sql } from 'drizzle-orm';
 import { revalidatePath, revalidateTag } from 'next/cache';
+import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { ROLE_TEMPLATES } from '@/lib/auth/permissions';
 import { schema } from '@/lib/db';
 import { executeGuardedMutation } from '@/lib/server/action-wrapper';
 import {
+  ANNOUNCEMENT_BAR_SETTINGS_KEY,
+  announcementBarSettingsSchema,
   PAYMENT_SUPPORT_SETTINGS_KEY,
   paymentSupportSettingsSchema,
 } from '@/lib/settings/storefront-settings';
@@ -163,7 +166,64 @@ export async function savePaymentSupportSettingsAction(formData: FormData) {
   if (result.ok) {
     revalidatePath('/admin/settings');
     revalidatePath('/contact');
+    redirect('/admin/settings?saved=payment');
   }
+  redirect(`/admin/settings?error=${encodeURIComponent(result.error)}`);
+}
+
+export async function saveAnnouncementBarSettingsAction(formData: FormData) {
+  const result = await executeGuardedMutation({
+    permission: 'vendors:manage',
+    schema: announcementBarSettingsSchema,
+    rawInput: {
+      enabled: formData.get('enabled') === 'on',
+      text: formData.get('text'),
+      link_url: formData.get('link_url') ?? '',
+    },
+    handler: async ({ tx, input, session }) => {
+      const [existing] = await tx
+        .select({ valueJson: schema.storefrontSettings.valueJson })
+        .from(schema.storefrontSettings)
+        .where(eq(schema.storefrontSettings.key, ANNOUNCEMENT_BAR_SETTINGS_KEY))
+        .limit(1);
+
+      await tx
+        .insert(schema.storefrontSettings)
+        .values({
+          key: ANNOUNCEMENT_BAR_SETTINGS_KEY,
+          valueJson: input as unknown as Record<string, unknown>,
+          updatedBy: session.user.id,
+          updatedAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: schema.storefrontSettings.key,
+          set: {
+            valueJson: input as unknown as Record<string, unknown>,
+            updatedBy: session.user.id,
+            updatedAt: new Date(),
+          },
+        });
+
+      return {
+        data: { key: ANNOUNCEMENT_BAR_SETTINGS_KEY },
+        audit: {
+          action: 'STOREFRONT_ANNOUNCEMENT_BAR_UPDATED',
+          entityType: 'STOREFRONT_SETTINGS',
+          entityId: session.user.id,
+          before: existing?.valueJson ?? null,
+          after: input as unknown as Record<string, unknown>,
+        },
+      };
+    },
+  });
+
+  if (result.ok) {
+    revalidateTag('storefront-settings', 'max');
+    revalidatePath('/', 'layout');
+    revalidatePath('/admin/settings');
+    redirect('/admin/settings?saved=announcement');
+  }
+  redirect(`/admin/settings?error=${encodeURIComponent(result.error)}`);
 }
 
 const updateVariantPricingSchema = z

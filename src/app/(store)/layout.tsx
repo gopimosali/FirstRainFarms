@@ -4,11 +4,14 @@ import { ShieldCheck, Truck, Globe } from 'lucide-react';
 import { CartDrawer } from '@/components/store/cart-drawer';
 import { MobileBottomNav } from '@/components/store/mobile-bottom-nav';
 import { StoreHeader } from '@/components/store/store-header';
+import { getAnnouncementBarSettings } from '@/lib/settings/storefront-settings';
 
-export default function StoreLayout({ children }: { children: React.ReactNode }) {
+export default async function StoreLayout({ children }: { children: React.ReactNode }) {
+  const announcementBar = await getAnnouncementBarSettings();
+
   return (
     <div className="flex min-h-screen flex-col bg-frf-ivory pb-16 md:pb-0">
-      <StoreHeader />
+      <StoreHeader announcementBar={announcementBar} />
       <main className="flex-1">{children}</main>
       <CartDrawer />
       <MobileBottomNav />
