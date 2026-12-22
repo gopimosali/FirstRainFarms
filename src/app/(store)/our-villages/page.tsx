@@ -15,7 +15,6 @@ import {
 import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
-import { IndiaVillageMap } from '@/components/store/villages/india-village-map';
 import { PackTraceExplainer } from '@/components/store/villages/pack-trace-explainer';
 import { ScrollReveal } from '@/components/store/villages/scroll-reveal';
 import { SoilToKitchenJourney } from '@/components/store/villages/soil-to-kitchen-journey';
@@ -744,51 +743,18 @@ export default async function OurVillagesPage() {
       </section>
 
       {/* ===================================================================
-          SECTION 6: EXPLORE OUR VILLAGE MAP
+          SECTION 6: OUR COMMITMENT TO VILLAGE COMMUNITIES
          =================================================================== */}
       <section
-        id="village-map"
-        aria-labelledby="map-heading"
+        id="commitment"
+        aria-labelledby="commitment-heading"
         className="border-t border-frf-forest/10 bg-frf-ivory py-20 sm:py-24 lg:py-28"
       >
         <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
           <ScrollReveal>
             <div className="max-w-2xl">
               <p className="text-xs font-bold uppercase tracking-[0.24em] text-frf-terracotta">
-                05 · Explore Our Village Map
-              </p>
-              <h2
-                id="map-heading"
-                className="mt-3 font-heading text-3xl font-bold leading-tight text-frf-forest sm:text-4xl"
-              >
-                Every region of India carries its own soil, season, and craft.
-              </h2>
-              <p className="mt-3 text-base leading-relaxed text-frf-forest/75">
-                Tap a pin on the map to explore verified partner locations and India’s diverse
-                regional food-craft traditions inline — without losing your place.
-              </p>
-            </div>
-          </ScrollReveal>
-
-          <ScrollReveal delayMs={80} className="mt-10">
-            <IndiaVillageMap partners={partners} />
-          </ScrollReveal>
-        </div>
-      </section>
-
-      {/* ===================================================================
-          SECTION 7: OUR COMMITMENT TO VILLAGE COMMUNITIES
-         =================================================================== */}
-      <section
-        id="commitment"
-        aria-labelledby="commitment-heading"
-        className="border-t border-frf-forest/10 bg-white py-20 sm:py-24 lg:py-28"
-      >
-        <div className="mx-auto max-w-7xl px-5 sm:px-8 lg:px-10">
-          <ScrollReveal>
-            <div className="max-w-2xl">
-              <p className="text-xs font-bold uppercase tracking-[0.24em] text-frf-terracotta">
-                06 · Our Commitment to Village Communities
+                05 · Our Commitment to Village Communities
               </p>
               <h2
                 id="commitment-heading"
