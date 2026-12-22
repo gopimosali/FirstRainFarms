@@ -27,6 +27,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
@@ -67,7 +68,6 @@ export interface ConsoleSwitcherLink {
 
 export function ConsoleShell({
   consoleName,
-  consoleShortCode,
   rootHref,
   navGroups,
   userName,
@@ -77,7 +77,7 @@ export function ConsoleShell({
   children,
 }: {
   consoleName: string;
-  consoleShortCode: string;
+  consoleShortCode?: string;
   rootHref: string;
   navGroups: ConsoleNavGroup[];
   userName: string;
@@ -89,6 +89,9 @@ export function ConsoleShell({
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+
+  const consoleBadge =
+    rootHref === '/admin' ? 'Admin' : rootHref === '/vendor' ? 'Vendor' : 'Staff';
 
   const allItems = navGroups.flatMap((g) => g.items);
 
@@ -126,18 +129,29 @@ export function ConsoleShell({
             className="flex min-w-0 items-center gap-2"
             title={`First Rain Farms — ${consoleName}`}
           >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-frf-terracotta font-heading text-xs font-bold text-white shadow-2xs">
-              {consoleShortCode}
-            </span>
-            {!isCompact && (
-              <div className="min-w-0 leading-tight">
-                <span className="block truncate font-heading text-[13px] font-bold text-stone-900">
-                  First Rain Farms
+            {isCompact ? (
+              <Image
+                src="/brand/logos/logo-circular-icon.webp"
+                alt="First Rain Farms"
+                width={32}
+                height={32}
+                priority
+                className="h-8 w-8 shrink-0"
+              />
+            ) : (
+              <>
+                <Image
+                  src="/brand/logos/logo-horizontal-light.webp"
+                  alt="First Rain Farms"
+                  width={140}
+                  height={35}
+                  priority
+                  className="h-7 w-auto shrink-0"
+                />
+                <span className="rounded bg-[#F4EEE1] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-frf-terracotta ring-1 ring-frf-terracotta/20">
+                  {consoleBadge}
                 </span>
-                <span className="block truncate text-[10px] font-medium text-stone-500">
-                  {consoleName}
-                </span>
-              </div>
+              </>
             )}
           </Link>
           {isMobile && (
