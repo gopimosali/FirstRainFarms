@@ -56,6 +56,8 @@ export default async function StaffLayout({ children }: { children: React.ReactN
   const canOpenAdmin =
     session.permissions.has('vendors:manage') ||
     session.permissions.has('users:manage') ||
+    session.permissions.has('settings:manage') ||
+    session.permissions.has('payments:verify') ||
     session.permissions.has('reports:view');
 
   const consoleLinks: ConsoleSwitcherLink[] = canOpenAdmin

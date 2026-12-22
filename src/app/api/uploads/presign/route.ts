@@ -33,6 +33,7 @@ export async function POST(request: Request) {
   const purpose = parsed.data.purpose as UploadPurpose;
   if (
     (purpose === 'product_photo' || purpose === 'vendor_kyc' || purpose === 'lab_report') &&
+    !session.permissions.has('media:manage') &&
     !session.permissions.has('products:write') &&
     !session.permissions.has('vendors:manage')
   ) {

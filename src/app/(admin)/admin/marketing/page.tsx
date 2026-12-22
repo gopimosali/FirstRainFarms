@@ -9,14 +9,16 @@ import {
   ConsolePageHeader,
   StatusBadge,
 } from '@/components/console/ConsolePrimitives';
-import { requirePermission } from '@/lib/auth/guards';
+import { requireAnyPermission } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminMarketingPage() {
-  await requirePermission('promotions:manage');
+  const session = await requireAnyPermission(['promotions:manage', 'reviews:moderate']);
+  const canManagePromos = session.permissions.has('promotions:manage');
+  const canModerateReviews = session.permissions.has('reviews:moderate');
   const db = getDb();
 
   const [promos, reviews] = await Promise.all([
@@ -38,13 +40,15 @@ export default async function AdminMarketingPage() {
         title="Marketing, Coupons & Reviews Moderation"
         description="Manage coupon codes with atomic usage limits, platform vs. vendor funding, and verified-buyer product reviews."
         actions={
-          <Link
-            href="/admin/marketing/create"
-            className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-frf-forest px-3.5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
-          >
-            <Plus className="h-4 w-4" />
-            Create Coupon / Promo
-          </Link>
+          canManagePromos ? (
+            <Link
+              href="/admin/marketing/create"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-frf-forest px-3.5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
+            >
+              <Plus className="h-4 w-4" />
+              Create Coupon / Promo
+            </Link>
+          ) : undefined
         }
       />
 
@@ -103,16 +107,20 @@ export default async function AdminMarketingPage() {
                       />
                     </td>
                     <td className="px-4 py-2.5 text-right">
-                      <form action={togglePromotionAction}>
-                        <input type="hidden" name="promotion_id" value={p.id} />
-                        <input type="hidden" name="is_active" value={String(!p.isActive)} />
-                        <button
-                          type="submit"
-                          className="rounded-md border border-frf-forest/20 bg-white px-2.5 py-1 text-[11px] font-semibold text-frf-forest hover:bg-frf-cream"
-                        >
-                          {p.isActive ? 'Pause' : 'Activate'}
-                        </button>
-                      </form>
+                      {canManagePromos ? (
+                        <form action={togglePromotionAction}>
+                          <input type="hidden" name="promotion_id" value={p.id} />
+                          <input type="hidden" name="is_active" value={String(!p.isActive)} />
+                          <button
+                            type="submit"
+                            className="rounded-md border border-frf-forest/20 bg-white px-2.5 py-1 text-[11px] font-semibold text-frf-forest hover:bg-frf-cream"
+                          >
+                            {p.isActive ? 'Pause' : 'Activate'}
+                          </button>
+                        </form>
+                      ) : (
+                        <span className="text-[11px] text-frf-forest/45">Read-only</span>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -148,25 +156,27 @@ export default async function AdminMarketingPage() {
                 </div>
                 <div className="flex items-center gap-2">
                   <StatusBadge status={review.status} />
-                  <form action={moderateReviewAction} className="inline-flex gap-1">
-                    <input type="hidden" name="review_id" value={review.id} />
-                    <button
-                      type="submit"
-                      name="status"
-                      value="PUBLISHED"
-                      className="rounded-md bg-frf-forest px-2.5 py-1 text-[11px] font-semibold text-frf-cream"
-                    >
-                      Publish
-                    </button>
-                    <button
-                      type="submit"
-                      name="status"
-                      value="HIDDEN"
-                      className="rounded-md border border-frf-forest/20 px-2.5 py-1 text-[11px] font-semibold text-frf-forest"
-                    >
-                      Hide
-                    </button>
-                  </form>
+                  {canModerateReviews && (
+                    <form action={moderateReviewAction} className="inline-flex gap-1">
+                      <input type="hidden" name="review_id" value={review.id} />
+                      <button
+                        type="submit"
+                        name="status"
+                        value="PUBLISHED"
+                        className="rounded-md bg-frf-forest px-2.5 py-1 text-[11px] font-semibold text-frf-cream"
+                      >
+                        Publish
+                      </button>
+                      <button
+                        type="submit"
+                        name="status"
+                        value="HIDDEN"
+                        className="rounded-md border border-frf-forest/20 px-2.5 py-1 text-[11px] font-semibold text-frf-forest"
+                      >
+                        Hide
+                      </button>
+                    </form>
+                  )}
                 </div>
               </div>
             ))

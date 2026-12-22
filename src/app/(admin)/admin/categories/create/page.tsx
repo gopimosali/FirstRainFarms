@@ -7,7 +7,7 @@ import { getDb, schema } from '@/lib/db';
 export const dynamic = 'force-dynamic';
 
 export default async function AdminCreateCategoryPage() {
-  await requirePermission('products:write');
+  await requirePermission('categories:manage');
   const db = getDb();
   const categories = await db
     .select()

@@ -113,7 +113,7 @@ export async function createStaffInvitationAction(formData: FormData) {
 
 export async function savePaymentSupportSettingsAction(formData: FormData) {
   const result = await executeGuardedMutation({
-    permission: 'vendors:manage',
+    permission: 'settings:manage',
     schema: paymentSupportSettingsSchema,
     rawInput: {
       upi_id: formData.get('upi_id'),
@@ -173,7 +173,7 @@ export async function savePaymentSupportSettingsAction(formData: FormData) {
 
 export async function saveAnnouncementBarSettingsAction(formData: FormData) {
   const result = await executeGuardedMutation({
-    permission: 'vendors:manage',
+    permission: 'settings:manage',
     schema: announcementBarSettingsSchema,
     rawInput: {
       enabled: formData.get('enabled') === 'on',

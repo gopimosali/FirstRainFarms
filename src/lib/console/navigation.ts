@@ -28,12 +28,23 @@ export interface ConsoleNavItem {
   icon: ConsoleIconKey;
   exact?: boolean;
   requiredPermission?: Permission;
+  requiredAnyPermission?: Permission[];
   badgeCount?: number;
 }
 
 export interface ConsoleNavGroup {
   title: string;
   items: ConsoleNavItem[];
+}
+
+function hasItemAccess(item: ConsoleNavItem, permissions: Set<Permission>): boolean {
+  if (item.requiredAnyPermission && item.requiredAnyPermission.length > 0) {
+    return item.requiredAnyPermission.some((p) => permissions.has(p));
+  }
+  if (item.requiredPermission) {
+    return permissions.has(item.requiredPermission);
+  }
+  return true;
 }
 
 export function buildAdminNavGroups(
@@ -61,13 +72,13 @@ export function buildAdminNavGroups(
           href: '/admin/categories',
           label: 'Categories',
           icon: 'categories',
-          requiredPermission: 'products:read',
+          requiredAnyPermission: ['products:read', 'categories:manage'],
         },
         {
           href: '/admin/media',
           label: 'Media Library',
           icon: 'media',
-          requiredPermission: 'products:read',
+          requiredAnyPermission: ['products:read', 'media:manage'],
         },
       ],
     },
@@ -85,14 +96,14 @@ export function buildAdminNavGroups(
           href: '/admin/returns',
           label: 'Returns & Claims',
           icon: 'returns',
-          requiredPermission: 'orders:read',
+          requiredAnyPermission: ['orders:read', 'claims:resolve'],
           badgeCount: badges?.openClaims,
         },
         {
           href: '/admin/payments',
           label: 'Payments & Invoices',
           icon: 'payments',
-          requiredPermission: 'orders:read',
+          requiredPermission: 'payments:verify',
         },
       ],
     },
@@ -109,19 +120,19 @@ export function buildAdminNavGroups(
           href: '/admin/customers',
           label: 'Customers',
           icon: 'customers',
-          requiredPermission: 'orders:read',
+          requiredPermission: 'customers:read',
         },
         {
           href: '/admin/inventory',
           label: 'Inventory & Batches',
           icon: 'inventory',
-          requiredPermission: 'products:read',
+          requiredAnyPermission: ['products:read', 'inventory:adjust'],
         },
         {
           href: '/admin/marketing',
           label: 'Marketing & Reviews',
           icon: 'marketing',
-          requiredPermission: 'promotions:manage',
+          requiredAnyPermission: ['promotions:manage', 'reviews:moderate'],
         },
         {
           href: '/admin/reports',
@@ -150,7 +161,7 @@ export function buildAdminNavGroups(
           href: '/admin/settings',
           label: 'Store Settings',
           icon: 'settings',
-          requiredPermission: 'vendors:manage',
+          requiredPermission: 'settings:manage',
         },
       ],
     },
@@ -159,9 +170,7 @@ export function buildAdminNavGroups(
   return rawGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter(
-        (item) => !item.requiredPermission || permissions.has(item.requiredPermission),
-      ),
+      items: group.items.filter((item) => hasItemAccess(item, permissions)),
     }))
     .filter((group) => group.items.length > 0);
 }

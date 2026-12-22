@@ -6,7 +6,7 @@ import {
   ConsolePageHeader,
   StatusBadge,
 } from '@/components/console/ConsolePrimitives';
-import { requirePermission } from '@/lib/auth/guards';
+import { requireAnyPermission } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 
@@ -17,7 +17,7 @@ export default async function AdminReturnDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
-  const session = await requirePermission('orders:read');
+  const session = await requireAnyPermission(['orders:read', 'claims:resolve']);
   const canResolve = session.permissions.has('claims:resolve');
 
   const { id } = await params;

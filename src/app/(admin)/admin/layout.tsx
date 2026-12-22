@@ -12,13 +12,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   const session = await getFreshSessionWithPermissions().catch(() => null);
   if (!session) redirect('/login');
 
-  const hasAnyAdminPerm =
-    session.permissions.has('reports:view') ||
-    session.permissions.has('orders:read') ||
-    session.permissions.has('products:read') ||
-    session.permissions.has('products:write') ||
-    session.permissions.has('vendors:manage') ||
-    session.permissions.has('users:manage');
+  const hasAnyAdminPerm = session.permissions.size > 0;
 
   if (!hasAnyAdminPerm || session.user.vendorId) {
     return (

@@ -6,14 +6,14 @@ import {
   EmptyState,
   StatusBadge,
 } from '@/components/console/ConsolePrimitives';
-import { requirePermission } from '@/lib/auth/guards';
+import { requireAnyPermission } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminReturnsPage() {
-  await requirePermission('orders:read');
+  await requireAnyPermission(['orders:read', 'claims:resolve']);
   const db = getDb();
 
   const claims = await db

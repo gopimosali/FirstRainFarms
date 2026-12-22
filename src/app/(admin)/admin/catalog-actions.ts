@@ -485,7 +485,7 @@ const categorySchema = z.object({
 export async function createCategoryAction(formData: FormData) {
   const parentRaw = String(formData.get('parent_id') ?? '').trim();
   const result = await executeGuardedMutation({
-    permission: 'products:write',
+    permission: 'categories:manage',
     schema: categorySchema,
     rawInput: {
       name: formData.get('name'),
@@ -528,7 +528,7 @@ export async function createCategoryAction(formData: FormData) {
 export async function updateCategoryAction(formData: FormData) {
   const parentRaw = String(formData.get('parent_id') ?? '').trim();
   const result = await executeGuardedMutation({
-    permission: 'products:write',
+    permission: 'categories:manage',
     schema: categorySchema.extend({ id: z.string().uuid() }),
     rawInput: {
       id: formData.get('id'),
@@ -576,7 +576,7 @@ const updateMediaAltSchema = z.object({
 
 export async function saveMediaAltTextAction(formData: FormData) {
   const result = await executeGuardedMutation({
-    permission: 'products:write',
+    permission: 'media:manage',
     schema: updateMediaAltSchema,
     rawInput: {
       url: formData.get('url'),

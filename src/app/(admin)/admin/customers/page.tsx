@@ -17,7 +17,7 @@ export default async function AdminCustomersPage({
 }: {
   searchParams: Promise<{ q?: string }>;
 }) {
-  await requirePermission('orders:read');
+  await requirePermission('customers:read');
   const sp = await searchParams;
   const q = (sp.q ?? '').trim().toLowerCase();
   const db = getDb();

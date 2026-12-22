@@ -14,15 +14,19 @@ Avoid building a heavy drag-and-drop page builder. Use typed Next.js section com
 
 ```sql
 CREATE TABLE storefront_settings (
-  key         VARCHAR(80) PRIMARY KEY, -- e.g. 'homepage_hero', 'announcement_bar', 'featured_skus'
+  key         VARCHAR(80) PRIMARY KEY, -- e.g. 'storefront_announcement_bar', 'manual_payment_and_support'
   value_json  JSONB NOT NULL,
   updated_by  UUID NULL REFERENCES users(id),
   updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ```
 
+Active live keys managed in `/admin/settings` (gated by `settings:manage`, audited in `audit_logs`, and cached with `unstable_cache` tag `storefront-settings` + immediate revalidation on save):
+- **`storefront_announcement_bar`:** Controls the slim top strip in `StoreHeader` (`enabled` toggle, `text` up to 220 chars, optional safe `link_url` starting with `/` or `https://`).
+- **`manual_payment_and_support`:** Controls live UPI VPA, payee name, bank account/IFSC, WhatsApp support number, support email, and checkout instruction note shown on `/order-success/[id]` and `/contact`.
+
 Core typed storefront sections (styled per [`docs/BRANDING.md`](../BRANDING.md)):
-- **Hero Banner** (`/brand/banners/hero-banner.webp`, stacked logo, *"Life Grows Here, Naturally."* tagline, seasonal CTA).
+- **Hero Banner** (`/brand/banners/hero-banner.webp`, *"Life Grows Here, Naturally."* tagline, primary **Shop Now** CTA pointing directly to `/shop`, plus Starter Packs link).
 - **Category Strip** (5 core categories, featuring `/brand/banners/category-ghee-oils-spices.webp` & `/brand/banners/category-millets-produce-pickles.webp`).
 - **Featured Harvest / Best Sellers** (live stock & trial-size badges).
 - **Farm-to-Jar Origin Story** (`/brand/banners/about-us-banner.webp`, producer spotlights + QR transparency callout).

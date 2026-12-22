@@ -36,15 +36,15 @@ Every table below has a complete PostgreSQL DDL across registered Drizzle migrat
 | `GET /api/orders/[id]/status` | Owner / `frf_guest_order` Cookie | Non-PII order status + live UPI/Bank details for `/order-success/[id]` |
 | `POST /api/orders/[id]/manual-payment` | Owner / `frf_guest_order` Cookie + Rate Limit | Records customer-submitted 12-digit UPI UTR / Bank ref for Admin verification (never marks order PAID) |
 | `POST /api/orders/track` | Public + Rate Limit | Public Order # + mobile number lookup returning fulfillment & shipment AWB tracking for `/track` |
-| `POST /api/admin/orders/confirm-payment` | `orders:fulfill` | Verifies unique `MANUAL:<UTR>`, commits FEFO stock (or atomic late recovery), issues gap-free GST/Export invoice |
-| `POST /api/admin/orders/cancel-unpaid` | `orders:fulfill` | Releases held FEFO reservations, reverses held wallet credits, marks order cancelled |
+| `POST /api/admin/orders/confirm-payment` | `payments:verify` | Verifies unique `MANUAL:<UTR>`, commits FEFO stock (or atomic late recovery), issues gap-free GST/Export invoice |
+| `POST /api/admin/orders/cancel-unpaid` | `payments:verify` | Releases held FEFO reservations, reverses held wallet credits, marks order cancelled |
 | `POST /api/admin/orders/dispatch` | `orders:fulfill` | Records manual courier & AWB (`provider = 'MANUAL'`) into `shipments` + `shipment_events` |
 | `POST /api/admin/orders/deliver` | `orders:fulfill` | Marks order delivered and starts 48h domestic vendor settlement clock |
 | `GET /api/admin/orders/[id]/invoice` | `orders:read` | Renders printable statutory GST Tax Invoice / Zero-Rated Export Invoice from immutable snapshots |
 | `POST /api/admin/refunds` | `orders:refund` (+ Step-Up) | 3-phase recoverable refund state machine, Razorpay→Wallet waterfall, gap-free GST Credit Note |
 | `GET /api/admin/reports/export?type=orders\|gst` | `reports:view` | Downloads RFC-4180 CSV for Orders or GSTR-1 Table-12 GST HSN Pack |
 | `POST /api/console/products` & `PATCH /api/console/products/[id]` | `products:write` (+ vendor scope) | Transactional 3-column Product Editor API (multi-variation upsert, opening FEFO harvest batches, role-enforced approval status, duplicate SKU/slug guards) |
-| `POST /api/uploads/presign` & `POST /api/uploads/verify` | Authenticated | R2 private quarantine presigned PUT, magic-byte verification (rejects spoofed SVG/MIME), and CDN promotion |
+| `POST /api/uploads/presign` & `POST /api/uploads/verify` | Authenticated (`media:manage` / `products:write` / `vendors:manage` for catalog/KYC) | R2 private quarantine presigned PUT, magic-byte verification (rejects spoofed SVG/MIME), and CDN promotion |
 | `POST /api/webhooks/razorpay` | HMAC-SHA256 Verified | Atomic `webhook_events` dedupe, exact amount/currency check, all-or-nothing late-payment stock/wallet recovery, `refund.*`, `payment.dispute.*` (`DISPUTE_HOLD`) |
 | `POST /api/webhooks/shiprocket` | Token Verified | Atomic tracking events & 48h settlement window trigger on `DELIVERED` |
 | `GET /api/feeds/meta-catalog.xml` & `google-merchant.xml` | Public (ISR/CDN Cached) | In-stock, FSSAI-valid product feeds (returns `503` on DB outage in prod, plain text descriptions + MRP/sale price) |

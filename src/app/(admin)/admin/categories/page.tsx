@@ -6,14 +6,14 @@ import {
   EmptyState,
   StatusBadge,
 } from '@/components/console/ConsolePrimitives';
-import { requirePermission } from '@/lib/auth/guards';
+import { requireAnyPermission } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminCategoriesPage() {
-  const session = await requirePermission('products:read');
-  const canWrite = session.permissions.has('products:write');
+  const session = await requireAnyPermission(['products:read', 'categories:manage']);
+  const canWrite = session.permissions.has('categories:manage');
   const db = getDb();
 
   const [categories, counts] = await Promise.all([

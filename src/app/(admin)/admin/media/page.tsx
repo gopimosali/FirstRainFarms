@@ -7,7 +7,7 @@ import {
   StatusBadge,
 } from '@/components/console/ConsolePrimitives';
 import { MediaUploadDropzone } from '@/components/console/MediaUploadDropzone';
-import { requirePermission } from '@/lib/auth/guards';
+import { requireAnyPermission } from '@/lib/auth/guards';
 import { getCentralMediaLibrary } from '@/lib/media/library';
 
 export const dynamic = 'force-dynamic';
@@ -24,8 +24,8 @@ export default async function AdminMediaLibraryPage({
 }: {
   searchParams: Promise<{ q?: string; usage?: string }>;
 }) {
-  const session = await requirePermission('products:read');
-  const canWrite = session.permissions.has('products:write');
+  const session = await requireAnyPermission(['products:read', 'media:manage']);
+  const canWrite = session.permissions.has('media:manage');
   const sp = await searchParams;
   const q = (sp.q ?? '').trim().toLowerCase();
   const usageFilter = sp.usage ?? 'all';

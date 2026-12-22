@@ -101,6 +101,15 @@ export async function requirePermission(required: Permission): Promise<SessionWi
   return session;
 }
 
+export async function requireAnyPermission(
+  required: Permission[],
+): Promise<SessionWithPermissions> {
+  const session = await getFreshSessionWithPermissions();
+  if (!session) throw new Error('UNAUTHORIZED');
+  if (!required.some((p) => session.permissions.has(p))) throw new Error('FORBIDDEN');
+  return session;
+}
+
 /**
  * Pure helper to test step-up freshness cleanly.
  */

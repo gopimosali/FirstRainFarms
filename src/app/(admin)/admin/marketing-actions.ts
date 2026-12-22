@@ -118,7 +118,7 @@ export async function togglePromotionAction(formData: FormData) {
 
 export async function moderateReviewAction(formData: FormData) {
   const result = await executeGuardedMutation({
-    permission: 'promotions:manage',
+    permission: 'reviews:moderate',
     schema: z.object({
       review_id: z.string().uuid(),
       status: z.enum(['PUBLISHED', 'HIDDEN', 'PENDING']),

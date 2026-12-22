@@ -50,7 +50,7 @@ const markDeliveredSchema = z.object({
  */
 export async function confirmManualOrderPayment(rawInput: unknown) {
   return executeGuardedMutation({
-    permission: 'orders:fulfill',
+    permission: 'payments:verify',
     schema: confirmManualPaymentSchema,
     rawInput,
     handler: async ({ tx, input, session }) => {
@@ -314,7 +314,7 @@ export async function confirmManualOrderPayment(rawInput: unknown) {
  */
 export async function cancelUnpaidOrder(rawInput: unknown) {
   return executeGuardedMutation({
-    permission: 'orders:fulfill',
+    permission: 'payments:verify',
     schema: cancelUnpaidOrderSchema,
     rawInput,
     handler: async ({ tx, input, session }) => {

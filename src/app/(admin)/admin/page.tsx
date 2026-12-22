@@ -6,7 +6,7 @@ import {
   MetricCard,
   StatusBadge,
 } from '@/components/console/ConsolePrimitives';
-import { requirePermission } from '@/lib/auth/guards';
+import { requireAnyPermission } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
@@ -14,7 +14,18 @@ import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 export const dynamic = 'force-dynamic';
 
 export default async function AdminDashboardPage() {
-  await requirePermission('orders:read');
+  await requireAnyPermission([
+    'orders:read',
+    'reports:view',
+    'products:read',
+    'vendors:manage',
+    'settings:manage',
+    'users:manage',
+    'promotions:manage',
+    'reviews:moderate',
+    'payments:verify',
+    'customers:read',
+  ]);
   const db = getDb();
   const todayIso = getTodayIstIso();
   const expiryWarnIso = addDaysIso(todayIso, 30);

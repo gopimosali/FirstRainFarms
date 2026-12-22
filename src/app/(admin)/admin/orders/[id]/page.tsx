@@ -19,6 +19,7 @@ export default async function AdminOrderDetailPage({
   params: Promise<{ id: string }>;
 }) {
   const session = await requirePermission('orders:read');
+  const canVerifyPayment = session.permissions.has('payments:verify');
   const canFulfill = session.permissions.has('orders:fulfill');
   const canRefund = session.permissions.has('orders:refund');
 
@@ -124,6 +125,7 @@ export default async function AdminOrderDetailPage({
             courierName={latestShipment?.courierName ?? null}
             awbCode={latestShipment?.awbCode ?? null}
             trackingUrl={latestShipment?.trackingUrl ?? null}
+            canVerifyPayment={canVerifyPayment}
             canFulfill={canFulfill}
             canRefund={canRefund}
           />

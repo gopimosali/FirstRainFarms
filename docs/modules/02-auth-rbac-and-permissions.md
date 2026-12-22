@@ -42,21 +42,32 @@
 Permissions and role templates live in TypeScript (`as const`), eliminating `permissions`, `roles`, `role_permissions`, `user_roles`, and override tables. **Only one permission table (`permission_user`) exists in PostgreSQL.**
 
 ```ts
-// src/lib/auth/permissions.ts
+// src/lib/auth/permissions.ts (21 granular permissions across 5 domains)
 export const PERMISSIONS = {
+  // Catalog & Media
   PRODUCTS_READ: 'products:read',
   PRODUCTS_WRITE: 'products:write',
   PRODUCTS_APPROVE: 'products:approve',
+  CATEGORIES_MANAGE: 'categories:manage',
+  MEDIA_MANAGE: 'media:manage',
   INVENTORY_ADJUST: 'inventory:adjust',
+  // Sales, Orders & Customers
   ORDERS_READ: 'orders:read',
   ORDERS_FULFILL: 'orders:fulfill',
+  PAYMENTS_VERIFY: 'payments:verify',
   ORDERS_REFUND: 'orders:refund',
   CLAIMS_RESOLVE: 'claims:resolve',
   SHIPPING_MANAGE: 'shipping:manage',
+  CUSTOMERS_READ: 'customers:read',
+  // Vendors & Finance
   VENDORS_MANAGE: 'vendors:manage',
   PAYOUTS_EXECUTE: 'payouts:execute',
-  PROMOTIONS_MANAGE: 'promotions:manage',
   REPORTS_VIEW: 'reports:view',
+  // Marketing & Reviews
+  PROMOTIONS_MANAGE: 'promotions:manage',
+  REVIEWS_MODERATE: 'reviews:moderate',
+  // Access, Settings & Compliance
+  SETTINGS_MANAGE: 'settings:manage',
   USERS_MANAGE: 'users:manage',
   AUDIT_READ: 'audit:read',
 } as const;
@@ -65,17 +76,17 @@ export type Permission = (typeof PERMISSIONS)[keyof typeof PERMISSIONS];
 export const ALL_PERMISSIONS = new Set<string>(Object.values(PERMISSIONS));
 ```
 
-**10 Active Role Templates** in `src/lib/auth/permissions.ts` (`ROLE_TEMPLATES`) plus grouped `PERMISSION_GROUPS` powering the dedicated **Granular Permission Matrix** at `/admin/staff/[id]`:
-- `super_admin` (all 15 permissions)
-- `administrator` (platform operations without payout execution)
-- `catalog_manager` (`products:read`, `products:write`, `products:approve`, `inventory:adjust`)
-- `catalog_reviewer` (`products:read`, `products:approve`)
-- `order_manager` (`products:read`, `orders:read`, `orders:fulfill`, `shipping:manage`, `claims:resolve`)
-- `fulfillment_staff` (`products:read`, `orders:read`, `orders:fulfill`, `inventory:adjust`, `shipping:manage`)
-- `customer_support` (`products:read`, `orders:read`, `claims:resolve`)
-- `finance_manager` (`orders:read`, `orders:refund`, `payouts:execute`, `reports:view`, `audit:read`)
-- `marketing_manager` (`products:read`, `promotions:manage`, `reports:view`)
-- `vendor` (strictly `vendor_id`-scoped: `products:read`, `products:write`, `orders:read`, `orders:fulfill`)
+**10 Active Role Templates** in `src/lib/auth/permissions.ts` (`ROLE_TEMPLATES`) plus 5 grouped `PERMISSION_GROUPS` powering the dedicated **Granular Permission Matrix** at `/admin/staff/[id]`:
+- `super_admin` (all **21** permissions — synced via `npm run admin:bootstrap -- <email>`)
+- `administrator` (18 platform operations & store settings permissions — excludes step-up `payouts:execute`, `orders:refund`, `users:manage`)
+- `catalog_manager` (`products:read`, `products:write`, `products:approve`, `categories:manage`, `media:manage`, `inventory:adjust`)
+- `catalog_reviewer` (`products:read`, `products:approve`, `reviews:moderate`)
+- `order_manager` (`products:read`, `orders:read`, `orders:fulfill`, `payments:verify`, `shipping:manage`, `claims:resolve`, `customers:read`)
+- `fulfillment_staff` (`products:read`, `orders:read`, `orders:fulfill`, `inventory:adjust`, `shipping:manage` — explicitly cannot verify manual UPI payments or edit store settings)
+- `customer_support` (`products:read`, `orders:read`, `claims:resolve`, `customers:read`, `reviews:moderate`)
+- `finance_manager` (`orders:read`, `payments:verify`, `orders:refund`, `payouts:execute`, `reports:view`, `audit:read`)
+- `marketing_manager` (`products:read`, `media:manage`, `promotions:manage`, `reviews:moderate`, `reports:view`)
+- `vendor` (strictly `vendor_id`-scoped: `products:read`, `products:write`, `media:manage`, `orders:read`, `orders:fulfill` — explicitly excluded from `categories:manage`, `payments:verify`, `customers:read`, `settings:manage`, and `products:approve`)
 
 *(Legacy aliases `catalog_staff`, `ops_staff`, `finance_staff`, `support` are retained for backward compatibility.)*
 

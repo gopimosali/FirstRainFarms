@@ -13,7 +13,7 @@ import { formatInrFromPaise } from '@/lib/tax/gst';
 export const dynamic = 'force-dynamic';
 
 export default async function AdminPaymentsPage() {
-  await requirePermission('orders:read');
+  await requirePermission('payments:verify');
   const db = getDb();
 
   const [invoices, refunds] = await Promise.all([

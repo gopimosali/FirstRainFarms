@@ -17,7 +17,7 @@ export default async function AdminSettingsPage({
 }: {
   searchParams: Promise<{ saved?: string; error?: string }>;
 }) {
-  await requirePermission('vendors:manage');
+  await requirePermission('settings:manage');
   const [settings, announcementBar, params] = await Promise.all([
     getPaymentSupportSettings(),
     getAnnouncementBarSettingsUncached(),

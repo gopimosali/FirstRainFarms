@@ -31,6 +31,7 @@ export interface AdminOrderActionsProps {
   courierName: string | null;
   awbCode: string | null;
   trackingUrl: string | null;
+  canVerifyPayment: boolean;
   canFulfill: boolean;
   canRefund: boolean;
 }
@@ -133,7 +134,7 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
   return (
     <div className="space-y-2 text-right">
       <div className="flex flex-wrap items-center justify-end gap-1.5">
-        {props.canFulfill && (props.paymentStatus === 'PENDING' || props.paymentStatus === 'EXPIRED') && (
+        {props.canVerifyPayment && (props.paymentStatus === 'PENDING' || props.paymentStatus === 'EXPIRED') && (
           <button
             type="button"
             onClick={() => setPanel(panel === 'confirm' ? 'none' : 'confirm')}
@@ -144,7 +145,7 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
           </button>
         )}
 
-        {props.canFulfill && props.paymentStatus === 'PENDING' && (
+        {props.canVerifyPayment && props.paymentStatus === 'PENDING' && (
           <button
             type="button"
             disabled={busy}
