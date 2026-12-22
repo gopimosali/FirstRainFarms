@@ -47,25 +47,25 @@ const TRADITIONAL_PRACTICES = [
     eyebrow: 'Traditional Dairy Craft',
     title: 'Cultured Whole-Curd Churning',
     summary:
-      'In village homes, ghee does not begin with factory-separated cream. Whole milk is gently boiled, cultured overnight into thick curd, and hand-churned into butter before slow simmering.',
+      'In village homes, whole milk is gently boiled, cultured overnight into thick curd, and slowly churned into butter before simmering into golden ghee.',
     insight:
-      'Slow simmering over a steady flame develops a nutty, granular texture and deep golden aroma that rapid industrial heating flattens.',
+      'Slow simmering over a steady flame brings out a warm, nutty aroma and rich granular texture.',
   },
   {
     eyebrow: 'Cold-Pressed Oils',
     title: 'Slow Wooden-Mill Pressing',
     summary:
-      'Oilseeds like groundnut and sesame are pressed slowly at ambient temperature in traditional wooden ghani mills rather than extracted with high-heat chemical solvents.',
+      'Groundnuts and sesame seeds are pressed slowly at natural room temperature in traditional wooden ghani mills.',
     insight:
-      'Keeping extraction temperatures low preserves the seed’s natural fragrance, warm colour, and unadulterated flavour — no bleaching or deodorising needed.',
+      'Gentle, low-heat pressing preserves the seed’s natural fragrance, golden colour, and full flavour.',
   },
   {
     eyebrow: 'Sun & Stone Craft',
     title: 'Open-Sun Curing & Slow Milling',
     summary:
-      'Whole turmeric rhizomes, crimson chillies, raw summer mangoes, and drumstick leaves are cured naturally under village sunlight and ground in cool, small batches.',
+      'Whole turmeric rhizomes, crimson chillies, raw summer mangoes, and drumstick leaves are cured naturally under open village sunlight and milled in cool, small batches.',
     insight:
-      'High-speed industrial grinders generate friction heat that burns off natural volatile oils. Slow small-batch milling keeps every spice vibrant and fragrant.',
+      'Slow small-batch milling keeps natural essential oils intact so every spice stays bright and deeply fragrant.',
   },
 ] as const;
 
@@ -73,9 +73,9 @@ const PILLAR_EDITORIALS = [
   {
     id: 'traditional-foods',
     eyebrow: 'Pillar 01 · Traditional Foods',
-    title: 'Recipes refined over generations of village kitchens',
+    title: 'Recipes refined over generations of village homes',
     story:
-      'From slow-simmered cow ghee and wood-pressed cooking oils to sun-cured pickles and aromatic spice podis, these are the foundational flavours Indian families trust every day — made the patient way, without shortcuts.',
+      'From slow-simmered cow ghee and wood-pressed cooking oils to sun-cured pickles and aromatic spice podis, these are the foundational flavours Indian families trust every day — made slowly with time-honoured care.',
     regionConnection:
       'Shaped by regional climates: sunny plains ideal for drying spices and pickles, alongside pastoral households preserving time-honoured dairy craft.',
     image: '/brand/banners/category-ghee-oils-spices.webp',
@@ -92,7 +92,7 @@ const PILLAR_EDITORIALS = [
   {
     id: 'farm-harvest',
     eyebrow: 'Pillar 02 · Farm Harvest',
-    title: 'Crops that follow the monsoon, not a warehouse schedule',
+    title: 'Crops that grow with the rain and the seasons',
     story:
       'Hardy dryland millets, stone-milled flours, native pulses, and fresh seasonal farm produce belong to specific months of the Indian agricultural calendar. We celebrate harvests when they are naturally abundant.',
     regionConnection:
@@ -111,7 +111,7 @@ const PILLAR_EDITORIALS = [
   {
     id: 'natures-goodness',
     eyebrow: 'Pillar 03 · Nature’s Goodness',
-    title: 'Clean, minimally processed ingredients — nothing hidden',
+    title: 'Pure, gently prepared ingredients straight from nature',
     story:
       'Shade-dried moringa and herbal leaf powders, natural sweeteners like palm jaggery and honey, wholesome seeds, and farm-grown infusions bring pure nourishment straight from plant and grove to your pantry.',
     regionConnection:
@@ -133,37 +133,37 @@ const COMMUNITY_COMMITMENTS = [
   {
     icon: Handshake,
     title: 'Direct Farmer Relationships',
-    body: 'We partner directly with village farming families and local food makers. First Rain Farms handles packaging, safety checks, and delivery so producers can focus on craft rather than middlemen.',
+    body: 'We partner directly with village farming families and local food makers. First Rain Farms handles packaging, safety checks, and delivery so producers can focus on their craft and receive direct recognition.',
   },
   {
     icon: ShieldCheck,
-    title: 'In-Person Vetting & Active Safety Gates',
-    body: 'Every partner is reviewed before joining our catalog, with valid FSSAI registration tracked continuously. If a license ever lapses, our system automatically pauses checkout until renewed.',
+    title: 'In-Person Vetting & Active Safety Care',
+    body: 'Every partner is visited and verified before joining our catalog, with active FSSAI food-safety registration maintained continuously for every harvest.',
   },
   {
     icon: Sprout,
     title: 'Fair, Dependable Farm-Gate Pay',
-    body: 'Cutting out multi-layer wholesale brokers lets village families earn predictable, dignified compensation for small-batch work instead of being squeezed by bulk commodity rates.',
+    body: 'Working directly with village producers ensures fair, dependable farm-gate pay and lasting support for every small-batch harvest.',
   },
   {
     icon: QrCode,
-    title: 'Honest Labels, Zero Unproven Claims',
-    body: 'We never stamp “organic”, “A2”, or “chemical-free” onto a jar unless verified certification backs that exact batch. Every pack shares real village origin, harvest timing, and QR traceability.',
+    title: 'Clear, Honest Labels & QR Traceability',
+    body: 'Every pack shares verified facts — real village origin, harvest timing, preparation method, and a scannable QR code linking straight to its batch record.',
   },
 ] as const;
 
 const SECONDARY_QA = [
   {
     q: 'Why are some village harvests only available in certain months?',
-    a: 'Real agriculture follows rainfall and temperature. When a village harvest finishes, we wait for the next true harvest rather than sourcing anonymous mixed stock from commercial markets.',
+    a: 'Real agriculture follows rainfall and sunshine. Each village harvest is shared while it is naturally abundant, and we gladly await the next fresh season.',
   },
   {
-    q: 'Are all First Rain Farms products certified organic?',
-    a: 'No — and we prefer complete honesty over buzzwords. Whenever a specific batch carries verified certification or lab testing, we state it clearly on that product page. Otherwise, we share the real village origin and preparation method plainly.',
+    q: 'How can I know how a product was grown and certified?',
+    a: 'We keep every label completely clear and verified. Whenever a specific batch carries organic certification or lab reports, we highlight them directly on that product page alongside its village origin and preparation method.',
   },
   {
-    q: 'How can a village farmer or women-led kitchen partner with First Rain Farms?',
-    a: 'We onboard new partners carefully after in-person visits and food-safety verification. Reach out through our Contact page to introduce a farming family or village collective.',
+    q: 'How can a village farmer or local maker partner with First Rain Farms?',
+    a: 'We welcome new partners after in-person visits and food-safety verification. Reach out through our Contact page to introduce a farming family or village collective.',
   },
 ] as const;
 
@@ -295,9 +295,9 @@ export default async function OurVillagesPage() {
               </h1>
 
               <p className="mt-5 max-w-2xl text-base leading-relaxed text-frf-cream/90 sm:text-lg">
-                Long before food arrived in supermarket aisles, it belonged to a season, a soil, and
-                a family who knew its craft by heart. Scroll through the villages, traditions, and
-                people that shape every First Rain Farms harvest.
+                Every real food belongs to a season, a living soil, and a family who knows its
+                craft by heart. Scroll through the villages, traditions, and people that shape
+                every First Rain Farms harvest.
               </p>
 
               <div className="mt-8 flex flex-wrap items-center gap-6">
@@ -357,7 +357,7 @@ export default async function OurVillagesPage() {
                 id="people-heading"
                 className="mt-3 font-heading text-3xl font-bold leading-tight text-frf-forest sm:text-4xl"
               >
-                Grown by village families, not factory machines.
+                Grown by village families, guided by generations of care.
               </h2>
               <p className="mt-5 text-base leading-relaxed text-frf-forest/80">
                 Behind every jar of ghee, bottle of oil, or pack of turmeric is a village family
@@ -365,9 +365,8 @@ export default async function OurVillagesPage() {
                 sun, and preparing food with care.
               </p>
               <p className="mt-4 text-base leading-relaxed text-frf-forest/80">
-                Most store-bought packs hide where your food really came from. First Rain Farms
-                brings you back to the source — connecting Indian farming families directly with
-                homes that value honest, natural food.
+                First Rain Farms brings you closer to the source — connecting Indian village
+                farming families directly with homes that cherish honest, natural food.
               </p>
 
               <dl className="mt-8 grid grid-cols-2 gap-5 border-t border-frf-forest/12 pt-6">
@@ -595,7 +594,7 @@ export default async function OurVillagesPage() {
             </h2>
             <p className="mt-3 text-base leading-relaxed text-frf-forest/75">
               See how every First Rain Farms harvest travels from rain-fed farmland to your family
-              table — with zero shortcuts.
+              table — crafted with care at every step.
             </p>
           </div>
         </ScrollReveal>

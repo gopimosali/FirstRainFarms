@@ -11,7 +11,7 @@ const LABEL_FIELDS = [
     tag: 'Village Origin',
     preview: 'Verified Partner Village',
     detail:
-      'Every jar names the village and state where its ingredients were sourced or crafted — never a vague national distributor address.',
+      'Every jar names the village and state where its ingredients were grown and prepared.',
   },
   {
     id: 'harvest',
@@ -25,7 +25,7 @@ const LABEL_FIELDS = [
     tag: 'Preparation Method',
     preview: 'Plain-English Craft Note',
     detail:
-      'Clear descriptions of how the food was prepared (such as curd-churned, wood-pressed, or sun-dried) without unverified claims.',
+      'Clear, plain-English notes showing how the food was prepared — such as curd-churned, wood-pressed, or sun-dried.',
   },
   {
     id: 'qr',
