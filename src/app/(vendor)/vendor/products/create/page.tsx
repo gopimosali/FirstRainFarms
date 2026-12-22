@@ -3,7 +3,7 @@ import { ProductEditorWorkspace } from '@/components/console/product-editor/Prod
 import { requireVendorScope } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
 import { getCentralMediaLibrary } from '@/lib/media/library';
-import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
+import { getTodayIstIso } from '@/lib/time/ist';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +19,6 @@ export default async function VendorCreateProductPage() {
   ]);
 
   const todayIso = getTodayIstIso();
-  const sixMonthsIso = addDaysIso(todayIso, 180);
   const r2Configured = Boolean(process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY);
 
   return (
@@ -45,7 +44,7 @@ export default async function VendorCreateProductPage() {
         subtitle: '',
         descriptionMd: '',
         ingredients: '',
-        categoryId: categories[0]?.id ?? '',
+        categoryId: categories.length === 1 ? categories[0]!.id : '',
         vendorId,
         villageOrigin: vendor?.village ?? '',
         stateOrigin: vendor?.state ?? '',
@@ -76,10 +75,10 @@ export default async function VendorCreateProductPage() {
             heightCm: '16',
             shippingProfileId: profiles[0]?.id ?? '',
             isActive: true,
-            openingStock: '20',
+            openingStock: '0',
             batchCode: '',
             harvestDate: todayIso,
-            expiryDate: sixMonthsIso,
+            expiryDate: '',
           },
         ],
       }}
