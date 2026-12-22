@@ -43,14 +43,6 @@ export const EDITOR_SECTIONS: EditorSectionMeta[] = [
   },
 ];
 
-export const CREATE_PRODUCT_STEPS = [
-  'general',
-  'details',
-  'price',
-  'shipping',
-  'media',
-] as const satisfies readonly EditorSectionId[];
-
 export type PackagingType = 'GLASS_JAR' | 'PET_EXPORT' | 'TIN' | 'POUCH' | 'BOX';
 
 export interface VariantDraft {
@@ -106,11 +98,6 @@ export interface EditorSelectOption {
   meta?: string;
 }
 
-export interface EditorProducerOption extends EditorSelectOption {
-  village?: string;
-  state?: string;
-}
-
 export interface EditorMediaOption {
   url: string;
   filename: string;
@@ -135,70 +122,6 @@ export function generateSkuFromParts(title: string, label: string): string {
     .replace(/[^A-Z0-9]+/g, '')
     .slice(0, 6) || 'STD';
   return `FRF-${prefix}-${suffix}`;
-}
-
-export function parseEditorPricePaise(value: string): number | null {
-  const match = /^(\d+)(?:\.(\d{0,2}))?$/.exec(value.trim());
-  if (!match) return null;
-  const paise = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
-  return paise > 0 && paise <= 2_147_483_647 ? paise : null;
-}
-
-export function validateCreatePacks(title: string, variants: VariantDraft[]) {
-  const errors: Record<string, string> = {};
-  const usedSkus = new Set<string>();
-  const packs = variants.map((variant, index) => {
-    const path = `variants.${index}`;
-    const label = variant.label.trim();
-    const sku = variant.sku.trim().toUpperCase() || generateSkuFromParts(title, label);
-    const salePaise = parseEditorPricePaise(variant.salePriceRupees);
-    const mrpPaise = variant.mrpRupees.trim()
-      ? parseEditorPricePaise(variant.mrpRupees)
-      : salePaise;
-    const stock = Number(variant.openingStock);
-    if (!label || label.length > 100) errors[`${path}.label`] = 'Enter a pack name (1–100 characters).';
-    if (!/^[A-Z0-9._-]{2,80}$/.test(sku)) {
-      errors[`${path}.sku`] = 'Use 2–80 letters, numbers, dots, hyphens or underscores in the SKU.';
-    } else if (usedSkus.has(sku)) {
-      errors[`${path}.sku`] = `Product code "${sku}" is repeated. Enter a unique code for each pack.`;
-    }
-    usedSkus.add(sku);
-    if (salePaise === null) errors[`${path}.sale_price_rupees`] = 'Enter a positive selling price with up to two decimal places.';
-    if (variant.mrpRupees.trim() && mrpPaise === null) {
-      errors[`${path}.mrp_rupees`] = 'Enter a valid MRP with up to two decimal places, or leave it blank.';
-    } else if (salePaise !== null && mrpPaise !== null && mrpPaise < salePaise) {
-      errors[`${path}.mrp_rupees`] = 'MRP cannot be lower than the selling price.';
-    }
-    if (!Number.isInteger(stock) || stock < 0 || stock > 100_000) {
-      errors[`${path}.opening_stock`] = 'Enter a whole starting quantity from 0 to 100,000.';
-    }
-    return { sku, salePaise, mrpPaise, stock };
-  });
-  return { errors, packs };
-}
-
-export function createSectionForField(path: string, hasVariations: boolean): EditorSectionId {
-  const [, index, field] = /^variants\.(\d+)\.(.+)$/.exec(path) ?? [];
-  if (field) {
-    if (field === 'sku' || field === 'opening_stock') {
-      return hasVariations ? 'variations' : 'inventory';
-    }
-    if (['label', 'sale_price_rupees', 'mrp_rupees'].includes(field)) {
-      return hasVariations ? 'variations' : 'price';
-    }
-    if (['hsn_code', 'gst_rate_bps'].includes(field)) return 'price';
-    if (['batch_code', 'harvest_date', 'expiry_date'].includes(field)) return 'inventory';
-    if (field === 'image_url') return 'media';
-    return index === '0' || !hasVariations ? 'shipping' : 'variations';
-  }
-  if (['ingredients', 'village_origin', 'state_origin', 'shelf_life_days', 'storage_instructions'].includes(path)) {
-    return 'details';
-  }
-  if (path === 'slug') return 'seo';
-  if (path.startsWith('image_urls')) return 'media';
-  if (path === 'min_shippable_days' || path.startsWith('restricted_country_codes')) return 'advanced';
-  if (['is_export_eligible', 'export_hs_code', 'min_shippable_days_intl'].includes(path)) return 'shipping';
-  return 'general';
 }
 
 /**

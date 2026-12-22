@@ -9,12 +9,6 @@ import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 
 export const dynamic = 'force-dynamic';
 
-class DuplicateProductSkuError extends Error {
-  constructor(readonly index: number, sku: string) {
-    super(`Product code "${sku}" is already used. Enter a different code for this pack.`);
-  }
-}
-
 const variantInputSchema = z
   .object({
     id: z.string().uuid().optional(),
@@ -215,7 +209,7 @@ export async function POST(request: Request) {
           .where(eq(schema.productVariants.sku, skuUpper))
           .limit(1);
         if (dupSku) {
-          throw new DuplicateProductSkuError(i, skuUpper);
+          throw new Error(`DUPLICATE_SKU: Product code "${skuUpper}" is already used by another item.`);
         }
 
         const [variant] = await tx
@@ -310,14 +304,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ ok: true, product: created }, { status: 201 });
   } catch (err) {
-    if (err instanceof DuplicateProductSkuError) {
-      return NextResponse.json(
-        { ok: false, error: err.message, fieldErrors: { [`variants.${err.index}.sku`]: err.message } },
-        { status: 409 },
-      );
-    }
     const msg = err instanceof Error ? err.message : 'Could not save product.';
     const cleanMsg = msg.includes(': ') ? msg.split(': ').slice(1).join(': ') : msg;
-    return NextResponse.json({ ok: false, error: cleanMsg }, { status: 422 });
+    const status = msg.startsWith('DUPLICATE_SKU') ? 409 : 422;
+    return NextResponse.json({ ok: false, error: cleanMsg }, { status });
   }
 }

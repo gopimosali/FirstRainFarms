@@ -3,7 +3,7 @@ import { ProductEditorWorkspace } from '@/components/console/product-editor/Prod
 import { requirePermission } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
 import { getCentralMediaLibrary } from '@/lib/media/library';
-import { getTodayIstIso } from '@/lib/time/ist';
+import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 
 export const dynamic = 'force-dynamic';
 
@@ -20,6 +20,7 @@ export default async function AdminCreateProductPage() {
   ]);
 
   const todayIso = getTodayIstIso();
+  const sixMonthsIso = addDaysIso(todayIso, 180);
   const r2Configured = Boolean(process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY);
 
   return (
@@ -30,9 +31,7 @@ export default async function AdminCreateProductPage() {
       backHref="/admin/products"
       backLabel="Back to Products"
       categories={categories.map((c) => ({ id: c.id, name: c.name }))}
-      vendors={vendors.map((v) => ({
-        id: v.id, name: `${v.businessName} (${v.village})`, village: v.village, state: v.state,
-      }))}
+      vendors={vendors.map((v) => ({ id: v.id, name: `${v.businessName} (${v.village})` }))}
       shippingProfiles={profiles.map((p) => ({ id: p.id, name: p.name }))}
       mediaLibrary={mediaLibrary.map((m) => ({
         url: m.url,
@@ -46,10 +45,10 @@ export default async function AdminCreateProductPage() {
         subtitle: '',
         descriptionMd: '',
         ingredients: '',
-        categoryId: categories.length === 1 ? categories[0]!.id : '',
-        vendorId: vendors.length === 1 ? vendors[0]!.id : '',
-        villageOrigin: vendors.length === 1 ? vendors[0]!.village : '',
-        stateOrigin: vendors.length === 1 ? vendors[0]!.state : '',
+        categoryId: categories[0]?.id ?? '',
+        vendorId: vendors[0]?.id ?? '',
+        villageOrigin: vendors[0]?.village ?? 'Guntur Village',
+        stateOrigin: vendors[0]?.state ?? 'Andhra Pradesh',
         storageInstructions: 'Store in a cool, dry place away from direct sunlight.',
         shelfLifeDays: 180,
         minShippableDays: 15,
@@ -77,10 +76,10 @@ export default async function AdminCreateProductPage() {
             heightCm: '16',
             shippingProfileId: profiles[0]?.id ?? '',
             isActive: true,
-            openingStock: '0',
+            openingStock: '25',
             batchCode: '',
             harvestDate: todayIso,
-            expiryDate: '',
+            expiryDate: sixMonthsIso,
           },
         ],
       }}
