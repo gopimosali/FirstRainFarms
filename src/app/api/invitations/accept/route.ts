@@ -2,7 +2,7 @@ import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { isDeliverableEmail } from '@/lib/auth/email-guard';
 import { getFreshSessionWithPermissions } from '@/lib/auth/guards';
-import { ROLE_TEMPLATES } from '@/lib/auth/permissions';
+import { ROLE_TEMPLATES, validatePermissions } from '@/lib/auth/permissions';
 import { getDb, schema } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
@@ -74,7 +74,16 @@ export async function POST(request: Request) {
     const template = ROLE_TEMPLATES[claimedInvite.templateSlug];
     if (!template) throw new Error('INVALID_INVITE_TEMPLATE');
 
-    for (const permission of template.permissions) {
+    const rawPermissions =
+      Array.isArray(claimedInvite.permissionsJson) && claimedInvite.permissionsJson.length > 0
+        ? claimedInvite.permissionsJson
+        : template.permissions;
+
+    const grantedPermissions = validatePermissions(rawPermissions, {
+      vendorScoped: Boolean(claimedInvite.vendorId) || claimedInvite.templateSlug === 'vendor',
+    });
+
+    for (const permission of grantedPermissions) {
       await tx
         .insert(schema.permissionUser)
         .values({
@@ -101,12 +110,15 @@ export async function POST(request: Request) {
         invitation_id: claimedInvite.id,
         template_slug: claimedInvite.templateSlug,
         vendor_id: claimedInvite.vendorId,
-        granted_permissions: template.permissions,
+        granted_permissions: grantedPermissions,
       },
       ipAddress,
     });
 
-    return { template_slug: claimedInvite.templateSlug, granted_count: template.permissions.length };
+    return {
+      template_slug: claimedInvite.templateSlug,
+      granted_count: grantedPermissions.length,
+    };
   });
 
   if (!result) {

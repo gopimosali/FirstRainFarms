@@ -154,14 +154,15 @@ CREATE TABLE verifications (
 );
 
 CREATE TABLE invitations (
-  id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  email         TEXT NOT NULL,
-  template_slug VARCHAR(50) NOT NULL,
-  vendor_id     UUID NULL,
-  invited_by    UUID NOT NULL REFERENCES users(id),
-  expires_at    TIMESTAMPTZ NOT NULL,
-  accepted_at   TIMESTAMPTZ NULL,
-  created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  email            TEXT NOT NULL,
+  template_slug    VARCHAR(50) NOT NULL,
+  permissions_json JSONB NULL, -- Optional customized permission list (falls back to ROLE_TEMPLATES[template_slug])
+  vendor_id        UUID NULL,
+  invited_by       UUID NOT NULL REFERENCES users(id),
+  expires_at       TIMESTAMPTZ NOT NULL,
+  accepted_at      TIMESTAMPTZ NULL,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 -- Single source of truth for runtime permissions (VARCHAR, never PG ENUM)

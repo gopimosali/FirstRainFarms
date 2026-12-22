@@ -251,10 +251,30 @@ export const ROLE_TEMPLATES: Record<string, { label: string; description: string
   },
 };
 
-export function validatePermissions(input: string[]): Permission[] {
+export const VENDOR_ALLOWED_PERMISSIONS = new Set<Permission>([
+  PERMISSIONS.PRODUCTS_READ,
+  PERMISSIONS.PRODUCTS_WRITE,
+  PERMISSIONS.MEDIA_MANAGE,
+  PERMISSIONS.ORDERS_READ,
+  PERMISSIONS.ORDERS_FULFILL,
+]);
+
+export function validatePermissions(
+  input: string[],
+  options?: { vendorScoped?: boolean },
+): Permission[] {
   const invalid = input.filter((p) => !ALL_PERMISSIONS.has(p));
   if (invalid.length > 0) {
     throw new Error(`Invalid permission keys: ${invalid.join(', ')}`);
   }
-  return Array.from(new Set(input)) as Permission[];
+  const unique = Array.from(new Set(input)) as Permission[];
+  if (options?.vendorScoped) {
+    const disallowed = unique.filter((p) => !VENDOR_ALLOWED_PERMISSIONS.has(p));
+    if (disallowed.length > 0) {
+      throw new Error(
+        `Vendor accounts cannot be granted platform-wide permissions: ${disallowed.join(', ')}`,
+      );
+    }
+  }
+  return unique;
 }

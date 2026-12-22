@@ -4,7 +4,7 @@ import { and, eq, sql } from 'drizzle-orm';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
-import { ROLE_TEMPLATES } from '@/lib/auth/permissions';
+import { ALL_PERMISSIONS, ROLE_TEMPLATES, validatePermissions } from '@/lib/auth/permissions';
 import { schema } from '@/lib/db';
 import { executeGuardedMutation } from '@/lib/server/action-wrapper';
 import {
@@ -65,25 +65,42 @@ const createInviteSchema = z.object({
     .string()
     .refine((val) => Object.prototype.hasOwnProperty.call(ROLE_TEMPLATES, val), 'Invalid role template'),
   vendor_id: z.string().uuid().optional().nullable(),
+  permissions: z
+    .array(z.string().refine((p) => ALL_PERMISSIONS.has(p), 'Invalid permission'))
+    .min(1, 'Select at least 1 permission'),
 });
 
 export async function createStaffInvitationAction(formData: FormData) {
   const vendorRaw = String(formData.get('vendor_id') ?? '').trim();
+  const submittedPerms = formData.getAll('permissions').map(String).filter(Boolean);
+  const templateSlug = String(formData.get('template_slug') ?? '').trim();
+  const fallbackPerms = ROLE_TEMPLATES[templateSlug]?.permissions ?? [];
+
   const result = await executeGuardedMutation({
     permission: 'users:manage',
     schema: createInviteSchema,
     rawInput: {
       email: formData.get('email'),
-      template_slug: formData.get('template_slug'),
+      template_slug: templateSlug,
       vendor_id: vendorRaw || null,
+      permissions: submittedPerms.length > 0 ? submittedPerms : fallbackPerms,
     },
     handler: async ({ tx, input, session }) => {
+      const isVendorScoped = input.template_slug === 'vendor' || Boolean(input.vendor_id);
+      if (isVendorScoped && !input.vendor_id) {
+        throw new Error('Please choose a Farm / Vendor account for Vendor invites.');
+      }
+      const validatedPerms = validatePermissions(input.permissions, {
+        vendorScoped: isVendorScoped,
+      });
+
       const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
       const [invite] = await tx
         .insert(schema.invitations)
         .values({
           email: input.email.toLowerCase(),
           templateSlug: input.template_slug,
+          permissionsJson: validatedPerms,
           vendorId: input.vendor_id ?? null,
           invitedBy: session.user.id,
           expiresAt,
@@ -99,6 +116,7 @@ export async function createStaffInvitationAction(formData: FormData) {
           after: {
             email: input.email.toLowerCase(),
             template_slug: input.template_slug,
+            permissions: validatedPerms,
             vendor_id: input.vendor_id ?? null,
           },
         },
@@ -110,6 +128,7 @@ export async function createStaffInvitationAction(formData: FormData) {
     revalidatePath('/admin/staff');
     redirect(`/admin/staff?invited=${encodeURIComponent(result.data.email)}`);
   }
+  redirect(`/admin/staff/invite?error=${encodeURIComponent(result.error)}`);
 }
 
 export async function savePaymentSupportSettingsAction(formData: FormData) {

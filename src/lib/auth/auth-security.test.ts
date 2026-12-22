@@ -56,6 +56,18 @@ describe('Auth, Phone-Only Email Guard, RBAC & R2 Upload Security', () => {
     expect(fulfillPerms.has(PERMISSIONS.ORDERS_FULFILL)).toBe(true);
     expect(fulfillPerms.has(PERMISSIONS.PAYMENTS_VERIFY)).toBe(false);
     expect(fulfillPerms.has(PERMISSIONS.SETTINGS_MANAGE)).toBe(false);
+
+    // Vendor-scoped validation rejects platform-wide admin permissions
+    expect(() =>
+      validatePermissions([PERMISSIONS.PRODUCTS_READ, PERMISSIONS.SETTINGS_MANAGE], {
+        vendorScoped: true,
+      }),
+    ).toThrow('Vendor accounts cannot be granted platform-wide permissions');
+    expect(
+      validatePermissions([PERMISSIONS.PRODUCTS_READ, PERMISSIONS.MEDIA_MANAGE], {
+        vendorScoped: true,
+      }),
+    ).toEqual(['products:read', 'media:manage']);
   });
 
   it('signs and verifies HttpOnly guest cookies with tamper rejection', () => {

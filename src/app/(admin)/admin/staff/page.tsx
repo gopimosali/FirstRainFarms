@@ -152,6 +152,11 @@ export default async function AdminStaffPage({
                     <td className="px-4 py-2.5 font-medium">{inv.email}</td>
                     <td className="px-4 py-2.5 text-xs font-medium text-frf-forest">
                       {ROLE_TEMPLATES[inv.templateSlug]?.label ?? inv.templateSlug}
+                      {Array.isArray(inv.permissionsJson) && inv.permissionsJson.length > 0 && (
+                        <span className="ml-1.5 rounded bg-frf-cream px-1.5 py-0.5 text-[10px] font-semibold text-frf-terracotta">
+                          {inv.permissionsJson.length} permissions
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-2.5 font-mono text-[11px]">
                       {inv.expiresAt.toISOString().slice(0, 10)}

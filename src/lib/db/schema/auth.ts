@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   index,
+  jsonb,
   pgTable,
   primaryKey,
   text,
@@ -93,6 +94,7 @@ export const invitations = pgTable(
     id: uuid('id').defaultRandom().primaryKey(),
     email: text('email').notNull(),
     templateSlug: varchar('template_slug', { length: 50 }).notNull(),
+    permissionsJson: jsonb('permissions_json').$type<string[]>(),
     vendorId: uuid('vendor_id').references((): AnyPgColumn => vendors.id),
     invitedBy: uuid('invited_by')
       .notNull()
