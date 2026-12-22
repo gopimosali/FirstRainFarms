@@ -357,34 +357,34 @@ export default async function OurVillagesPage() {
                 id="people-heading"
                 className="mt-3 font-heading text-3xl font-bold leading-tight text-frf-forest sm:text-4xl"
               >
-                Real kitchens, real harvests — never an anonymous supply chain.
+                Grown by village families, not factory machines.
               </h2>
               <p className="mt-5 text-base leading-relaxed text-frf-forest/80">
-                Behind every jar of ghee, bottle of cold-pressed oil, or pouch of sun-dried turmeric
-                is a household that wakes before sunrise — tending cattle, turning drying mats in
-                the noon heat, and judging readiness by aroma rather than a factory timer.
+                Behind every jar of ghee, bottle of oil, or pack of turmeric is a village family
+                who wakes before sunrise — tending their fields, drying harvests under the open
+                sun, and preparing food with care.
               </p>
               <p className="mt-4 text-base leading-relaxed text-frf-forest/80">
-                Most food brands erase the people who actually grew and prepared the food. First
-                Rain Farms exists to keep that human bond alive — connecting village families with
-                homes across India and abroad who value authentic, unhurried food.
+                Most store-bought packs hide where your food really came from. First Rain Farms
+                brings you back to the source — connecting Indian farming families directly with
+                homes that value honest, natural food.
               </p>
 
               <dl className="mt-8 grid grid-cols-2 gap-5 border-t border-frf-forest/12 pt-6">
                 <div>
                   <dt className="text-xs font-semibold uppercase tracking-wider text-frf-forest/55">
-                    Sourcing Model
+                    How We Source
                   </dt>
                   <dd className="mt-1 font-heading text-lg font-bold text-frf-forest">
-                    Direct Village Partners
+                    Direct From Villages
                   </dd>
                 </div>
                 <div>
                   <dt className="text-xs font-semibold uppercase tracking-wider text-frf-forest/55">
-                    Batch Size
+                    How We Pack
                   </dt>
                   <dd className="mt-1 font-heading text-lg font-bold text-frf-forest">
-                    Small Seasonal Runs
+                    Fresh Small Batches
                   </dd>
                 </div>
               </dl>
@@ -402,7 +402,7 @@ export default async function OurVillagesPage() {
                     Verified Active Partners
                   </p>
                   <h3 className="mt-1 font-heading text-2xl font-bold text-frf-forest">
-                    Farming Families &amp; Kitchens Currently Live
+                    Village Farmers &amp; Families Partnered With Us
                   </h3>
                 </div>
                 <span className="text-xs font-medium text-frf-forest/65">
@@ -513,14 +513,13 @@ export default async function OurVillagesPage() {
                   id="knowledge-heading"
                   className="mt-3 font-heading text-3xl font-bold leading-tight text-frf-forest sm:text-4xl"
                 >
-                  Traditional food wisdom wasn’t invented for speed — it was perfected for taste and
-                  nourishment.
+                  Slow, traditional ways keep the real taste alive.
                 </h2>
               </div>
               <p className="text-sm leading-relaxed text-frf-forest/75 sm:text-base lg:col-span-5">
-                Across Indian villages, every ingredient carries generations of practical science:
-                when to harvest, how long to sun-cure, and why gentle heat preserves what modern
-                refining destroys.
+                For generations, village families have known how to bring out the best in every
+                harvest — when to pick, how to sun-dry spices, and why gentle cooking keeps natural
+                aroma and goodness intact.
               </p>
             </div>
           </ScrollReveal>
@@ -592,11 +591,11 @@ export default async function OurVillagesPage() {
               id="journey-heading"
               className="mt-3 font-heading text-3xl font-bold leading-tight text-frf-forest sm:text-4xl"
             >
-              Five deliberate stages — zero shortcuts along the way.
+              From village soil to your home, step by step.
             </h2>
             <p className="mt-3 text-base leading-relaxed text-frf-forest/75">
-              Scroll naturally through how every First Rain Farms harvest moves from rain-fed soil
-              to your kitchen shelf.
+              See how every First Rain Farms harvest travels from rain-fed farmland to your family
+              table — with zero shortcuts.
             </p>
           </div>
         </ScrollReveal>
@@ -624,11 +623,11 @@ export default async function OurVillagesPage() {
                 id="grows-heading"
                 className="mt-3 font-heading text-3xl font-bold leading-tight text-frf-forest sm:text-4xl"
               >
-                Three roots connecting India’s villages to everyday family tables.
+                What grows in our villages, made for your home.
               </h2>
               <p className="mt-3 text-base leading-relaxed text-frf-forest/75">
-                Every food in our catalog belongs to one of three enduring pillars — linking soil,
-                season, and traditional craft directly to what you can bring home.
+                Everything we offer comes from three simple roots — traditional village foods, fresh
+                seasonal harvests, and pure natural ingredients.
               </p>
             </div>
           </ScrollReveal>
@@ -762,11 +761,10 @@ export default async function OurVillagesPage() {
                 id="commitment-heading"
                 className="mt-3 font-heading text-3xl font-bold leading-tight text-frf-forest sm:text-4xl"
               >
-                Trust is built in daylight — never hidden in fine print.
+                Our simple promise to every farmer and every family.
               </h2>
               <p className="mt-3 text-base leading-relaxed text-frf-forest/75">
-                Here are the four operating promises that guide every partnership, every batch, and
-                every pack that leaves our hub.
+                Four clear commitments we follow on every single harvest we bring to your table.
               </p>
             </div>
           </ScrollReveal>
@@ -778,9 +776,9 @@ export default async function OurVillagesPage() {
                 return (
                   <div
                     key={item.title}
-                    className="rounded-3xl border border-frf-forest/10 bg-frf-ivory/75 p-6 sm:p-8"
+                    className="rounded-3xl border border-frf-forest/10 bg-white p-6 shadow-2xs sm:p-8"
                   >
-                    <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-frf-terracotta shadow-2xs">
+                    <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-frf-cream text-frf-terracotta">
                       <Icon className="h-5 w-5" />
                     </span>
                     <h3 className="mt-4 font-heading text-xl font-bold text-frf-forest">
@@ -800,7 +798,7 @@ export default async function OurVillagesPage() {
 
           {/* Optional Expandable Secondary Questions (Native Accessible Details) */}
           <ScrollReveal delayMs={140} className="mt-10">
-            <div className="rounded-3xl border border-frf-forest/10 bg-frf-ivory/50 p-6 sm:p-8">
+            <div className="rounded-3xl border border-frf-forest/10 bg-white p-6 shadow-2xs sm:p-8">
               <p className="text-xs font-bold uppercase tracking-[0.2em] text-frf-terracotta">
                 Further Reading
               </p>
