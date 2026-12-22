@@ -111,7 +111,7 @@ export const TRANSLATIONS: Record<SupportedLocale, StorefrontCopy> = {
       subcopy:
         'Pure cow ghee, cold-pressed oils, sun-dried spices, millets, and homemade pickles—straight from Indian village farmers to your kitchen. Scan the QR code on every pack to see where it came from.',
       primaryCta: 'Shop Now',
-      secondaryCta: 'Check Batch QR',
+      secondaryCta: 'Our Village Story',
       metricTrace: 'QR Origin Code',
       metricFefo: 'Always Fresh Stock',
       metricExport: 'Ships Every Friday',
@@ -174,7 +174,7 @@ export const TRANSLATIONS: Record<SupportedLocale, StorefrontCopy> = {
       subcopy:
         'చేతితో చిలికిన A2 బిలోనా ఆవు నెయ్యి, గానుగ వేరుశనగ నూనె, ఎండలో ఆరబెట్టిన పసుపు మరియు ఆవకాయ—నేరుగా గ్రామ రైతుల నుండి, ప్రతి ప్యాక్‌పై QR పంట వివరాలు.',
       primaryCta: 'పంటలను చూడండి',
-      secondaryCta: 'బ్యాచ్ QR తనిఖీ',
+      secondaryCta: 'మా గ్రామాల కథ',
       metricTrace: 'QR బ్యాచ్ హామీ',
       metricFefo: 'తాజాదనం హామీ',
       metricExport: 'శుక్రవారం విదేశీ రవాణా',
@@ -237,7 +237,7 @@ export const TRANSLATIONS: Record<SupportedLocale, StorefrontCopy> = {
       subcopy:
         'हाथ से मथा A2 बिलोना गाय का घी, लकड़ी की घानी का मूंगफली तेल, धूप में सुखाई हल्दी और पारंपरिक अचार—सीधे सत्यापित भारतीय किसानों से, हर पैक पर QR बैच प्रमाणपत्र के साथ।',
       primaryCta: 'ताज़ा फ़सल देखें',
-      secondaryCta: 'बैच QR जांचें',
+      secondaryCta: 'हमारे गाँवों की कहानी',
       metricTrace: 'QR बैच प्रमाणित',
       metricFefo: 'ताज़गी की गारंटी',
       metricExport: 'शुक्रवार ग्लोबल शिपिंग',
@@ -300,7 +300,7 @@ export const TRANSLATIONS: Record<SupportedLocale, StorefrontCopy> = {
       subcopy:
         'கையால் கடைந்த A2 பிலோனா பசு நெய், மரச்செக்கு கடலை எண்ணெய், வெயிலில் உலர்த்திய மஞ்சள் மற்றும் பாரம்பரிய ஊறுகாய்—நேரடியாக கிராம விவசாயிகளிடமிருந்து.',
       primaryCta: 'அறுவடையை காண்க',
-      secondaryCta: 'பேட்ச் QR சரிபார்',
+      secondaryCta: 'எங்கள் கிராமக் கதை',
       metricTrace: 'QR பேட்ச் உறுதி',
       metricFefo: 'புத்துணர்ச்சி உறுதி',
       metricExport: 'வெள்ளி உலக அனுப்புதல்',
@@ -363,7 +363,7 @@ export const TRANSLATIONS: Record<SupportedLocale, StorefrontCopy> = {
       subcopy:
         'ಕೈಯಿಂದ ಕಡೆದ A2 ಬಿಲೋನಾ ಹಸುವಿನ ತುಪ್ಪ, ಗಾಣದ ಕಡಲೆಕಾಯಿ ಎಣ್ಣೆ, ಬಿಸಿಲಿನಲ್ಲಿ ಒಣಗಿಸಿದ ಅರಿಶಿನ ಮತ್ತು ಸಾಂಪ್ರದಾಯಿಕ ಉಪ್ಪಿನಕಾಯಿ—ನೇರವಾಗಿ ಭಾರತೀಯ ರೈತರಿಂದ.',
       primaryCta: 'ಬೆಳೆಗಳನ್ನು ನೋಡಿ',
-      secondaryCta: 'ಬ್ಯಾಚ್ QR ಪರಿಶೀಲಿಸಿ',
+      secondaryCta: 'ನಮ್ಮ ಹಳ್ಳಿಗಳ ಕಥೆ',
       metricTrace: 'QR ಬ್ಯಾಚ್ ದೃಢೀಕೃತ',
       metricFefo: 'ತಾಜಾತನದ ಭರವಸೆ',
       metricExport: 'ಶುಕ್ರವಾರ ವಿದೇಶಿ ರವಾನೆ',

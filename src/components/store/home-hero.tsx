@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { ArrowRight, CheckCircle2, Sparkles } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Sparkles, Sprout } from 'lucide-react';
 import { getCopy } from '@/lib/i18n/translations';
 import { useDeliveryContextStore } from '@/stores/delivery-context-store';
 
@@ -41,25 +41,26 @@ export function HomeHero() {
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
-                href="/shop?is_trial_size=true"
+                href="/our-villages"
                 className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-frf-forest/20 bg-white px-5 text-sm font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
               >
-                Try Starter Packs · ₹299
+                <Sprout className="h-4 w-4 text-frf-terracotta" />
+                {copy.hero.secondaryCta}
               </Link>
             </div>
 
             <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-frf-forest/10 pt-4 text-xs font-medium text-frf-forest/80">
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-frf-sage" />
-                FSSAI &amp; Lab Verified
+                Direct From Village Farms
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-frf-sage" />
-                QR Harvest Date on Every Pack
+                Made the Traditional Way
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-frf-sage" />
-                48h Breakage Replacement
+                Harvest Date on Every Pack
               </span>
             </div>
           </div>

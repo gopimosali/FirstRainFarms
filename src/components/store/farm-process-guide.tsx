@@ -23,7 +23,7 @@ const CRAFT_STEPS = [
     icon: Sprout,
     title: 'Single-Village Sourcing',
     detail:
-      'Partnered directly with verified farming families in Tenali, Duggirala, and Anantapur — never pooled from commercial mandis.',
+      'We work directly with verified Indian village farming families — never buying mixed bulk stock from anonymous wholesale markets.',
   },
   {
     step: '02',
@@ -241,11 +241,11 @@ export function FarmProcessGuide({ liveBatches }: { liveBatches: LiveBatchRow[] 
                   <span className="text-xs font-bold text-frf-sage">Save up to 15%</span>
                 </div>
                 <h3 className="mt-3 font-heading text-lg font-bold text-frf-forest">
-                  Village Pantry Starter Boxes &amp; Festival Gifts
+                  Family Pantry Boxes &amp; Festival Gifts
                 </h3>
                 <p className="mt-1.5 text-xs leading-relaxed text-frf-forest/75">
-                  Curated A2 Ghee, Wood-Pressed Oil, and Heirloom Spice combos with gift notes
-                  included — ideal for trying our range or gifting family.
+                  Thoughtfully paired cow ghee, cold-pressed oil, and village spice gift boxes with
+                  personal notes included — ideal for family kitchens or gifting.
                 </p>
               </div>
               <Link
@@ -279,7 +279,7 @@ export function FarmProcessGuide({ liveBatches }: { liveBatches: LiveBatchRow[] 
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed text-frf-forest/75">
                     Order by <strong>Wed 11:59 PM IST</strong> for consolidated Friday air shipping
-                    to USA, UK, Canada, UAE &amp; Singapore (0% GST under LUT).
+                    to USA, UK, Canada, UAE &amp; Singapore.
                   </p>
                 </div>
               </div>
