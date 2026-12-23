@@ -99,6 +99,8 @@ export async function POST(request: Request) {
         variantLabel: schema.orderItems.variantLabelSnapshot,
         quantity: schema.orderItems.quantity,
         batchCode: schema.orderItems.batchCodeSnapshot,
+        isMadeToOrder: schema.orderItems.isMadeToOrder,
+        madeToOrderDispatchBy: schema.orderItems.madeToOrderDispatchBySnapshot,
       })
       .from(schema.orderItems)
       .where(eq(schema.orderItems.orderId, order.id)),

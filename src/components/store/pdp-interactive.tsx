@@ -39,11 +39,14 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
   const isExport = destination_country_code !== 'IN';
   const isBlockedInCountry =
     isExport &&
-    (!product.isExportEligible ||
+    (selectedVariant.isMadeToOrder ||
+      !product.isExportEligible ||
       product.restrictedCountryCodes.includes(destination_country_code));
 
   const savingsPaise = Math.max(0, selectedVariant.mrpPaise - selectedVariant.salePricePaise);
-  const availableQty = selectedVariant.batches.reduce((sum, b) => sum + b.available, 0);
+  const availableQty = selectedVariant.isMadeToOrder
+    ? (selectedVariant.madeToOrderAvailable ?? 0)
+    : selectedVariant.batches.reduce((sum, b) => sum + b.available, 0);
 
   async function handleAddToCart() {
     if (!selectedVariant || isBlockedInCountry || availableQty <= 0) return;
@@ -161,6 +164,20 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
                 Delivering in India {delivery_pincode ? `(${delivery_pincode})` : ''}
               </>
             )}
+            {selectedVariant.isMadeToOrder && (
+              <div className="mt-3 rounded-xl border border-frf-terracotta/20 bg-frf-cream/70 p-3 text-xs leading-relaxed text-frf-forest">
+                <p className="font-bold text-frf-terracotta">
+                  Harvested after your prepaid order
+                </p>
+                <p className="mt-1">
+                  Dispatch within {selectedVariant.madeToOrderDispatchDays ?? 2} days.{' '}
+                  {availableQty > 0
+                    ? `${availableQty} pack${availableQty === 1 ? '' : 's'} remain in this harvest window.`
+                    : 'The current harvest window is full.'}
+                  {' '}Capacity is held only after checkout payment succeeds.
+                </p>
+              </div>
+            )}
           </span>
 
           <select
@@ -248,7 +265,9 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
           {isBlockedInCountry
             ? `Unavailable in ${destination_country_code}`
             : availableQty <= 0
-              ? 'Out of Stock'
+              ? selectedVariant.isMadeToOrder
+                ? 'Harvest Window Full'
+                : 'Out of Stock'
               : `Add to Farm Basket · ${formatInrFromPaise(selectedVariant.salePricePaise)}`}
         </button>
 
@@ -314,7 +333,11 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
           className="inline-flex items-center gap-2 rounded-full bg-frf-forest px-5 py-2.5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta disabled:bg-frf-forest/35"
         >
           <ShoppingBag className="h-4 w-4" />
-          {isBlockedInCountry ? 'Restricted' : 'Add to Basket'}
+          {isBlockedInCountry
+            ? 'Restricted'
+            : selectedVariant.isMadeToOrder
+              ? 'Order to Harvest'
+              : 'Add to Basket'}
         </button>
       </div>
     </div>

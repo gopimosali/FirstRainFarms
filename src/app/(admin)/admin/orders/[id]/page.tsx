@@ -165,13 +165,19 @@ export default async function AdminOrderDetailPage({
                         </p>
                       </td>
                       <td className="px-4 py-3 font-mono text-[11px]">
-                        <Link
-                          href={`/batch/${item.batchCodeSnapshot}`}
-                          target="_blank"
-                          className="font-semibold text-frf-terracotta hover:underline"
-                        >
-                          {item.batchCodeSnapshot}
-                        </Link>
+                        {item.batchCodeSnapshot ? (
+                          <Link
+                            href={`/batch/${item.batchCodeSnapshot}`}
+                            target="_blank"
+                            className="font-semibold text-frf-terracotta hover:underline"
+                          >
+                            {item.batchCodeSnapshot}
+                          </Link>
+                        ) : (
+                          <span className="font-semibold text-frf-terracotta">
+                            Awaiting harvest
+                          </span>
+                        )}
                         <span className="block text-[10px] text-frf-forest/60">
                           HSN {item.hsnCode} · {(item.gstRateBps / 100).toFixed(0)}%
                         </span>

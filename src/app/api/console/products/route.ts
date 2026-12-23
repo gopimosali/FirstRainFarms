@@ -37,6 +37,9 @@ const variantInputSchema = z
     height_cm: z.number().int().min(2).max(120).default(16),
     shipping_profile_id: z.string().uuid('Choose a shipping method'),
     is_active: z.boolean().default(true),
+    is_made_to_order: z.boolean().default(false),
+    made_to_order_dispatch_days: z.number().int().min(1).max(14).default(2),
+    harvest_window_capacity: z.number().int().min(0).max(100000).default(0),
     opening_stock: z.number().int().min(0).max(100000).default(0),
     batch_code: z.string().trim().max(60).optional(),
     harvest_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -45,6 +48,14 @@ const variantInputSchema = z
   .refine((v) => v.sale_price_rupees <= v.mrp_rupees, {
     message: 'Selling price cannot be higher than the original price (MRP)',
     path: ['sale_price_rupees'],
+  })
+  .refine((v) => !v.is_made_to_order || v.opening_stock === 0, {
+    message: 'Made-to-order variants cannot have opening batch stock',
+    path: ['opening_stock'],
+  })
+  .refine((v) => v.is_made_to_order || v.harvest_window_capacity === 0, {
+    message: 'Harvest-window capacity is only for made-to-order variants',
+    path: ['harvest_window_capacity'],
   });
 
 export const productEditorPayloadSchema = z.object({
@@ -72,6 +83,14 @@ export const productEditorPayloadSchema = z.object({
   image_urls: z.array(z.string().trim().min(1)).default([]),
   intent: z.enum(['DRAFT', 'PENDING_REVIEW', 'APPROVED', 'REJECTED', 'ARCHIVED']).default('DRAFT'),
   variants: z.array(variantInputSchema).min(1, 'At least one price & pack size is required'),
+}).superRefine((input, ctx) => {
+  if (input.is_export_eligible && input.variants.some((variant) => variant.is_made_to_order)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['is_export_eligible'],
+      message: 'Made-to-order harvest windows are available for domestic orders only',
+    });
+  }
 });
 
 export async function POST(request: Request) {
@@ -105,6 +124,19 @@ export async function POST(request: Request) {
   }
 
   const input = parsed.data;
+  const missingInitialWindow = input.variants.some(
+    (variant) => variant.is_made_to_order && variant.harvest_window_capacity < 1,
+  );
+  if (missingInitialWindow) {
+    return NextResponse.json(
+      {
+        ok: false,
+        error: 'Set an opening harvest-window capacity for each made-to-order variant.',
+        fieldErrors: { 'variants.harvest_window_capacity': 'Enter a capacity of at least 1 pack.' },
+      },
+      { status: 400 },
+    );
+  }
   const isVendor = Boolean(session.user.vendorId);
   const effectiveVendorId = isVendor ? session.user.vendorId! : input.vendor_id;
 
@@ -231,11 +263,22 @@ export async function POST(request: Request) {
             widthCm: v.width_cm,
             heightCm: v.height_cm,
             shippingProfileId: v.shipping_profile_id,
+            isMadeToOrder: v.is_made_to_order,
+            madeToOrderDispatchDays: v.made_to_order_dispatch_days,
             isActive: v.is_active,
           })
           .returning();
 
         createdVariantIds.push(variant!.id);
+
+        if (v.is_made_to_order) {
+          await tx.insert(schema.madeToOrderWindows).values({
+            variantId: variant!.id,
+            capacity: v.harvest_window_capacity,
+            createdBy: session.user.id,
+          });
+          continue;
+        }
 
         const harvestDate = v.harvest_date || todayIso;
         const expiryDate = v.expiry_date || addDaysIso(harvestDate, input.shelf_life_days);

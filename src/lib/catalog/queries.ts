@@ -2,6 +2,7 @@ import { and, asc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { unstable_cache } from 'next/cache';
 import { getDb, schema } from '@/lib/db';
 import { isProdRuntime } from '@/lib/env';
+import { remainingMadeToOrderCapacity } from '@/lib/checkout/made-to-order-rules';
 import { getPlatformComplianceSettingsUncached } from '@/lib/settings/storefront-settings';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 import { resolveProductFssaiLicenseNo } from '@/lib/vendors/fssai';
@@ -185,7 +186,10 @@ async function fetchProductsFromDbRaw(options?: {
       netWeightGrams: variant.netWeightGrams,
       grossWeightGrams: variant.grossWeightGrams,
       shippingProfileCode: profile.code as StorefrontVariant['shippingProfileCode'],
-      batches: batchesByVariant.get(variant.id) ?? [],
+      isMadeToOrder: variant.isMadeToOrder,
+      madeToOrderAvailable: 0,
+      madeToOrderDispatchDays: variant.madeToOrderDispatchDays,
+      batches: variant.isMadeToOrder ? [] : batchesByVariant.get(variant.id) ?? [],
     });
     variantsByProduct.set(variant.productId, list);
   }
@@ -223,6 +227,45 @@ async function fetchProductsFromDbRaw(options?: {
     .filter((p) => p.variants.length > 0);
 }
 
+async function refreshMadeToOrderAvailability(
+  products: StorefrontProduct[],
+): Promise<StorefrontProduct[]> {
+  const variantIds = products.flatMap((product) =>
+    product.variants.filter((variant) => variant.isMadeToOrder).map((variant) => variant.id),
+  );
+  if (variantIds.length === 0 || !hasDatabaseConfigured()) return products;
+
+  const windows = await getDb()
+    .select({
+      variantId: schema.madeToOrderWindows.variantId,
+      capacity: schema.madeToOrderWindows.capacity,
+      reserved: schema.madeToOrderWindows.reserved,
+      committed: schema.madeToOrderWindows.committed,
+    })
+    .from(schema.madeToOrderWindows)
+    .where(
+      and(
+        inArray(schema.madeToOrderWindows.variantId, variantIds),
+        eq(schema.madeToOrderWindows.status, 'OPEN'),
+      ),
+    );
+  const availableByVariant = new Map(
+    windows.map((window) => [
+      window.variantId,
+      remainingMadeToOrderCapacity(window),
+    ]),
+  );
+
+  return products.map((product) => ({
+    ...product,
+    variants: product.variants.map((variant) =>
+      variant.isMadeToOrder
+        ? { ...variant, madeToOrderAvailable: availableByVariant.get(variant.id) ?? 0 }
+        : variant,
+    ),
+  }));
+}
+
 const getCachedAllApprovedProducts = unstable_cache(
   async () => fetchProductsFromDbRaw(),
   ['catalog-approved-products'],
@@ -235,7 +278,7 @@ export async function getAllApprovedProducts(): Promise<StorefrontProduct[]> {
     throw new Error('CATALOG_DATABASE_UNCONFIGURED');
   }
   try {
-    return await getCachedAllApprovedProducts();
+    return await refreshMadeToOrderAvailability(await getCachedAllApprovedProducts());
   } catch (err) {
     if (isSampleFallbackPermitted()) {
       return SAMPLE_PRODUCTS;
@@ -260,6 +303,9 @@ export async function queryCatalogProducts(
     }
   } else {
     base = await getAllApprovedProducts();
+  }
+  if (hasDatabaseConfigured() && (filters.search_query?.trim() || (filters.category_slug && filters.category_slug !== 'all'))) {
+    base = await refreshMadeToOrderAvailability(base);
   }
 
   let list = base.filter((p) => {
@@ -292,7 +338,11 @@ export async function queryCatalogProducts(
     }
     if (filters.in_stock_only) {
       const totalStock = p.variants.reduce(
-        (sum, v) => sum + v.batches.reduce((bs, b) => bs + b.available, 0),
+        (sum, v) =>
+          sum +
+          (v.isMadeToOrder
+            ? (v.madeToOrderAvailable ?? 0)
+            : v.batches.reduce((bs, b) => bs + b.available, 0)),
         0,
       );
       if (totalStock <= 0) return false;
@@ -337,14 +387,49 @@ export async function getBatchTraceabilityByCode(batchCode: string): Promise<{
   batch: StorefrontBatch;
 } | null> {
   const code = batchCode.trim().toUpperCase();
-  const all = await getAllApprovedProducts();
-  for (const product of all) {
-    for (const variant of product.variants) {
-      const batch = variant.batches.find((b) => b.batchCode.toUpperCase() === code);
-      if (batch) return { product, variant, batch };
-    }
-  }
-  return null;
+  const db = getDb();
+  const [row] = await db
+    .select({
+      batch: schema.productBatches,
+      slug: schema.products.slug,
+      variantId: schema.productVariants.id,
+    })
+    .from(schema.productBatches)
+    .innerJoin(
+      schema.productVariants,
+      eq(schema.productBatches.variantId, schema.productVariants.id),
+    )
+    .innerJoin(schema.products, eq(schema.productVariants.productId, schema.products.id))
+    .innerJoin(schema.vendors, eq(schema.products.vendorId, schema.vendors.id))
+    .where(
+      and(
+        eq(schema.productBatches.batchCode, code),
+        eq(schema.products.approvalStatus, 'APPROVED'),
+        isNull(schema.products.deletedAt),
+        eq(schema.vendors.status, 'ACTIVE'),
+      ),
+    )
+    .limit(1);
+  if (!row) return null;
+
+  const product = await getProductBySlug(row.slug);
+  const variant = product?.variants.find((candidate) => candidate.id === row.variantId);
+  if (!product || !variant) return null;
+
+  return {
+    product,
+    variant,
+    batch: {
+      id: row.batch.id,
+      batchCode: row.batch.batchCode,
+      harvestDate: row.batch.harvestDate,
+      packedDate: row.batch.packedDate,
+      expiryDate: row.batch.expiryDate,
+      labReportUrl: row.batch.labReportUrl,
+      available: Math.max(0, row.batch.onHand - row.batch.reserved),
+      status: row.batch.status as StorefrontBatch['status'],
+    },
+  };
 }
 
 export interface LiveStorefrontCategory {

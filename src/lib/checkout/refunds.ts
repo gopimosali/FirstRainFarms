@@ -1,4 +1,4 @@
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { nextStatutoryDocumentNumber } from '@/lib/checkout/engine';
 import { getDb, schema } from '@/lib/db';
@@ -311,6 +311,63 @@ export async function issueOrderRefund(rawInput: unknown): Promise<ActionResult<
         paymentStatus: nextPayStatus,
       })
       .where(eq(schema.orders.id, order.id));
+
+    if (nextPayStatus === 'REFUNDED') {
+      const unharvestedItems = await tx
+        .select({
+          variantId: schema.orderItems.variantId,
+          windowId: schema.orderItems.madeToOrderWindowId,
+        })
+        .from(schema.orderItems)
+        .where(
+          and(
+            eq(schema.orderItems.orderId, order.id),
+            eq(schema.orderItems.isMadeToOrder, true),
+            isNull(schema.orderItems.batchId),
+          ),
+        );
+      const unharvestedVariantIds = [...new Set(unharvestedItems.map((item) => item.variantId))];
+      if (unharvestedVariantIds.length > 0) {
+        const reservations = await tx
+          .select()
+          .from(schema.madeToOrderReservations)
+          .where(
+            and(
+              eq(schema.madeToOrderReservations.orderId, order.id),
+              inArray(schema.madeToOrderReservations.variantId, unharvestedVariantIds),
+              eq(schema.madeToOrderReservations.status, 'COMMITTED'),
+            ),
+          );
+        for (const reservation of reservations) {
+          if (!unharvestedItems.some((item) => item.windowId === reservation.windowId)) continue;
+          const [cancelled] = await tx
+            .update(schema.madeToOrderReservations)
+            .set({ status: 'CANCELLED' })
+            .where(
+              and(
+                eq(schema.madeToOrderReservations.id, reservation.id),
+                eq(schema.madeToOrderReservations.status, 'COMMITTED'),
+              ),
+            )
+            .returning({ id: schema.madeToOrderReservations.id });
+          if (!cancelled) continue;
+
+          const released = await tx
+            .update(schema.madeToOrderWindows)
+            .set({
+              committed: sql`${schema.madeToOrderWindows.committed} - ${reservation.quantity}`,
+            })
+            .where(
+              and(
+                eq(schema.madeToOrderWindows.id, reservation.windowId),
+                sql`${schema.madeToOrderWindows.committed} >= ${reservation.quantity}`,
+              ),
+            )
+            .returning({ id: schema.madeToOrderWindows.id });
+          if (released.length === 0) throw new Error('MTO_CAPACITY_RELEASE_FAILED');
+        }
+      }
+    }
 
     await tx.insert(schema.auditLogs).values({
       actorUserId: phase1.data.actor_user_id,

@@ -5,7 +5,8 @@
 Food products at First Rain Farms have three distinct layers:
 1. **`products`** — Conceptual item (e.g., *Salem Heirloom Turmeric Powder*, *A2 Bilona Cow Ghee*), linked to a `vendor_id` and `category_id`.
 2. **`product_variants`** — Purchasable SKUs (e.g., `100g Trial Pack`, `250g Glass Jar`, `500g Glass Jar`, `1kg Value Pack`) with price in paise, GST metadata, physical dimensions/weight, and shipping profile.
-3. **`product_batches`** — Physical farm harvest or small-batch production runs with `batch_code`, `harvest_date`, `packed_date`, `expiry_date`, lab purity report PDF (Cloudflare R2 URL), and FEFO stock counts.
+3. **`product_batches`** — Physical farm harvest or small-batch production runs with `batch_code`, `harvest_date`, `packed_date`, `expiry_date`, lab purity report PDF (Cloudflare R2 URL), and FEFO stock counts. For made-to-order variants, the real batch is recorded after payment and harvest; no fictitious batch or harvest date is created at listing or checkout.
+4. **Made-to-order windows** — Explicitly opened capacity for a variant, with held and committed quantities. Windows do not replenish automatically.
 
 ---
 
@@ -118,6 +119,8 @@ CREATE INDEX idx_batches_fefo ON product_batches(variant_id, expiry_date ASC)
   ```
   Use `products.min_shippable_days` for domestic India orders and `products.min_shippable_days_intl` (60–90d) for international weekly export orders.
 - **Multi-Batch Line Splitting:** If a shopper orders `qty = 4` of a variant, Batch A (earliest expiry) has `2` available, and Batch B has `10` available, FEFO allocates `2` from Batch A and `2` from Batch B, inserting **two `order_items` rows** (one per `batch_id`) so every unit's `batch_code_snapshot` and `harvest_date_snapshot` remain 100% accurate for recalls and QR traceability.
+- **Made-to-Order Harvest Windows:** A product variant can be listed without physical opening stock and assigned a dispatch lead time. An authorized Admin or vendor explicitly opens a window with a finite capacity; checkout atomically reserves that capacity for a pending prepaid order and commits it when payment succeeds. Pending payment expiry/failure releases the hold. A successful order snapshots its dispatch-by date and shelf life, while `batch_id`, `batch_code_snapshot`, and `harvest_date_snapshot` remain null until the vendor logs the actual harvest batch. Bundles and international shipping are not supported for these variants.
+- **Harvest, cancellation, and dispatch:** The vendor records actual harvest/expiry dates and a unique batch code against the paid order. Harvest entry is vendor-scoped, audited, and creates the real batch plus inventory movements. A full refund before harvest cancels the committed capacity reservation; a harvested item keeps its traceability and does not restore capacity. Admin dispatch is rejected while any made-to-order line lacks a real batch.
 
 ---
 
@@ -128,6 +131,7 @@ All catalog, variant, category, and media workflows use full-width dedicated pag
   - **Left Sidebar (9 plain-English sections on the same route):** *General*, *Product Details*, *Photos & Videos*, *Price*, *Options & Variations* (with auto-combination builder), *Stock & Inventory*, *Delivery & Shipping* (progressive export disclosure), *Search Engine Settings* (with live Google Search preview), and *Advanced Settings* — with live completion checkmarks and full state preservation across section switches.
   - **Center Workspace:** Everyday language, `Required` / `Optional` labels, helpful examples, inline validation errors, savings % preview, drag-and-drop photo uploads + inline Media Library picker.
   - **Right Sidebar:** Sticky *Publish* panel (role-aware: Admin Publish/Update vs. Vendor Submit for Approval + Save Draft + unsaved-changes guard), *Organization* panel (single required `Product Category *` selector, producer assignment, tags), and clickable 5-item *Readiness Checklist*.
+  - **Made-to-Order:** Toggle the variant to order-to-harvest, set dispatch lead time and initial harvest-window capacity, then explicitly open another finite window when needed. Made-to-order variants cannot have opening physical stock or export eligibility.
 - **Admin Products & Categories:** `/admin/products` (search, filters, pagination, bulk Approve/Draft/Reject/Archive gated by `products:approve`), `/admin/products/[id]` (overview, live FEFO batch manager), `/admin/products/[id]/variants/create`, and `/admin/categories/*` (taxonomy mutations gated strictly by `categories:manage`).
 - **Centralized Media Library (`/admin/media` & vendor-scoped `/vendor/media`):** Merges verified Cloudflare R2 uploads (`public.uploads`) with curated catalog WebP assets (`src/lib/media/library.ts`), supports multi-file drag-and-drop quarantine upload + magic-byte verification, alt-text SEO metadata (gated by `media:manage`), **Used vs. Unused Media** detection, and inline gallery picking/reordering/primary-image selection inside every Product Editor without duplicating files.
 - **Vendor Product Submission (`/vendor/products`, `/create`, `/[id]/edit`):** Strictly scoped to `session.user.vendorId`; new vendor submissions always enter `PENDING_REVIEW` and appear in `/staff/approvals` and `/admin/products?status=PENDING_REVIEW`.

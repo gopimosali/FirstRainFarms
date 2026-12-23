@@ -211,6 +211,12 @@ export function CartDrawer() {
                             {formatInrFromPaise(item.unit_price_paise * item.quantity)}
                           </p>
                         </div>
+                        {item.is_made_to_order && (
+                          <p className="mt-2 text-[11px] font-medium text-frf-terracotta">
+                            Harvested after payment · dispatch within{' '}
+                            {item.made_to_order_dispatch_days ?? 2} days
+                          </p>
+                        )}
                       </div>
                     </li>
                   );

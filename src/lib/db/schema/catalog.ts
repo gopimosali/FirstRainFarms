@@ -112,6 +112,8 @@ export const productVariants = pgTable(
     shippingProfileId: uuid('shipping_profile_id')
       .notNull()
       .references((): AnyPgColumn => shippingProfiles.id),
+    isMadeToOrder: boolean('is_made_to_order').notNull().default(false),
+    madeToOrderDispatchDays: smallint('made_to_order_dispatch_days').notNull().default(2),
     isActive: boolean('is_active').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
@@ -127,6 +129,7 @@ export const productVariants = pgTable(
       sql`${t.salePricePaise} > 0 AND ${t.salePricePaise} <= ${t.mrpPaise}`,
     ),
     check('chk_variant_gst_bps', sql`${t.gstRateBps} IN (0, 500, 1200, 1800, 2800)`),
+    check('chk_variant_mto_dispatch_days', sql`${t.madeToOrderDispatchDays} BETWEEN 1 AND 14`),
   ],
 );
 

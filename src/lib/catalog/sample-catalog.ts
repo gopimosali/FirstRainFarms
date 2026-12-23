@@ -23,6 +23,9 @@ export interface StorefrontVariant {
   netWeightGrams: number;
   grossWeightGrams: number;
   shippingProfileCode: 'PAN_INDIA_DRY' | 'GLASS_FRAGILE' | 'LOCAL_FRESH';
+  isMadeToOrder?: boolean;
+  madeToOrderAvailable?: number;
+  madeToOrderDispatchDays?: number;
   batches: StorefrontBatch[];
 }
 

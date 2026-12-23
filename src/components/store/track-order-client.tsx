@@ -28,7 +28,9 @@ interface TrackedOrder {
     productTitle: string;
     variantLabel: string;
     quantity: number;
-    batchCode: string;
+    batchCode: string | null;
+    isMadeToOrder: boolean;
+    madeToOrderDispatchBy: string | null;
   }>;
 }
 
@@ -281,7 +283,7 @@ export function TrackOrderClient() {
             </p>
             {tracked.items.map((item, idx) => (
               <div
-                key={`${item.batchCode}-${idx}`}
+                key={`${item.batchCode ?? item.productTitle}-${idx}`}
                 className="flex items-center justify-between gap-2 border-b border-frf-forest/8 py-2 text-xs last:border-b-0"
               >
                 <div className="flex items-center gap-2">
@@ -291,12 +293,20 @@ export function TrackOrderClient() {
                     {item.quantity}
                   </span>
                 </div>
-                <Link
-                  href={`/batch/${item.batchCode}`}
-                  className="font-mono text-[11px] font-semibold text-frf-terracotta hover:underline"
-                >
-                  {item.batchCode}
-                </Link>
+                {item.batchCode ? (
+                  <Link
+                    href={`/batch/${item.batchCode}`}
+                    className="font-mono text-[11px] font-semibold text-frf-terracotta hover:underline"
+                  >
+                    {item.batchCode}
+                  </Link>
+                ) : (
+                  <span className="text-right text-[11px] font-medium text-frf-terracotta">
+                    {item.isMadeToOrder
+                      ? `Awaiting harvest${item.madeToOrderDispatchBy ? ` · dispatch by ${item.madeToOrderDispatchBy}` : ''}`
+                      : 'Batch not available'}
+                  </span>
+                )}
               </div>
             ))}
           </div>

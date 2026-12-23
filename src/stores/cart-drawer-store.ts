@@ -13,6 +13,8 @@ export interface CartDrawerItem {
   quantity: number;
   max_available?: number;
   is_export_eligible: boolean;
+  is_made_to_order?: boolean;
+  made_to_order_dispatch_days?: number;
 }
 
 export interface CartUpsellItem {
@@ -25,6 +27,8 @@ export interface CartUpsellItem {
   unit_price_paise: number;
   max_available: number;
   is_export_eligible: boolean;
+  is_made_to_order?: boolean;
+  made_to_order_dispatch_days?: number;
 }
 
 interface CartDrawerState {

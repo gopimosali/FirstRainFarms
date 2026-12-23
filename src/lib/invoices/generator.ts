@@ -16,7 +16,7 @@ export interface StatutoryInvoiceData {
     title: string;
     variant: string;
     sku: string;
-    batchCode: string;
+    batchCode: string | null;
     hsnCode: string;
     quantity: number;
     taxableValuePaise: number;
@@ -56,7 +56,7 @@ export function renderStatutoryInvoiceHtml(doc: StatutoryInvoiceData): string {
     .map(
       (item, idx) => `<tr>
         <td>${idx + 1}</td>
-        <td><strong>${escHtml(item.title)}</strong><br/><small>${escHtml(item.variant)} · Batch ${escHtml(item.batchCode)}</small></td>
+        <td><strong>${escHtml(item.title)}</strong><br/><small>${escHtml(item.variant)}${item.batchCode ? ` · Batch ${escHtml(item.batchCode)}` : ' · Made-to-order; batch recorded before dispatch'}</small></td>
         <td>${escHtml(item.hsnCode)}</td>
         <td style="text-align:right">${item.quantity}</td>
         <td style="text-align:right">${formatInrFromPaise(item.taxableValuePaise)}</td>

@@ -187,6 +187,28 @@ export function ProductEditorWorkspace({
     updateVariant(0, patch);
   }
 
+  function setMadeToOrderForProduct(enabled: boolean) {
+    markDirty();
+    setVariants((prev) =>
+      prev.map((variant) => ({
+        ...variant,
+        isMadeToOrder: enabled,
+        openingStock: enabled ? '0' : variant.openingStock,
+        harvestWindowCapacity: enabled
+          ? variant.harvestWindowCapacity === '0' ? '10' : variant.harvestWindowCapacity
+          : '0',
+      })),
+    );
+  }
+
+  function updateMadeToOrderProductSettings(patch: {
+    madeToOrderDispatchDays?: string;
+    harvestWindowCapacity?: string;
+  }) {
+    markDirty();
+    setVariants((prev) => prev.map((variant) => ({ ...variant, ...patch })));
+  }
+
   function addBlankVariation() {
     markDirty();
     const base = variants[0]!;
@@ -198,6 +220,9 @@ export function ProductEditorWorkspace({
         id: undefined,
         label: `Pack ${prev.length + 1}`,
         sku: generateSkuFromParts(title || 'ITEM', `P${prev.length + 1}`),
+        isMadeToOrder: base.isMadeToOrder,
+        madeToOrderDispatchDays: base.madeToOrderDispatchDays,
+        harvestWindowCapacity: base.isMadeToOrder ? '10' : '0',
         openingStock: '20',
         batchCode: '',
       },
@@ -226,6 +251,9 @@ export function ProductEditorWorkspace({
         id: undefined,
         label: combo,
         sku: generateSkuFromParts(title || 'ITEM', combo),
+        isMadeToOrder: base.isMadeToOrder,
+        madeToOrderDispatchDays: base.madeToOrderDispatchDays,
+        harvestWindowCapacity: base.isMadeToOrder ? '10' : '0',
         openingStock: base.openingStock || '20',
         batchCode: '',
       };
@@ -503,7 +531,10 @@ export function ProductEditorWorkspace({
           height_cm: Math.max(2, Number(v.heightCm) || 16),
           shipping_profile_id: v.shippingProfileId || shippingProfiles[0]?.id,
           is_active: v.isActive,
-          opening_stock: trackStock ? Math.max(0, Number(v.openingStock) || 0) : 0,
+          is_made_to_order: v.isMadeToOrder,
+          made_to_order_dispatch_days: Math.max(1, Number(v.madeToOrderDispatchDays) || 2),
+          harvest_window_capacity: Math.max(0, Number(v.harvestWindowCapacity) || 0),
+          opening_stock: v.isMadeToOrder ? 0 : trackStock ? Math.max(0, Number(v.openingStock) || 0) : 0,
           batch_code: v.batchCode.trim() || undefined,
           harvest_date: v.harvestDate || undefined,
           expiry_date: v.expiryDate || undefined,
@@ -1479,7 +1510,7 @@ export function ProductEditorWorkspace({
                           </div>
                           <div>
                             <label className="mb-0.5 block text-[10px] font-semibold text-frf-forest/70">
-                              {v.id ? 'Active' : 'Opening Stock'}
+                              {v.id ? 'Active' : v.isMadeToOrder ? 'Fulfillment' : 'Opening Stock'}
                             </label>
                             {v.id ? (
                               <label className="flex h-9 items-center gap-1.5 font-semibold text-frf-forest">
@@ -1491,6 +1522,10 @@ export function ProductEditorWorkspace({
                                 />
                                 Available
                               </label>
+                            ) : v.isMadeToOrder ? (
+                              <span className="flex h-9 items-center font-semibold text-frf-terracotta">
+                                Made to order
+                              </span>
                             ) : (
                               <input
                                 type="number"
@@ -1549,6 +1584,60 @@ export function ProductEditorWorkspace({
               </div>
 
               <div className="grid gap-4 text-xs sm:grid-cols-2">
+                <div className="rounded-xl border border-frf-forest/15 bg-frf-cream/40 p-4 sm:col-span-2">
+                  <label className="flex min-h-11 items-center gap-2 font-semibold text-frf-forest">
+                    <input
+                      type="checkbox"
+                      checked={primaryVariant.isMadeToOrder}
+                      onChange={(e) => setMadeToOrderForProduct(e.target.checked)}
+                      className="h-4 w-4 accent-frf-forest"
+                    />
+                    Made to order after a customer pays
+                  </label>
+                  {primaryVariant.isMadeToOrder && (
+                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="mb-1 block font-semibold text-frf-forest">
+                          Dispatch within (days)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={14}
+                          value={primaryVariant.madeToOrderDispatchDays}
+                          onChange={(e) =>
+                            updateMadeToOrderProductSettings({
+                              madeToOrderDispatchDays: e.target.value,
+                            })
+                          }
+                          className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 font-mono"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block font-semibold text-frf-forest">
+                          Open a harvest window (packs)
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          max={100000}
+                          value={primaryVariant.harvestWindowCapacity}
+                          onChange={(e) =>
+                            updateMadeToOrderProductSettings({
+                              harvestWindowCapacity: e.target.value,
+                            })
+                          }
+                          className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 font-mono"
+                        />
+                      </div>
+                      <p className="text-frf-forest/65 sm:col-span-2">
+                        Only paid orders consume this capacity. Set a new capacity to explicitly open
+                        another window; capacity never replenishes automatically.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
                 <div>
                   <label className="mb-1 block font-semibold text-frf-forest">
                     Product Code (SKU) *
@@ -1582,7 +1671,7 @@ export function ProductEditorWorkspace({
                   </p>
                 </div>
 
-                {trackStock && mode === 'create' && (
+                {trackStock && mode === 'create' && !primaryVariant.isMadeToOrder && (
                   <div>
                     <label className="mb-1 block font-semibold text-frf-forest">
                       Starting Stock Quantity *
@@ -1600,7 +1689,7 @@ export function ProductEditorWorkspace({
                   </div>
                 )}
 
-                {trackStock && mode === 'create' && (
+                {trackStock && mode === 'create' && !primaryVariant.isMadeToOrder && (
                   <>
                     <div>
                       <label className="mb-1 flex items-center justify-between font-semibold text-frf-forest">

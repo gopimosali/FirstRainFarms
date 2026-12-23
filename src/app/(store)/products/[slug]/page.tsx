@@ -50,7 +50,9 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
       priceCurrency: 'INR',
       price: (v.salePricePaise / 100).toFixed(2),
       availability:
-        v.batches.reduce((s, b) => s + b.available, 0) > 0
+        (v.isMadeToOrder
+          ? (v.madeToOrderAvailable ?? 0) > 0
+          : v.batches.reduce((s, b) => s + b.available, 0) > 0)
           ? 'https://schema.org/InStock'
           : 'https://schema.org/OutOfStock',
       url: `${baseUrl}/products/${product.slug}?variant_sku=${encodeURIComponent(v.sku)}`,

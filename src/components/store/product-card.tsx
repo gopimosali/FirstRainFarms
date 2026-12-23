@@ -28,10 +28,13 @@ export function ProductCard({
   const isExport = destinationCountry !== 'IN';
   const isBlockedInCountry =
     isExport &&
-    (!product.isExportEligible ||
+    (selectedVariant.isMadeToOrder ||
+      !product.isExportEligible ||
       product.restrictedCountryCodes.includes(destinationCountry));
 
-  const availableQty = selectedVariant.batches.reduce((sum, b) => sum + b.available, 0);
+  const availableQty = selectedVariant.isMadeToOrder
+    ? (selectedVariant.madeToOrderAvailable ?? 0)
+    : selectedVariant.batches.reduce((sum, b) => sum + b.available, 0);
   const activeBatch = selectedVariant.batches[0];
   const savingsPaise = Math.max(0, selectedVariant.mrpPaise - selectedVariant.salePricePaise);
   const savingsPct =
@@ -306,14 +309,15 @@ export function ProductCard({
             {isBlockedInCountry ? (
               `Not available in ${destinationCountry}`
             ) : availableQty <= 0 ? (
-              'Out of Stock'
+            selectedVariant.isMadeToOrder ? 'Harvest Window Full' : 'Out of Stock'
             ) : justAdded ? (
               <>
                 <Check className="h-4 w-4" /> Added to Cart
               </>
             ) : (
               <>
-                <ShoppingBag className="h-4 w-4" /> Add to Cart
+                <ShoppingBag className="h-4 w-4" />
+                {selectedVariant.isMadeToOrder ? 'Order to Harvest' : 'Add to Cart'}
               </>
             )}
           </button>
