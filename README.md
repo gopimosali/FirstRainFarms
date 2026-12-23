@@ -138,6 +138,7 @@ npm run build          # Production Next.js build (86 routes)
 This repository includes ready-to-use instructions and modular skills for AI coding assistants (Antigravity, Cursor, Claude Code, Gemini CLI, Codex):
 
 - [`AGENTS.md`](AGENTS.md) — Master agent rules and architectural guardrails.
+- [`Add product`](.agents/skills/add-product/SKILL.md) — Browser-driven product onboarding: match or design a category, resolve or onboard the vendor, and enter the listing safely.
 - [`.agents/skills/first-rain-architecture/SKILL.md`](.agents/skills/first-rain-architecture/SKILL.md)
 - [`.agents/skills/mobile-first-storefront/SKILL.md`](.agents/skills/mobile-first-storefront/SKILL.md)
 - [`.agents/skills/rbac-and-security/SKILL.md`](.agents/skills/rbac-and-security/SKILL.md)
