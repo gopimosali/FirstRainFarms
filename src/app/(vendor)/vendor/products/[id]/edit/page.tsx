@@ -33,7 +33,7 @@ export default async function VendorEditProductPage({
       .orderBy(asc(schema.productVariants.salePricePaise)),
     db.select().from(schema.categories).orderBy(asc(schema.categories.sortOrder)),
     db.select().from(schema.shippingProfiles).orderBy(asc(schema.shippingProfiles.name)),
-    getCentralMediaLibrary({ vendorId }),
+    getCentralMediaLibrary({ vendorId, includeUsage: false }),
   ]);
 
   if (!product) notFound();

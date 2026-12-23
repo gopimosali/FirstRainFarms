@@ -17,7 +17,7 @@ You are working on **First Rain Farms (`FirstRainFarms.com`)**, a multi-vendor I
    - Always check `requirePermission(...)` (or `requireAnyPermission(...)`) inside every Server Action, Server Component, and Route Handler—never rely on `middleware.ts` alone.
    - Always enforce `vendor_id` row scoping (`requireVendorScope`) for vendor users (with FK-constrained `users.vendor_id` → `vendors.id`) so one producer can never read or mutate another producer's data.
 3. **Database, Backups, Jobs & Storage Hygiene:**
-   - Use Supabase's **Supavisor Transaction Pooler** (`DATABASE_URL`, port `6543`, `prepare: false` AND `fetch_types: false` in `postgres.js`) for serverless runtime and `DIRECT_URL` (port `5432`) for Drizzle migrations and nightly backups only.
+   - Use Supabase's **Supavisor Transaction Pooler** (`DATABASE_URL`, port `6543`, with `prepare: false`, `fetch_types: false`, AND `max_pipeline: 0` in `postgres.js` to prevent Supavisor extended-query pipelining deadlocks) for serverless runtime and `DIRECT_URL` (port `5432`) for Drizzle migrations and nightly backups only.
    - Run all scheduled sweeps as **Inngest Cron Functions** (with batching `LIMIT 50`, retries, and zero DB writes on no-op ticks)—not duplicated in `vercel.json`.
    - Run a **nightly encrypted `pg_dump` → private Cloudflare R2** backup job (with monthly restore verification) to protect financial ledgers and statutory GST invoices.
    - Store all binary assets (product photos, KYC/FSSAI docs, claim photos, PDF invoices) in **Cloudflare R2** (public vs. private buckets via presigned URLs)—never in PostgreSQL.

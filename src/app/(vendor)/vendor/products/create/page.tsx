@@ -15,7 +15,7 @@ export default async function VendorCreateProductPage() {
     db.select().from(schema.vendors).where(eq(schema.vendors.id, vendorId)).limit(1),
     db.select().from(schema.categories).orderBy(asc(schema.categories.sortOrder)),
     db.select().from(schema.shippingProfiles).orderBy(asc(schema.shippingProfiles.name)),
-    getCentralMediaLibrary({ vendorId }),
+    getCentralMediaLibrary({ vendorId, includeUsage: false }),
   ]);
 
   const todayIso = getTodayIstIso();
