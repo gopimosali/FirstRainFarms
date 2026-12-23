@@ -1,4 +1,4 @@
-import { and, asc, eq, gte, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull } from 'drizzle-orm';
 import {
   ArrowDown,
   ArrowRight,
@@ -25,6 +25,7 @@ import {
 } from '@/components/store/villages/types';
 import { getActiveCategories, getAllApprovedProducts } from '@/lib/catalog/queries';
 import { getDb, schema } from '@/lib/db';
+import { vendorFssaiCompliantSql } from '@/lib/vendors/fssai';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { getTodayIstIso } from '@/lib/time/ist';
 
@@ -187,7 +188,7 @@ async function getVerifiedPartnersWithProducts(): Promise<VerifiedVillagePartner
         })
         .from(schema.vendors)
         .where(
-          and(eq(schema.vendors.status, 'ACTIVE'), gte(schema.vendors.fssaiExpiresAt, todayIst)),
+          and(eq(schema.vendors.status, 'ACTIVE'), vendorFssaiCompliantSql(todayIst)),
         )
         .orderBy(asc(schema.vendors.businessName)),
       db

@@ -1,6 +1,7 @@
-import { and, asc, eq, gt, gte, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { unstable_cache } from 'next/cache';
 import { getDb, schema } from '@/lib/db';
+import { vendorFssaiCompliantSql } from '@/lib/vendors/fssai';
 import { isProdRuntime } from '@/lib/env';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 import {
@@ -66,7 +67,7 @@ async function fetchProductsFromDbRaw(options?: {
     eq(schema.products.approvalStatus, 'APPROVED'),
     isNull(schema.products.deletedAt),
     eq(schema.vendors.status, 'ACTIVE'),
-    gte(schema.vendors.fssaiExpiresAt, todayIst),
+    vendorFssaiCompliantSql(todayIst),
   ];
 
   if (options?.categorySlug && options.categorySlug !== 'all') {
@@ -204,7 +205,8 @@ async function fetchProductsFromDbRaw(options?: {
       storageInstructions: product.storageInstructions ?? '',
       villageOrigin: product.villageOrigin,
       stateOrigin: product.stateOrigin,
-      fssaiLicenseNo: product.fssaiLicenseNo ?? vendor.fssaiLicenseNo,
+      fssaiLicenseNo:
+        product.fssaiLicenseNo ?? vendor.fssaiLicenseNo ?? 'Exempt (primary producer)',
       imageUrls: product.imageUrlsJson ?? [],
       categorySlug: category.slug,
       categoryName: category.name,

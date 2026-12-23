@@ -10,6 +10,7 @@ import { requirePermission } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { getTodayIstIso } from '@/lib/time/ist';
+import { isVendorFssaiCompliant } from '@/lib/vendors/fssai';
 
 export const dynamic = 'force-dynamic';
 
@@ -130,7 +131,7 @@ export default async function AdminVendorsPage({
             </thead>
             <tbody className="divide-y divide-frf-forest/8">
               {filtered.map(({ vendor, balancePaise }) => {
-                const expired = vendor.fssaiExpiresAt < todayIst;
+                const expired = !isVendorFssaiCompliant(vendor, todayIst);
                 return (
                   <tr key={vendor.id} className="hover:bg-frf-cream/30">
                     <td className="px-4 py-3">
@@ -152,7 +153,7 @@ export default async function AdminVendorsPage({
                     </td>
                     <td className="px-4 py-3 font-mono text-[11px]">
                       <span className={expired ? 'font-bold text-rose-700' : 'text-frf-forest'}>
-                        {vendor.fssaiExpiresAt}
+                        {vendor.fssaiExempt ? 'Exempt' : (vendor.fssaiExpiresAt ?? '—')}
                       </span>
                       {expired && (
                         <span className="ml-1 rounded bg-rose-100 px-1.5 py-0.5 text-[9px] font-bold text-rose-800">

@@ -52,8 +52,9 @@ You are working on **First Rain Farms (`FirstRainFarms.com`)**, a multi-vendor I
 
 ## Modular Skills Index
 
-Before implementing a feature, load the relevant skill in `.agents/skills/`:
+Before implementing a feature or onboarding a product, load the relevant skill in `.agents/skills/`:
 - `first-rain-architecture` — Next.js App Router layout, Supabase Postgres/Drizzle pooling, Cloudflare R2 uploads, ISR caching, brand UI
+- `add-product` — Product name intake, category matching and design, and draft-to-publish catalog workflow
 - `mobile-first-storefront` — 360–412px Android-first storefront & Vendor Portal UX, 44px touch targets, sticky mobile buy bars, 4G LCP/WebP budgets, WhatsApp-first mobile patterns
 - `rbac-and-security` — Better Auth DB sessions, Phone OTP + Google + future social logins, `permission_user`, invites, row scoping, audit logs
 - `permission-review-on-change` — **Mandatory on every feature/update:** review & update `PERMISSIONS`, `ROLE_TEMPLATES`, route/action/UI guards, tests, docs & live super-admin grants whenever adding or modifying functionality
@@ -62,3 +63,4 @@ Before implementing a feature, load the relevant skill in `.agents/skills/`:
 - `vendor-ledger-and-gst` — Double-entry vendor payouts, `HUB_QC_PASSED` export settlements, GST HSN/CGST/SGST/IGST, zero-rated LUT export invoices, TCS/TDS hooks, invoices & credit notes
 - `promotions-and-seasonal` — Campaigns, non-stackable coupons, atomic coupon limits, expanded bundles, QR batch pages
 - `testing-and-edge-cases` — Race conditions, late webhooks, partial refunds, expired batches, FSSAI expiry, RBAC isolation
+- `add-product` — Browser-driven Admin Console workflow to add a product (name, category design/creation, vendor resolution/onboarding, price & GST, SKU, opening batch, photos) with brand-claim guardrails

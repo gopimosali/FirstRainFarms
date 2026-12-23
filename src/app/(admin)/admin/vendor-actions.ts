@@ -7,6 +7,12 @@ import { z } from 'zod';
 import { schema } from '@/lib/db';
 import { executeGuardedMutation } from '@/lib/server/action-wrapper';
 import { resolveGstStateCode } from '@/lib/tax/gst';
+import {
+  readVendorFssaiFormFields,
+  refineVendorFssai,
+  toVendorFssaiColumns,
+  vendorFssaiFields,
+} from '@/lib/vendors/fssai';
 
 const createVendorSchema = z.object({
   business_name: z.string().trim().min(3).max(180),
@@ -20,12 +26,11 @@ const createVendorSchema = z.object({
   fulfillment_mode: z.enum(['VENDOR_DIRECT', 'HUB_CONSOLIDATED', 'LOCAL_DELIVERY']).default('HUB_CONSOLIDATED'),
   tax_model: z.enum(['PRINCIPAL_INVENTORY', 'MARKETPLACE_ECO']).default('PRINCIPAL_INVENTORY'),
   gstin: z.string().trim().max(20).optional(),
-  fssai_license_no: z.string().trim().min(5).max(30),
-  fssai_expires_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  ...vendorFssaiFields,
   commission_bps: z.coerce.number().int().min(0).max(5000).default(1500),
   status: z.enum(['PENDING_APPROVAL', 'ACTIVE', 'SUSPENDED']).default('ACTIVE'),
   origin_story_md: z.string().trim().max(3000).optional(),
-});
+}).superRefine(refineVendorFssai);
 
 export async function createVendorAction(formData: FormData) {
   const result = await executeGuardedMutation({
@@ -43,8 +48,7 @@ export async function createVendorAction(formData: FormData) {
       fulfillment_mode: formData.get('fulfillment_mode') || 'HUB_CONSOLIDATED',
       tax_model: formData.get('tax_model') || 'PRINCIPAL_INVENTORY',
       gstin: String(formData.get('gstin') ?? '').trim() || undefined,
-      fssai_license_no: formData.get('fssai_license_no'),
-      fssai_expires_at: formData.get('fssai_expires_at'),
+      ...readVendorFssaiFormFields(formData),
       commission_bps: formData.get('commission_bps') || 1500,
       status: formData.get('status') || 'ACTIVE',
       origin_story_md: String(formData.get('origin_story_md') ?? '').trim() || undefined,
@@ -81,9 +85,8 @@ export async function createVendorAction(formData: FormData) {
           fulfillmentMode: input.fulfillment_mode,
           taxModel: input.tax_model,
           gstin: input.gstin ?? null,
-          fssaiLicenseNo: input.fssai_license_no,
-          fssaiExpiresAt: input.fssai_expires_at,
-          fssaiDocR2Key: `kyc/${slug}/fssai-pending.pdf`,
+          ...toVendorFssaiColumns(input),
+          fssaiDocR2Key: input.fssai_exempt ? null : `kyc/${slug}/fssai-pending.pdf`,
           commissionBps: input.commission_bps,
           status: input.status,
         })
@@ -101,6 +104,7 @@ export async function createVendorAction(formData: FormData) {
             state_code: stateCode,
             commission_bps: input.commission_bps,
             status: input.status,
+            fssai_exempt: input.fssai_exempt,
           },
         },
       };
@@ -119,10 +123,9 @@ const updateVendorSchema = z.object({
   status: z.enum(['PENDING_APPROVAL', 'ACTIVE', 'SUSPENDED', 'ARCHIVED']),
   commission_bps: z.coerce.number().int().min(0).max(5000),
   fulfillment_mode: z.enum(['VENDOR_DIRECT', 'HUB_CONSOLIDATED', 'LOCAL_DELIVERY']),
-  fssai_license_no: z.string().trim().min(5).max(30),
-  fssai_expires_at: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  ...vendorFssaiFields,
   origin_story_md: z.string().trim().max(3000).optional(),
-});
+}).superRefine(refineVendorFssai);
 
 export async function updateVendorAction(formData: FormData) {
   const vendorId = String(formData.get('vendor_id') ?? '');
@@ -134,8 +137,7 @@ export async function updateVendorAction(formData: FormData) {
       status: formData.get('status'),
       commission_bps: formData.get('commission_bps'),
       fulfillment_mode: formData.get('fulfillment_mode'),
-      fssai_license_no: formData.get('fssai_license_no'),
-      fssai_expires_at: formData.get('fssai_expires_at'),
+      ...readVendorFssaiFormFields(formData),
       origin_story_md: String(formData.get('origin_story_md') ?? '').trim() || undefined,
     },
     handler: async ({ tx, input }) => {
@@ -143,6 +145,7 @@ export async function updateVendorAction(formData: FormData) {
         .select({
           status: schema.vendors.status,
           commissionBps: schema.vendors.commissionBps,
+          fssaiExempt: schema.vendors.fssaiExempt,
           fssaiExpiresAt: schema.vendors.fssaiExpiresAt,
         })
         .from(schema.vendors)
@@ -156,8 +159,7 @@ export async function updateVendorAction(formData: FormData) {
           status: input.status,
           commissionBps: input.commission_bps,
           fulfillmentMode: input.fulfillment_mode,
-          fssaiLicenseNo: input.fssai_license_no,
-          fssaiExpiresAt: input.fssai_expires_at,
+          ...toVendorFssaiColumns(input),
           originStoryMd: input.origin_story_md ?? null,
         })
         .where(eq(schema.vendors.id, input.vendor_id));
@@ -172,7 +174,8 @@ export async function updateVendorAction(formData: FormData) {
           after: {
             status: input.status,
             commission_bps: input.commission_bps,
-            fssai_expires_at: input.fssai_expires_at,
+            fssai_exempt: input.fssai_exempt,
+            fssai_expires_at: input.fssai_exempt ? null : (input.fssai_expires_at ?? null),
           },
         },
       };

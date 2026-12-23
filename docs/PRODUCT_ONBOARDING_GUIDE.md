@@ -177,8 +177,9 @@ Open **Admin → Vendors → Register Vendor** (`/admin/vendors/create`) and fil
 | **Village / District / State** * | Required | e.g. `Tenali` / `Guntur` / `Andhra Pradesh` (determines 2-digit GST State Code for CGST/SGST vs IGST) |
 | **Pickup PIN Code** * | Required (6 digits) | `522201` |
 | **Fulfillment Mode** * | Required | `HUB_CONSOLIDATED` (Recommended — required for international exports), `VENDOR_DIRECT`, or `LOCAL_DELIVERY` |
-| **FSSAI License #** * | Required | 14-digit FSSAI Registration or License number |
-| **FSSAI Expiry Date** * | **Must be a future date** | **Critical:** If `fssai_expires_at < today (IST)`, all of this vendor's products are automatically hidden from `/shop` and blocked at checkout |
+| **FSSAI exempt** | Optional checkbox | Tick only for primary producers selling their own unprocessed fresh produce (e.g. fresh drumsticks). Exempt vendors skip the FSSAI fields and auto-gate. |
+| **FSSAI License #** | Required unless exempt | 14-digit FSSAI Registration or License number |
+| **FSSAI Expiry Date** | **Required unless exempt; must be a future date** | **Critical:** If `fssai_expires_at < today (IST)` on a non-exempt vendor, all of this vendor's products are automatically hidden from `/shop` and blocked at checkout |
 | **Platform Commission (bps)** | `0–5000` | `1500` = `15%` (`0` for First Rain's own in-house hub) |
 | **Tax Model** | Default recommended | `PRINCIPAL_INVENTORY` (First Rain Farms issues unified GST/Export invoices) |
 | **GSTIN** | Optional | Required only if `MARKETPLACE_ECO` is selected |

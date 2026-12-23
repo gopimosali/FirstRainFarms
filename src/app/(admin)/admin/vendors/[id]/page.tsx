@@ -99,7 +99,11 @@ export default async function AdminVendorDetailPage({
         <MetricCard
           label="Sub-Orders Fulfilled"
           value={vendorOrders.length}
-          subtext={`FSSAI expires ${vendor.fssaiExpiresAt}`}
+          subtext={
+            vendor.fssaiExempt
+              ? 'FSSAI exempt (primary producer)'
+              : `FSSAI expires ${vendor.fssaiExpiresAt ?? '—'}`
+          }
         />
       </div>
 
@@ -139,12 +143,27 @@ export default async function AdminVendorDetailPage({
                 <option value="LOCAL_DELIVERY">Local Delivery</option>
               </select>
             </div>
+            <div className="sm:col-span-2">
+              <label className="inline-flex items-start gap-2 font-semibold text-frf-forest">
+                <input
+                  type="checkbox"
+                  name="fssai_exempt"
+                  defaultChecked={vendor.fssaiExempt}
+                  className="mt-0.5 h-4 w-4 accent-frf-forest"
+                />
+                <span>
+                  FSSAI exempt — primary producer selling own fresh farm produce
+                  <span className="block font-normal text-frf-forest/60">
+                    When checked, saved FSSAI number and expiry are cleared.
+                  </span>
+                </span>
+              </label>
+            </div>
             <div>
               <label className="mb-1 block font-semibold text-frf-forest">FSSAI License #</label>
               <input
                 name="fssai_license_no"
-                required
-                defaultValue={vendor.fssaiLicenseNo}
+                defaultValue={vendor.fssaiLicenseNo ?? ''}
                 className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 font-mono"
               />
             </div>
@@ -153,8 +172,7 @@ export default async function AdminVendorDetailPage({
               <input
                 name="fssai_expires_at"
                 type="date"
-                required
-                defaultValue={vendor.fssaiExpiresAt}
+                defaultValue={vendor.fssaiExpiresAt ?? ''}
                 className="h-10 w-full rounded-lg border border-frf-forest/20 px-3"
               />
             </div>

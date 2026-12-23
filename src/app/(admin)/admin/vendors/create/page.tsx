@@ -109,21 +109,35 @@ export default async function AdminCreateVendorPage() {
               <option value="LOCAL_DELIVERY">Local Delivery Only</option>
             </select>
           </div>
+          <div className="sm:col-span-2 lg:col-span-3">
+            <label className="inline-flex items-start gap-2 font-semibold text-frf-forest">
+              <input
+                type="checkbox"
+                name="fssai_exempt"
+                className="mt-0.5 h-4 w-4 accent-frf-forest"
+              />
+              <span>
+                FSSAI exempt — primary producer selling own fresh farm produce
+                <span className="block font-normal text-frf-forest/60">
+                  Leave unchecked for processed or packaged foods. When checked, the FSSAI fields
+                  below are ignored.
+                </span>
+              </span>
+            </label>
+          </div>
           <div>
-            <label className="mb-1 block font-semibold text-frf-forest">FSSAI License # *</label>
+            <label className="mb-1 block font-semibold text-frf-forest">FSSAI License #</label>
             <input
               name="fssai_license_no"
-              required
               placeholder="14-digit FSSAI Registration / License"
               className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 font-mono"
             />
           </div>
           <div>
-            <label className="mb-1 block font-semibold text-frf-forest">FSSAI Expiry Date *</label>
+            <label className="mb-1 block font-semibold text-frf-forest">FSSAI Expiry Date</label>
             <input
               name="fssai_expires_at"
               type="date"
-              required
               defaultValue={defaultFssaiExpiry}
               className="h-10 w-full rounded-lg border border-frf-forest/20 px-3"
             />
