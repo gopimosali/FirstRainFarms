@@ -1,0 +1,21 @@
+name: Production Health Check & Supabase Keep-Alive
+
+on:
+  schedule:
+    # Twice weekly (Mon & Thu 03:00 UTC / 08:30 IST) so Supabase Free Tier never auto-pauses
+    - cron: '0 3 * * 1,4'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  healthcheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify live /api/health (Vercel bom1 + Supabase + Redis)
+        run: |
+          set -euo pipefail
+          BODY=$(curl -fsS --retry 2 --retry-delay 5 --max-time 20 https://firstrainfarms.com/api/health)
+          echo "$BODY"
+          echo "$BODY" | grep -q '"database":"connected"'

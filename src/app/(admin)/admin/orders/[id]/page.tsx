@@ -9,6 +9,7 @@ import {
 } from '@/components/console/ConsolePrimitives';
 import { requirePermission } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
+import { formatFulfillmentMode } from '@/lib/shipping/fulfillment-labels';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 
 export const dynamic = 'force-dynamic';
@@ -250,7 +251,8 @@ export default async function AdminOrderDetailPage({
                   <div>
                     <p className="font-mono font-bold text-frf-forest">{vo.subOrderNumber}</p>
                     <p className="text-[11px] text-frf-forest/65">
-                      {vo.fulfillmentMode} · Commission {(vo.commissionBps / 100).toFixed(1)}% · Net
+                      {formatFulfillmentMode(vo.fulfillmentMode)} · Commission{' '}
+                      {(vo.commissionBps / 100).toFixed(1)}% · Net
                       Payable: <strong>{formatInrFromPaise(vo.netPayablePaise)}</strong>
                     </p>
                   </div>

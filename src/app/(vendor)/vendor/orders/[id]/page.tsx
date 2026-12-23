@@ -7,6 +7,7 @@ import {
 } from '@/components/console/ConsolePrimitives';
 import { requireVendorScope } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
+import { formatFulfillmentMode } from '@/lib/shipping/fulfillment-labels';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 
 export const dynamic = 'force-dynamic';
@@ -43,7 +44,7 @@ export default async function VendorOrderDetailPage({
     <div className="space-y-6">
       <ConsolePageHeader
         title={`Sub-Order ${vo.subOrderNumber}`}
-        description={`Fulfillment mode: ${vo.fulfillmentMode} · Created ${vo.createdAt.toISOString().slice(0, 10)}`}
+        description={`${formatFulfillmentMode(vo.fulfillmentMode)} · Created ${vo.createdAt.toISOString().slice(0, 10)}`}
         backHref="/vendor/orders"
         backLabel="Back to My Orders"
         actions={

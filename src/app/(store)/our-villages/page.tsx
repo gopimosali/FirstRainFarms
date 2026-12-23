@@ -25,9 +25,7 @@ import {
 } from '@/components/store/villages/types';
 import { getActiveCategories, getAllApprovedProducts } from '@/lib/catalog/queries';
 import { getDb, schema } from '@/lib/db';
-import { vendorFssaiCompliantSql } from '@/lib/vendors/fssai';
 import { formatInrFromPaise } from '@/lib/tax/gst';
-import { getTodayIstIso } from '@/lib/time/ist';
 
 export const revalidate = 600;
 
@@ -139,7 +137,7 @@ const COMMUNITY_COMMITMENTS = [
   {
     icon: ShieldCheck,
     title: 'In-Person Vetting & Active Safety Care',
-    body: 'Every partner is visited and verified before joining our catalog, with active FSSAI food-safety registration maintained continuously for every harvest.',
+    body: 'Every partner farm and village group is visited and verified before joining our catalog, while First Rain Farms oversees packing, food-safety checks, and FSSAI compliance.',
   },
   {
     icon: Sprout,
@@ -171,7 +169,6 @@ const SECONDARY_QA = [
 async function getVerifiedPartnersWithProducts(): Promise<VerifiedVillagePartner[]> {
   try {
     const db = getDb();
-    const todayIst = getTodayIstIso();
 
     const [vendorRows, productVendorRows, approvedProducts] = await Promise.all([
       db
@@ -187,9 +184,7 @@ async function getVerifiedPartnersWithProducts(): Promise<VerifiedVillagePartner
           heroImageUrl: schema.vendors.heroImageUrl,
         })
         .from(schema.vendors)
-        .where(
-          and(eq(schema.vendors.status, 'ACTIVE'), vendorFssaiCompliantSql(todayIst)),
-        )
+        .where(eq(schema.vendors.status, 'ACTIVE'))
         .orderBy(asc(schema.vendors.businessName)),
       db
         .select({
@@ -406,7 +401,7 @@ export default async function OurVillagesPage() {
                   </h3>
                 </div>
                 <span className="text-xs font-medium text-frf-forest/65">
-                  {partners.length} active FSSAI-verified{' '}
+                  {partners.length} active village{' '}
                   {partners.length === 1 ? 'partner' : 'partners'}
                 </span>
               </div>

@@ -1,13 +1,23 @@
-import { CheckCircle2, Info, Landmark, Megaphone, MessageCircle, QrCode } from 'lucide-react';
+import {
+  CheckCircle2,
+  Info,
+  Landmark,
+  Megaphone,
+  MessageCircle,
+  QrCode,
+  ShieldCheck,
+} from 'lucide-react';
 import { requirePermission } from '@/lib/auth/guards';
 import { isRazorpayConfigured } from '@/lib/checkout/engine';
 import {
   getAnnouncementBarSettingsUncached,
   getPaymentSupportSettings,
+  getPlatformComplianceSettingsUncached,
 } from '@/lib/settings/storefront-settings';
 import {
   saveAnnouncementBarSettingsAction,
   savePaymentSupportSettingsAction,
+  savePlatformComplianceSettingsAction,
 } from '../actions';
 
 export const dynamic = 'force-dynamic';
@@ -18,9 +28,10 @@ export default async function AdminSettingsPage({
   searchParams: Promise<{ saved?: string; error?: string }>;
 }) {
   await requirePermission('settings:manage');
-  const [settings, announcementBar, params] = await Promise.all([
+  const [settings, announcementBar, compliance, params] = await Promise.all([
     getPaymentSupportSettings(),
     getAnnouncementBarSettingsUncached(),
+    getPlatformComplianceSettingsUncached(),
     searchParams,
   ]);
   const razorpayActive = isRazorpayConfigured();
@@ -40,6 +51,12 @@ export default async function AdminSettingsPage({
         <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
           <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
           Storefront announcement bar updated and published live.
+        </div>
+      )}
+      {params.saved === 'compliance' && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+          First Rain Farms FSSAI compliance details saved and published.
         </div>
       )}
       {params.saved === 'payment' && (
@@ -144,6 +161,79 @@ export default async function AdminSettingsPage({
           >
             <CheckCircle2 className="h-4 w-4" />
             Save Announcement Bar
+          </button>
+        </div>
+      </form>
+
+      {/* First Rain Farms Platform FSSAI License */}
+      <form
+        action={savePlatformComplianceSettingsAction}
+        className="frf-paper-card space-y-5 rounded-2xl p-6"
+      >
+        <div>
+          <h2 className="flex items-center gap-2 font-heading text-lg font-bold text-frf-forest">
+            <ShieldCheck className="h-5 w-5 text-frf-terracotta" />
+            Food Safety &amp; FSSAI License (First Rain Farms)
+          </h2>
+          <p className="mt-1 text-xs text-frf-forest/70">
+            First Rain Farms holds the FSSAI license across our catalog; village farmers and
+            producer groups do not need their own license. Once saved here, your license number
+            appears automatically on product pages and QR batch certificates.
+          </p>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-3">
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-frf-forest">
+              Registered Business Name *
+            </label>
+            <input
+              name="legal_name"
+              type="text"
+              required
+              defaultValue={compliance.legal_name}
+              placeholder="First Rain Farms"
+              className="h-11 w-full rounded-xl border border-frf-forest/20 bg-white px-3 text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-frf-forest">
+              FRF FSSAI License Number
+            </label>
+            <input
+              name="fssai_license_no"
+              type="text"
+              maxLength={30}
+              defaultValue={compliance.fssai_license_no}
+              placeholder="14-digit FSSAI number (leave blank if pending)"
+              className="h-11 w-full rounded-xl border border-frf-forest/20 bg-white px-3 font-mono text-sm"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-semibold text-frf-forest">
+              FSSAI Valid Until
+            </label>
+            <input
+              name="fssai_expires_at"
+              type="date"
+              defaultValue={compliance.fssai_expires_at}
+              className="h-11 w-full rounded-xl border border-frf-forest/20 bg-white px-3 font-mono text-sm"
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-frf-forest/10 pt-4">
+          <p className="inline-flex items-center gap-1.5 text-xs text-frf-forest/70">
+            <Info className="h-4 w-4 text-frf-sage" />
+            If left blank, the FSSAI line stays hidden on the storefront until you enter your real
+            license.
+          </p>
+          <button
+            type="submit"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-frf-forest px-6 text-sm font-semibold text-frf-cream hover:bg-frf-terracotta"
+          >
+            <CheckCircle2 className="h-4 w-4" />
+            Save FSSAI Settings
           </button>
         </div>
       </form>

@@ -52,9 +52,11 @@ function scanLocalPublicDir(subDir: string): Array<{ url: string; filename: stri
 
 export async function getCentralMediaLibrary(opts?: {
   vendorId?: string | null;
+  includeUsage?: boolean;
 }): Promise<MediaLibraryAsset[]> {
   const db = getDb();
   const cdnBase = (process.env.R2_PUBLIC_CDN_URL ?? '').replace(/\/$/, '');
+  const includeUsage = opts?.includeUsage !== false;
 
   const [uploadRows, productRows, variantRows, [metaRow]] = await Promise.all([
     opts?.vendorId
@@ -65,19 +67,23 @@ export async function getCentralMediaLibrary(opts?: {
           .orderBy(desc(schema.uploads.createdAt))
           .limit(200)
       : db.select().from(schema.uploads).orderBy(desc(schema.uploads.createdAt)).limit(200),
-    db
-      .select({
-        id: schema.products.id,
-        title: schema.products.title,
-        imageUrlsJson: schema.products.imageUrlsJson,
-      })
-      .from(schema.products),
-    db
-      .select({
-        productId: schema.productVariants.productId,
-        imageUrl: schema.productVariants.imageUrl,
-      })
-      .from(schema.productVariants),
+    includeUsage
+      ? db
+          .select({
+            id: schema.products.id,
+            title: schema.products.title,
+            imageUrlsJson: schema.products.imageUrlsJson,
+          })
+          .from(schema.products)
+      : Promise.resolve([]),
+    includeUsage
+      ? db
+          .select({
+            productId: schema.productVariants.productId,
+            imageUrl: schema.productVariants.imageUrl,
+          })
+          .from(schema.productVariants)
+      : Promise.resolve([]),
     db
       .select({ valueJson: schema.storefrontSettings.valueJson })
       .from(schema.storefrontSettings)

@@ -6,10 +6,14 @@ import {
   announcementBarSettingsSchema,
   DEFAULT_ANNOUNCEMENT_BAR_SETTINGS,
   DEFAULT_PAYMENT_SUPPORT_SETTINGS,
+  DEFAULT_PLATFORM_COMPLIANCE_SETTINGS,
   PAYMENT_SUPPORT_SETTINGS_KEY,
   paymentSupportSettingsSchema,
+  PLATFORM_COMPLIANCE_SETTINGS_KEY,
+  platformComplianceSettingsSchema,
   type AnnouncementBarSettings,
   type PaymentSupportSettings,
+  type PlatformComplianceSettings,
 } from './payment-links';
 
 export {
@@ -19,10 +23,14 @@ export {
   buildWhatsAppLink,
   DEFAULT_ANNOUNCEMENT_BAR_SETTINGS,
   DEFAULT_PAYMENT_SUPPORT_SETTINGS,
+  DEFAULT_PLATFORM_COMPLIANCE_SETTINGS,
   PAYMENT_SUPPORT_SETTINGS_KEY,
   paymentSupportSettingsSchema,
+  PLATFORM_COMPLIANCE_SETTINGS_KEY,
+  platformComplianceSettingsSchema,
   type AnnouncementBarSettings,
   type PaymentSupportSettings,
+  type PlatformComplianceSettings,
 } from './payment-links';
 
 export async function getAnnouncementBarSettingsUncached(): Promise<AnnouncementBarSettings> {
@@ -54,7 +62,7 @@ export const getAnnouncementBarSettings = unstable_cache(
   { tags: ['storefront-settings'], revalidate: 300 },
 );
 
-export async function getPaymentSupportSettings(): Promise<PaymentSupportSettings> {
+async function getPaymentSupportSettingsUncached(): Promise<PaymentSupportSettings> {
   if (!process.env.DATABASE_URL) {
     return DEFAULT_PAYMENT_SUPPORT_SETTINGS;
   }
@@ -76,3 +84,38 @@ export async function getPaymentSupportSettings(): Promise<PaymentSupportSetting
     return DEFAULT_PAYMENT_SUPPORT_SETTINGS;
   }
 }
+
+export const getPaymentSupportSettings = unstable_cache(
+  async () => getPaymentSupportSettingsUncached(),
+  ['storefront-payment-support'],
+  { tags: ['storefront-settings'], revalidate: 300 },
+);
+
+export async function getPlatformComplianceSettingsUncached(): Promise<PlatformComplianceSettings> {
+  if (!process.env.DATABASE_URL) {
+    return DEFAULT_PLATFORM_COMPLIANCE_SETTINGS;
+  }
+  try {
+    const db = getDb();
+    const [row] = await db
+      .select({ valueJson: schema.storefrontSettings.valueJson })
+      .from(schema.storefrontSettings)
+      .where(eq(schema.storefrontSettings.key, PLATFORM_COMPLIANCE_SETTINGS_KEY))
+      .limit(1);
+
+    if (!row?.valueJson) return DEFAULT_PLATFORM_COMPLIANCE_SETTINGS;
+    const parsed = platformComplianceSettingsSchema.safeParse({
+      ...DEFAULT_PLATFORM_COMPLIANCE_SETTINGS,
+      ...row.valueJson,
+    });
+    return parsed.success ? parsed.data : DEFAULT_PLATFORM_COMPLIANCE_SETTINGS;
+  } catch {
+    return DEFAULT_PLATFORM_COMPLIANCE_SETTINGS;
+  }
+}
+
+export const getPlatformComplianceSettings = unstable_cache(
+  async () => getPlatformComplianceSettingsUncached(),
+  ['storefront-platform-compliance'],
+  { tags: ['storefront-settings'], revalidate: 300 },
+);

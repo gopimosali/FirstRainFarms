@@ -40,9 +40,9 @@ export const vendors = pgTable(
     // First Rain Farms is sole Seller of Record (PRINCIPAL_INVENTORY) by default
     taxModel: text('tax_model').notNull().default('PRINCIPAL_INVENTORY'),
     gstin: varchar('gstin', { length: 20 }),
-    // Primary producers selling their own fresh farm produce may be FSSAI-exempt;
-    // non-exempt vendors must carry license + expiry (chk_vendor_fssai_required).
-    fssaiExempt: boolean('fssai_exempt').notNull().default(false),
+    // First Rain Farms holds the platform-level FSSAI license (in storefront_settings).
+    // Village farmers and farmer groups do not need their own FSSAI; these columns are
+    // strictly optional for rare licensed FPOs or third-party co-packers.
     fssaiLicenseNo: varchar('fssai_license_no', { length: 30 }),
     fssaiExpiresAt: date('fssai_expires_at'),
     fssaiDocR2Key: text('fssai_doc_r2_key'),
@@ -64,10 +64,6 @@ export const vendors = pgTable(
     check(
       'chk_vendor_status',
       sql`${t.status} IN ('PENDING_APPROVAL', 'ACTIVE', 'SUSPENDED', 'ARCHIVED')`,
-    ),
-    check(
-      'chk_vendor_fssai_required',
-      sql`${t.fssaiExempt} OR (${t.fssaiLicenseNo} IS NOT NULL AND ${t.fssaiExpiresAt} IS NOT NULL)`,
     ),
     check(
       'chk_eco_requires_gstin',

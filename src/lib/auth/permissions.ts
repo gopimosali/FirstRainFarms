@@ -60,7 +60,7 @@ export const PERMISSION_GROUPS: Array<{
   {
     group: 'Vendors & Finance',
     items: [
-      { key: PERMISSIONS.VENDORS_MANAGE, label: 'Manage Vendors', description: 'Add, approve, or pause village producers and set commissions & FSSAI dates' },
+      { key: PERMISSIONS.VENDORS_MANAGE, label: 'Manage Village Producers', description: 'Add, approve, or pause village farmers and producer groups, and set payout terms' },
       { key: PERMISSIONS.PAYOUTS_EXECUTE, label: 'Record Vendor Payouts', description: 'Settle vendor balances and record bank/UPI payouts (requires fresh sign-in check)' },
       { key: PERMISSIONS.REPORTS_VIEW, label: 'View Sales & Tax Reports', description: 'See revenue reports, GST tax summaries, and spreadsheet downloads' },
     ],
@@ -75,7 +75,7 @@ export const PERMISSION_GROUPS: Array<{
   {
     group: 'Store Settings & Team Access',
     items: [
-      { key: PERMISSIONS.SETTINGS_MANAGE, label: 'Manage Store Settings', description: 'Edit top announcement bar, UPI/Bank details, and support contacts' },
+      { key: PERMISSIONS.SETTINGS_MANAGE, label: 'Manage Store Settings', description: 'Edit top announcement bar, FRF FSSAI license, UPI/Bank details, and support contacts' },
       { key: PERMISSIONS.USERS_MANAGE, label: 'Manage Team & Access', description: 'Invite team members, change permissions, and sign out devices (requires fresh sign-in check)' },
       { key: PERMISSIONS.AUDIT_READ, label: 'View Activity Log', description: 'Review the permanent history of important store and team changes' },
     ],

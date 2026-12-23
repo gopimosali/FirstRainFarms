@@ -16,7 +16,7 @@ export default async function AdminCreateProductPage() {
     db.select().from(schema.vendors).orderBy(asc(schema.vendors.businessName)),
     db.select().from(schema.categories).orderBy(asc(schema.categories.sortOrder)),
     db.select().from(schema.shippingProfiles).orderBy(asc(schema.shippingProfiles.name)),
-    getCentralMediaLibrary(),
+    getCentralMediaLibrary({ includeUsage: false }),
   ]);
 
   const todayIso = getTodayIstIso();

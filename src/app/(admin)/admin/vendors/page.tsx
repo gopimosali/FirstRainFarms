@@ -8,9 +8,8 @@ import {
 } from '@/components/console/ConsolePrimitives';
 import { requirePermission } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
+import { formatFulfillmentMode } from '@/lib/shipping/fulfillment-labels';
 import { formatInrFromPaise } from '@/lib/tax/gst';
-import { getTodayIstIso } from '@/lib/time/ist';
-import { isVendorFssaiCompliant } from '@/lib/vendors/fssai';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,7 +24,6 @@ export default async function AdminVendorsPage({
   const statusFilter = sp.status ?? '';
 
   const db = getDb();
-  const todayIst = getTodayIstIso();
 
   const [vendors, productCounts] = await Promise.all([
     db
@@ -51,7 +49,7 @@ export default async function AdminVendorsPage({
   const filtered = vendors.filter(({ vendor }) => {
     if (statusFilter && vendor.status !== statusFilter) return false;
     if (q) {
-      const hay = `${vendor.businessName} ${vendor.village} ${vendor.state} ${vendor.contactEmail} ${vendor.fssaiLicenseNo}`.toLowerCase();
+      const hay = `${vendor.businessName} ${vendor.village} ${vendor.state} ${vendor.contactEmail} ${vendor.fssaiLicenseNo ?? ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -60,15 +58,15 @@ export default async function AdminVendorsPage({
   return (
     <div className="space-y-5">
       <ConsolePageHeader
-        title="Village Producers & Vendors"
-        description="Onboard verified village farmers under the First Rain Farms brand (Seller of Record), track FSSAI auto-gating, configure commissions, and settle ledger payables."
+        title="Village Producers & Farmer Groups"
+        description="Manage village farmers and sourcing groups under the First Rain Farms brand, configure packing & shipping, and settle ledger payouts."
         actions={
           <Link
             href="/admin/vendors/create"
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-frf-forest px-3.5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
           >
             <Plus className="h-4 w-4" />
-            Register Vendor
+            Add Village Producer
           </Link>
         }
       />
@@ -84,7 +82,7 @@ export default async function AdminVendorsPage({
             type="search"
             name="q"
             defaultValue={sp.q ?? ''}
-            placeholder="Search business name, village, FSSAI, email..."
+            placeholder="Search producer name, village, state, email..."
             className="h-9 w-full rounded-lg border border-frf-forest/18 bg-white pl-8 pr-3 text-xs"
           />
         </div>
@@ -120,9 +118,8 @@ export default async function AdminVendorsPage({
             <thead className="border-b border-frf-forest/10 bg-frf-cream/55 text-[11px] font-semibold uppercase text-frf-forest/65">
               <tr>
                 <th className="px-4 py-2.5">Producer</th>
-                <th className="px-4 py-2.5">Village / GST State</th>
-                <th className="px-4 py-2.5">Commission &amp; Mode</th>
-                <th className="px-4 py-2.5">FSSAI Expiry</th>
+                <th className="px-4 py-2.5">Village / State</th>
+                <th className="px-4 py-2.5">Commission &amp; Shipping</th>
                 <th className="px-4 py-2.5 text-right">Products</th>
                 <th className="px-4 py-2.5">Status</th>
                 <th className="px-4 py-2.5 text-right">Ledger Payable</th>
@@ -130,9 +127,7 @@ export default async function AdminVendorsPage({
               </tr>
             </thead>
             <tbody className="divide-y divide-frf-forest/8">
-              {filtered.map(({ vendor, balancePaise }) => {
-                const expired = !isVendorFssaiCompliant(vendor, todayIst);
-                return (
+              {filtered.map(({ vendor, balancePaise }) => (
                   <tr key={vendor.id} className="hover:bg-frf-cream/30">
                     <td className="px-4 py-3">
                       <Link
@@ -148,18 +143,9 @@ export default async function AdminVendorsPage({
                     <td className="px-4 py-3">
                       {vendor.village}, {vendor.state} ({vendor.stateCode})
                     </td>
-                    <td className="px-4 py-3 font-mono text-[11px]">
-                      {(vendor.commissionBps / 100).toFixed(1)}% · {vendor.fulfillmentMode}
-                    </td>
-                    <td className="px-4 py-3 font-mono text-[11px]">
-                      <span className={expired ? 'font-bold text-rose-700' : 'text-frf-forest'}>
-                        {vendor.fssaiExempt ? 'Exempt' : (vendor.fssaiExpiresAt ?? '—')}
-                      </span>
-                      {expired && (
-                        <span className="ml-1 rounded bg-rose-100 px-1.5 py-0.5 text-[9px] font-bold text-rose-800">
-                          GATED
-                        </span>
-                      )}
+                    <td className="px-4 py-3 text-[11px]">
+                      <span className="font-mono">{(vendor.commissionBps / 100).toFixed(1)}%</span> ·{' '}
+                      {formatFulfillmentMode(vendor.fulfillmentMode)}
                     </td>
                     <td className="px-4 py-3 text-right font-mono font-semibold">
                       {prodCountMap.get(vendor.id) ?? 0}
@@ -180,8 +166,7 @@ export default async function AdminVendorsPage({
                       </Link>
                     </td>
                   </tr>
-                );
-              })}
+              ))}
             </tbody>
           </table>
         </div>

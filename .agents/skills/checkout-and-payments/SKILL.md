@@ -10,7 +10,7 @@ Use when implementing cart validation, checkout order creation, Razorpay integra
 
 ## Rules
 1. **Zero Client Trust & Prepaid-Only Policy:**
-   - Re-fetch all prices, GST rates (or `0%` zero-rated LUT GST for international exports), active promos, vendor active + FSSAI validity (`fssai_expires_at >= CURRENT_DATE`), country food eligibility (`is_export_eligible`, `restricted_country_codes`), and shipping quotes from Supabase PostgreSQL. Return `409 CART_CHANGED` with diffs if anything drifted.
+   - Re-fetch all prices, GST rates (or `0%` zero-rated LUT GST for international exports), active promos, vendor active status (`vendors.status = 'ACTIVE'`), country food eligibility (`is_export_eligible`, `restricted_country_codes`), and shipping quotes from Supabase PostgreSQL. Return `409 CART_CHANGED` with diffs if anything drifted.
    - Enforce Prepaid-Only (Razorpay UPI/Cards/Netbanking/International + First Rain Wallet) at launch to prevent glass-jar COD RTO losses.
 2. **Idempotency:** Require `idempotency_key` on `POST /api/checkout/create-order` (`UNIQUE` index on `orders`).
 3. **Atomic FEFO Reservation & Multi-Batch Splits:**

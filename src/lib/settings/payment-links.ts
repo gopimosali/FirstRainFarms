@@ -2,6 +2,36 @@ import { z } from 'zod';
 
 export const PAYMENT_SUPPORT_SETTINGS_KEY = 'manual_payment_and_support';
 export const ANNOUNCEMENT_BAR_SETTINGS_KEY = 'storefront_announcement_bar';
+export const PLATFORM_COMPLIANCE_SETTINGS_KEY = 'platform_compliance';
+
+export const platformComplianceSettingsSchema = z.object({
+  legal_name: z.string().trim().min(2, 'Business name is required').max(150).default('First Rain Farms'),
+  fssai_license_no: z
+    .string()
+    .trim()
+    .max(30)
+    .default('')
+    .refine(
+      (val) => val === '' || val.length >= 5,
+      'Enter a valid FSSAI license number (at least 5 characters), or leave blank for now.',
+    ),
+  fssai_expires_at: z
+    .string()
+    .trim()
+    .default('')
+    .refine(
+      (val) => val === '' || /^\d{4}-\d{2}-\d{2}$/.test(val),
+      'Enter expiry date in YYYY-MM-DD format, or leave blank.',
+    ),
+});
+
+export type PlatformComplianceSettings = z.infer<typeof platformComplianceSettingsSchema>;
+
+export const DEFAULT_PLATFORM_COMPLIANCE_SETTINGS: PlatformComplianceSettings = {
+  legal_name: 'First Rain Farms',
+  fssai_license_no: '',
+  fssai_expires_at: '',
+};
 
 export const announcementBarSettingsSchema = z.object({
   enabled: z.boolean().default(true),

@@ -17,7 +17,7 @@ You are working on **First Rain Farms (`FirstRainFarms.com`)**, a multi-vendor I
    - Always check `requirePermission(...)` (or `requireAnyPermission(...)`) inside every Server Action, Server Component, and Route Handler—never rely on `middleware.ts` alone.
    - Always enforce `vendor_id` row scoping (`requireVendorScope`) for vendor users (with FK-constrained `users.vendor_id` → `vendors.id`) so one producer can never read or mutate another producer's data.
 3. **Database, Backups, Jobs & Storage Hygiene:**
-   - Use Supabase's **Supavisor Transaction Pooler** (`DATABASE_URL`, port `6543`, `prepare: false` AND `fetch_types: false` in `postgres.js`) for serverless runtime and `DIRECT_URL` (port `5432`) for Drizzle migrations and nightly backups only.
+   - Use Supabase's **Supavisor Transaction Pooler** (`DATABASE_URL`, port `6543`, with `prepare: false`, `fetch_types: false`, AND `max_pipeline: 0` in `postgres.js` to prevent Supavisor extended-query pipelining deadlocks) for serverless runtime and `DIRECT_URL` (port `5432`) for Drizzle migrations and nightly backups only.
    - Run all scheduled sweeps as **Inngest Cron Functions** (with batching `LIMIT 50`, retries, and zero DB writes on no-op ticks)—not duplicated in `vercel.json`.
    - Run a **nightly encrypted `pg_dump` → private Cloudflare R2** backup job (with monthly restore verification) to protect financial ledgers and statutory GST invoices.
    - Store all binary assets (product photos, KYC/FSSAI docs, claim photos, PDF invoices) in **Cloudflare R2** (public vs. private buckets via presigned URLs)—never in PostgreSQL.
@@ -48,7 +48,7 @@ You are working on **First Rain Farms (`FirstRainFarms.com`)**, a multi-vendor I
 9. **Brand Identity & Storytelling (`docs/BRANDING.md`):**
    - **Never make First Rain Farms look like a generic online grocery store.** Every catalog page, product detail page, photo, copy block, and packaging label must highlight the connection between **village farmers**, **traditional food knowledge**, **authentic ingredients**, and **thoughtfully sourced products** (grounded in the three brand pillars: *Traditional Foods*, *Farm Harvest*, *Nature's Goodness*). Never make unsubstantiated claims (*organic*, *A2*, *medicinal*, *chemical-free*, *export-certified*) without verified proof.
    - Tagline: *"Life Grows Here, Naturally."* · Colors: Cream `#F4EEE1`, Forest `#1E3F32`, Terracotta `#A65A38`, Sage `#6E8473`, Ochre `#C98A4B` · Fonts: `Libre Baskerville` (headings), `DM Sans` (body), `Lora` (accents). Use web-optimized logos/banners from `public/brand/` and icons from `public/`. Keep console sidebars clean crisp white (`bg-white`) with terracotta/cream accents (avoid heavy dark-green walls).
-10. **Audit, Compliance & Soft Deletes:** Never hard-delete core entities. Log all privileged admin/finance/permission mutations to `audit_logs`. Auto-gate vendors whose `fssai_expires_at < CURRENT_DATE` from new storefront checkouts.
+10. **Audit, Compliance & Soft Deletes:** Never hard-delete core entities. Log all privileged admin/finance/permission mutations to `audit_logs`. First Rain Farms holds the platform-level FSSAI license in `/admin/settings` (`storefront_settings` key `platform_compliance`, with optional per-product overrides in `products.fssai_license_no`); village farmers/groups do not require individual FSSAI licenses and are never gated at checkout by vendor FSSAI fields.
 
 ## Modular Skills Index
 

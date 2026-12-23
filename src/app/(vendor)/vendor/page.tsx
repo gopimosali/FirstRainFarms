@@ -9,6 +9,7 @@ import {
 import { requireAnyVendorScope } from '@/lib/auth/guards';
 import { VENDOR_ALLOWED_PERMISSIONS } from '@/lib/auth/permissions';
 import { getDb, schema } from '@/lib/db';
+import { formatFulfillmentMode } from '@/lib/shipping/fulfillment-labels';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { advanceVendorOrderStatusAction } from './actions';
 
@@ -54,7 +55,7 @@ export default async function VendorDashboardPage() {
     <div className="space-y-6">
       <ConsolePageHeader
         title={vendor?.businessName ?? 'Producer Dashboard'}
-        description={`${vendor?.village ?? ''}, ${vendor?.state ?? ''} · Commission ${((vendor?.commissionBps ?? 1500) / 100).toFixed(1)}% · FSSAI ${vendor?.fssaiExempt ? 'exempt (primary producer)' : `valid until ${vendor?.fssaiExpiresAt ?? '—'}`}`}
+        description={`${vendor?.village ?? ''}, ${vendor?.state ?? ''} · Commission ${((vendor?.commissionBps ?? 1500) / 100).toFixed(1)}% · Brand & Food Safety by First Rain Farms`}
         actions={
           <Link
             href="/vendor/products/create"
@@ -122,7 +123,7 @@ export default async function VendorDashboardPage() {
                     {vo.subOrderNumber}
                   </Link>
                   <p className="text-[11px] text-frf-forest/65">
-                    {vo.fulfillmentMode} · Net Payable:{' '}
+                    {formatFulfillmentMode(vo.fulfillmentMode)} · Net Payable:{' '}
                     <strong>{formatInrFromPaise(vo.netPayablePaise)}</strong>
                   </p>
                 </div>

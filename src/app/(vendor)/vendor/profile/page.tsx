@@ -4,7 +4,7 @@ import { ConsolePageHeader } from '@/components/console/ConsolePrimitives';
 import { requireAnyVendorScope } from '@/lib/auth/guards';
 import { VENDOR_ALLOWED_PERMISSIONS } from '@/lib/auth/permissions';
 import { getDb, schema } from '@/lib/db';
-import { describeVendorFssai } from '@/lib/vendors/fssai';
+import { formatFulfillmentMode } from '@/lib/shipping/fulfillment-labels';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,19 +50,19 @@ export default async function VendorProfilePage() {
             />
           </div>
           <div>
-            <label className="mb-1 block font-semibold text-frf-forest">FSSAI License #</label>
+            <label className="mb-1 block font-semibold text-frf-forest">Packing &amp; Shipping</label>
             <input
               disabled
-              value={describeVendorFssai(vendor)}
-              className="h-10 w-full rounded-lg border border-frf-forest/10 bg-frf-cream/50 px-3 font-mono text-frf-forest/70"
+              value={formatFulfillmentMode(vendor.fulfillmentMode)}
+              className="h-10 w-full rounded-lg border border-frf-forest/10 bg-frf-cream/50 px-3 text-frf-forest/70"
             />
           </div>
           <div>
-            <label className="mb-1 block font-semibold text-frf-forest">FSSAI Valid Until</label>
+            <label className="mb-1 block font-semibold text-frf-forest">Food Safety &amp; Branding</label>
             <input
               disabled
-              value={vendor.fssaiExempt ? 'Not applicable' : (vendor.fssaiExpiresAt ?? '—')}
-              className="h-10 w-full rounded-lg border border-frf-forest/10 bg-frf-cream/50 px-3 font-mono text-frf-forest/70"
+              value="Managed under First Rain Farms FSSAI"
+              className="h-10 w-full rounded-lg border border-frf-forest/10 bg-frf-cream/50 px-3 text-frf-forest/70"
             />
           </div>
           <div className="sm:col-span-2">

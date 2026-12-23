@@ -9,9 +9,8 @@ import { executeGuardedMutation } from '@/lib/server/action-wrapper';
 import { resolveGstStateCode } from '@/lib/tax/gst';
 import {
   readVendorFssaiFormFields,
-  refineVendorFssai,
   toVendorFssaiColumns,
-  vendorFssaiFields,
+  vendorOptionalFssaiFields,
 } from '@/lib/vendors/fssai';
 
 const createVendorSchema = z.object({
@@ -26,11 +25,11 @@ const createVendorSchema = z.object({
   fulfillment_mode: z.enum(['VENDOR_DIRECT', 'HUB_CONSOLIDATED', 'LOCAL_DELIVERY']).default('HUB_CONSOLIDATED'),
   tax_model: z.enum(['PRINCIPAL_INVENTORY', 'MARKETPLACE_ECO']).default('PRINCIPAL_INVENTORY'),
   gstin: z.string().trim().max(20).optional(),
-  ...vendorFssaiFields,
+  ...vendorOptionalFssaiFields,
   commission_bps: z.coerce.number().int().min(0).max(5000).default(1500),
   status: z.enum(['PENDING_APPROVAL', 'ACTIVE', 'SUSPENDED']).default('ACTIVE'),
   origin_story_md: z.string().trim().max(3000).optional(),
-}).superRefine(refineVendorFssai);
+});
 
 export async function createVendorAction(formData: FormData) {
   const result = await executeGuardedMutation({
@@ -86,7 +85,7 @@ export async function createVendorAction(formData: FormData) {
           taxModel: input.tax_model,
           gstin: input.gstin ?? null,
           ...toVendorFssaiColumns(input),
-          fssaiDocR2Key: input.fssai_exempt ? null : `kyc/${slug}/fssai-pending.pdf`,
+          fssaiDocR2Key: null,
           commissionBps: input.commission_bps,
           status: input.status,
         })
@@ -104,7 +103,7 @@ export async function createVendorAction(formData: FormData) {
             state_code: stateCode,
             commission_bps: input.commission_bps,
             status: input.status,
-            fssai_exempt: input.fssai_exempt,
+            fssai_license_no: input.fssai_license_no ?? null,
           },
         },
       };
@@ -123,9 +122,9 @@ const updateVendorSchema = z.object({
   status: z.enum(['PENDING_APPROVAL', 'ACTIVE', 'SUSPENDED', 'ARCHIVED']),
   commission_bps: z.coerce.number().int().min(0).max(5000),
   fulfillment_mode: z.enum(['VENDOR_DIRECT', 'HUB_CONSOLIDATED', 'LOCAL_DELIVERY']),
-  ...vendorFssaiFields,
+  ...vendorOptionalFssaiFields,
   origin_story_md: z.string().trim().max(3000).optional(),
-}).superRefine(refineVendorFssai);
+});
 
 export async function updateVendorAction(formData: FormData) {
   const vendorId = String(formData.get('vendor_id') ?? '');
@@ -145,7 +144,7 @@ export async function updateVendorAction(formData: FormData) {
         .select({
           status: schema.vendors.status,
           commissionBps: schema.vendors.commissionBps,
-          fssaiExempt: schema.vendors.fssaiExempt,
+          fssaiLicenseNo: schema.vendors.fssaiLicenseNo,
           fssaiExpiresAt: schema.vendors.fssaiExpiresAt,
         })
         .from(schema.vendors)
@@ -174,8 +173,8 @@ export async function updateVendorAction(formData: FormData) {
           after: {
             status: input.status,
             commission_bps: input.commission_bps,
-            fssai_exempt: input.fssai_exempt,
-            fssai_expires_at: input.fssai_exempt ? null : (input.fssai_expires_at ?? null),
+            fssai_license_no: input.fssai_license_no ?? null,
+            fssai_expires_at: input.fssai_expires_at ?? null,
           },
         },
       };
