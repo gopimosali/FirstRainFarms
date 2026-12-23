@@ -186,7 +186,7 @@ export async function nextStatutoryDocumentNumber(
     DO UPDATE SET last_seq = public.fiscal_counters.last_seq + 1
     RETURNING last_seq
   `);
-  const seq = Number((rows[0] as { last_seq: number } | undefined)?.last_seq ?? 1);
+  const seq = Number((rows.rows[0] as { last_seq: number } | undefined)?.last_seq ?? 1);
   const prefix =
     documentType === 'EXPORT_INVOICE'
       ? 'FRF-EXP'
@@ -773,7 +773,7 @@ export async function createPrepaidOrder(
 
     // 2h. Generate non-blocking customer order number
     const seqRes = await tx.execute(sql`SELECT nextval('public.seq_order_number') AS seq`);
-    const seqVal = Number((seqRes[0] as { seq: string | number } | undefined)?.seq ?? 1);
+    const seqVal = Number((seqRes.rows[0] as { seq: string | number } | undefined)?.seq ?? 1);
     const year = todayIst.slice(0, 4);
     const orderNumber = `FRF-${year}-${String(seqVal).padStart(6, '0')}`;
 

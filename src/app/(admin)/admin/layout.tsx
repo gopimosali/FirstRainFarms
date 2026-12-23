@@ -42,7 +42,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       (SELECT COALESCE(SUM(CASE WHEN approval_status = 'PENDING_REVIEW' THEN 1 ELSE 0 END), 0)::int FROM public.products) AS pending_approvals,
       (SELECT count(*)::int FROM public.claims WHERE status = 'REQUESTED') AS open_claims
   `);
-  const badges = badgeRows[0];
+  const badges = badgeRows.rows[0];
 
   const navGroups = buildAdminNavGroups(session.permissions, {
     pendingOrders: Number(badges?.pending_orders ?? 0),

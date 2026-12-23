@@ -82,7 +82,7 @@ export default async function AdminDashboardPage() {
       .limit(5),
   ]);
 
-  const kpi = kpiRows[0];
+  const kpi = kpiRows.rows[0];
   const orderStats = {
     totalOrders: Number(kpi?.total_orders ?? 0),
     grossSalesPaise: Number(kpi?.gross_sales_paise ?? 0),

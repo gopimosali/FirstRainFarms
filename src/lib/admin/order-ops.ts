@@ -159,7 +159,7 @@ export async function confirmManualOrderPayment(rawInput: unknown) {
             WHERE id = ${batchId}
             FOR UPDATE
           `);
-          const row = rows[0] as
+          const row = rows.rows[0] as
             | { status: string; on_hand: number; reserved: number; batch_code: string }
             | undefined;
           if (!row || row.status !== 'ACTIVE' || Number(row.on_hand) - Number(row.reserved) < requiredQty) {

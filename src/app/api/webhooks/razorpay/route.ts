@@ -169,7 +169,7 @@ export async function POST(request: Request) {
             WHERE id = ${batchId}
             FOR UPDATE
           `);
-          const row = rows[0] as { status: string; on_hand: number; reserved: number } | undefined;
+          const row = rows.rows[0] as { status: string; on_hand: number; reserved: number } | undefined;
           if (!row || row.status !== 'ACTIVE' || Number(row.on_hand) - Number(row.reserved) < requiredQty) {
             stockAvailable = false;
             break;

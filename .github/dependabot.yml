@@ -6,9 +6,6 @@ updates:
       interval: "weekly"
     open-pull-requests-limit: 5
     ignore:
-      # drizzle-orm@0.45.x targets postgres@^3.3.5; postgres@4.x deadlocks parameterized queries on Supavisor port 6543
-      - dependency-name: "postgres"
-        update-types: ["version-update:semver-major"]
       # Vercel and GitHub CI run Node 22 LTS; keep @types/node aligned with Node 22
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
