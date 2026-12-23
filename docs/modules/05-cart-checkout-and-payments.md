@@ -29,14 +29,16 @@ CREATE TABLE carts (
 3. **Atomic Multi-Vendor Order Creation (Single PostgreSQL Transaction):**
    - Resolve virtual `bundles` into component variants and allocate FEFO batches (splitting a single line across multiple batches when the earliest batch has partial stock).
    - Reserve FEFO batch stock atomically in ascending `batch_id` order (Module 04).
+   - For domestic made-to-order variants, reject bundles and atomically hold quantity against an `OPEN` harvest window instead of decrementing physical batch inventory. The checkout requires prepaid payment.
    - Validate and atomically increment coupon usage (`promotions` + `promotion_redemptions`) if a promo code is applied.
    - Create one parent **`orders`** row (`payment_status = 'PENDING'`). For international orders (`is_export = TRUE`), attach the next `OPEN` weekly `export_batch_id` for the destination corridor, require explicit `DDU` customs duty consent (until Phase 2/3 DDP is enabled), enforce minimum export cart value from `shipping_zone_rates`, and snapshot `presentment_currency`, `presentment_total_minor`, and `fx_rate_snapshot` while keeping `grand_total_paise` in INR.
    - Group items by `vendor_id` and create **`vendor_orders`** slices (forcing `fulfillment_mode = 'HUB_CONSOLIDATED'` for international orders).
-   - Insert **`order_items`** with **immutable snapshots** (`product_title_snapshot`, `variant_label_snapshot`, `sku_snapshot`, `unit_price_paise`, `discount_paise`, `taxable_value_paise`, `hsn_code`, `gst_rate_bps`, `cgst_paise`, `sgst_paise`, `igst_paise`, `vendor_name_snapshot`, `batch_code_snapshot`, `harvest_date_snapshot`, optional `bundle_id`).
+   - Insert **`order_items`** with **immutable snapshots** (`product_title_snapshot`, `variant_label_snapshot`, `sku_snapshot`, `unit_price_paise`, `discount_paise`, `taxable_value_paise`, `hsn_code`, `gst_rate_bps`, `cgst_paise`, `sgst_paise`, `igst_paise`, `vendor_name_snapshot`, optional `bundle_id`). Physical-stock lines snapshot their real batch; made-to-order lines instead snapshot the window, dispatch-by date, and shelf life, leaving batch fields null until harvest.
    - Allocate cart-level coupons **proportionally** across `order_items.discount_paise` (assign any 1-paisa rounding remainder to the largest line item) so partial refunds and vendor clawbacks always balance to the exact paisa.
    - Hold optional First Rain Wallet credit (`ORDER_REDEMPTION`, negative entry in `customer_wallet_entries`) after locking the user's wallet rows (`SELECT ... FOR UPDATE` on `users.id`) to prevent concurrent double-spend of store credit.
 4. **100% Wallet-Paid Orders (`grand_total_paise - wallet_used_paise === 0`):**
    - If wallet credit covers 100% of the payable total, skip Razorpay Orders API, commit stock reservations immediately inside the same transaction, mark `orders.payment_status = 'PAID'` and `vendor_orders.payment_status = 'PAID'`, and enqueue `order.post_payment`.
+   - Made-to-order checkout is prepaid-only, including wallet-assisted orders; once paid, capacity moves from held to committed and dispatch remains blocked until the vendor records the actual harvested batch.
 5. **Razorpay Order Creation Outside the DB Transaction (`amount_due_paise > 0`):**
    - **Never hold a PostgreSQL transaction open during external HTTP calls.** Commit Step 3 first (`orders.payment_status = 'PENDING'`, `razorpay_order_id = NULL`, short <50ms tx), then call Razorpay Orders API outside the DB transaction:
      - Domestic: `amount: amount_due_paise` (paise), `currency: 'INR'`, `receipt: order.order_number`.
@@ -62,6 +64,7 @@ CREATE TABLE carts (
      - Attempt to **re-reserve & immediately commit FEFO stock** (and re-debit wallet if `wallet_used_paise > 0` and user still has balance) inside the webhook transaction. If a limited-use coupon reached its cap between minute 15 and 16, do **not** fail captured funds—honor the order and log `PROMO_OVERAGE_ABSORBED` in `audit_logs`.
      - If all stock (and wallet, if used) succeeds → revive order to `PAID` and enqueue `order.post_payment`.
      - If stock is gone → set `orders.payment_status = 'PAID_REFUND_REQUIRED'`, trigger an automatic Razorpay refund via `refunds` (or alert Finance immediately), and notify the customer via WhatsApp/email—never silently keep money or oversell stock.
+     - For made-to-order lines, late capture similarly rechecks and reserves an open harvest window; if no capacity remains, flag the captured payment for refund rather than exceeding the window.
 4. On `payment.failed`: log event and allow retry within the 15-min reservation window.
 5. On `refund.processed` / `refund.failed`: update the matching `refunds` row status, update `orders.refunded_total_paise` and `payment_status` (`PARTIALLY_REFUNDED` / `REFUNDED`), and alert Finance if `refund.failed`.
 6. On **Chargebacks / Disputes** (`payment.dispute.created`, `payment.dispute.won`, `payment.dispute.lost`):

@@ -7,6 +7,8 @@ Never run blind `UPDATE stock = stock - 1`. Every `product_batches` row tracks:
 - **`reserved`:** Units temporarily locked for active checkouts (15-minute TTL, `CHECK (reserved >= 0 AND reserved <= on_hand)`).
 - **`available`:** PostgreSQL generated column `on_hand - reserved`.
 
+Made-to-order capacity is separate from physical inventory. `made_to_order_windows` stores explicit per-variant capacity with `reserved` and `committed` counters; `made_to_order_reservations` tracks each order's held, committed, released, expired, fulfilled, or cancelled quantity. A capacity window is never replenished automatically.
+
 ---
 
 ## 2. Append-Only Inventory Ledger & Reservations Schema (PostgreSQL)
@@ -85,6 +87,13 @@ The Inngest cron `cron.release_reservations` executes in `LIMIT 50` batches insi
 3. Mark parent `orders.payment_status = 'EXPIRED'` and child `vendor_orders.payment_status = 'EXPIRED'`.
 4. **Wallet Reversal:** If `orders.wallet_used_paise > 0`, insert a matching `+wallet_used_paise` row (`entry_type = 'ORDER_REVERSAL'`) into `customer_wallet_entries` so the shopper's held store credit is immediately refunded.
 5. **Coupon Counter Release:** If a limited-use coupon was redeemed on the expired order, delete/void its `promotion_redemptions` row and decrement `promotions.current_uses`.
+
+### D. Made-to-Order Capacity
+
+- At checkout, atomically increment an `OPEN` window's `reserved` count only when `capacity - reserved - committed >= requested_qty`; insert a `HELD` made-to-order reservation in the same transaction.
+- On successful prepaid payment, move the quantity from `reserved` to `committed`. On pending payment expiry, failure, or compensating checkout failure, release the hold. Late payment recovery rechecks available capacity before committing.
+- Vendor harvest recording creates the actual physical batch and inventory movements, assigns the batch snapshot to the order item, then marks the capacity reservation `FULFILLED`.
+- On a full refund before harvest, mark a committed reservation `CANCELLED` and decrement its window's committed counter atomically. Completed/closed windows are not silently reopened; staff explicitly opens a new window. Harvested capacity is never restored.
 
 ---
 

@@ -1,0 +1,2 @@
+ALTER TABLE "made_to_order_reservations" DROP CONSTRAINT "chk_mto_reservation_status";--> statement-breakpoint
+ALTER TABLE "made_to_order_reservations" ADD CONSTRAINT "chk_mto_reservation_status" CHECK ("made_to_order_reservations"."status" IN ('HELD', 'COMMITTED', 'RELEASED', 'EXPIRED', 'FULFILLED', 'CANCELLED'));

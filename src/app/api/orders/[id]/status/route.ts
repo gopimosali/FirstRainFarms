@@ -53,6 +53,8 @@ export async function GET(
         variant: schema.orderItems.variantLabelSnapshot,
         sku: schema.orderItems.skuSnapshot,
         batch_code: schema.orderItems.batchCodeSnapshot,
+        is_made_to_order: schema.orderItems.isMadeToOrder,
+        made_to_order_dispatch_by: schema.orderItems.madeToOrderDispatchBySnapshot,
         quantity: schema.orderItems.quantity,
         line_total_paise: schema.orderItems.lineTotalPaise,
       })

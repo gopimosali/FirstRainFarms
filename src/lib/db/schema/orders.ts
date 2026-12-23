@@ -13,6 +13,7 @@ import {
   smallint,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
   varchar,
   type AnyPgColumn,
@@ -135,6 +136,66 @@ export const orders = pgTable(
   ],
 );
 
+export const madeToOrderWindows = pgTable(
+  'made_to_order_windows',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    variantId: uuid('variant_id')
+      .notNull()
+      .references(() => productVariants.id),
+    capacity: integer('capacity').notNull(),
+    reserved: integer('reserved').notNull().default(0),
+    committed: integer('committed').notNull().default(0),
+    status: text('status').notNull().default('OPEN'),
+    openedAt: timestamp('opened_at', { withTimezone: true }).notNull().defaultNow(),
+    closedAt: timestamp('closed_at', { withTimezone: true }),
+    createdBy: uuid('created_by').references(() => users.id),
+  },
+  (t) => [
+    check('chk_mto_window_capacity', sql`${t.capacity} > 0`),
+    check(
+      'chk_mto_window_counts',
+      sql`${t.reserved} >= 0 AND ${t.committed} >= 0 AND ${t.reserved} + ${t.committed} <= ${t.capacity}`,
+    ),
+    check('chk_mto_window_status', sql`${t.status} IN ('OPEN', 'COMPLETED', 'CLOSED')`),
+    uniqueIndex('uq_mto_windows_one_open_variant')
+      .on(t.variantId)
+      .where(sql`${t.status} = 'OPEN'`),
+    index('idx_mto_windows_variant').on(t.variantId, t.status),
+  ],
+);
+
+export const madeToOrderReservations = pgTable(
+  'made_to_order_reservations',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    orderId: uuid('order_id')
+      .notNull()
+      .references(() => orders.id),
+    windowId: uuid('window_id')
+      .notNull()
+      .references(() => madeToOrderWindows.id),
+    variantId: uuid('variant_id')
+      .notNull()
+      .references(() => productVariants.id),
+    quantity: integer('quantity').notNull(),
+    status: text('status').notNull().default('HELD'),
+    expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check('chk_mto_reservation_quantity', sql`${t.quantity} > 0`),
+    check(
+      'chk_mto_reservation_status',
+      sql`${t.status} IN ('HELD', 'COMMITTED', 'RELEASED', 'EXPIRED', 'FULFILLED', 'CANCELLED')`,
+    ),
+    index('idx_mto_reservations_order_status').on(t.orderId, t.status),
+    index('idx_mto_reservations_expiry')
+      .on(t.expiresAt)
+      .where(sql`${t.status} = 'HELD'`),
+  ],
+);
+
 export const vendorOrders = pgTable(
   'vendor_orders',
   {
@@ -204,16 +265,19 @@ export const orderItems = pgTable(
       .notNull()
       .references(() => productVariants.id),
     batchId: uuid('batch_id')
-      .notNull()
       .references(() => productBatches.id),
+    madeToOrderWindowId: uuid('made_to_order_window_id').references(() => madeToOrderWindows.id),
+    isMadeToOrder: boolean('is_made_to_order').notNull().default(false),
+    madeToOrderDispatchBySnapshot: date('made_to_order_dispatch_by_snapshot'),
+    shelfLifeDaysSnapshot: integer('shelf_life_days_snapshot'),
     bundleId: uuid('bundle_id').references((): AnyPgColumn => bundles.id),
     quantity: integer('quantity').notNull(),
     productTitleSnapshot: varchar('product_title_snapshot', { length: 200 }).notNull(),
     variantLabelSnapshot: varchar('variant_label_snapshot', { length: 100 }).notNull(),
     skuSnapshot: varchar('sku_snapshot', { length: 80 }).notNull(),
     vendorNameSnapshot: varchar('vendor_name_snapshot', { length: 150 }).notNull(),
-    batchCodeSnapshot: varchar('batch_code_snapshot', { length: 60 }).notNull(),
-    harvestDateSnapshot: date('harvest_date_snapshot').notNull(),
+    batchCodeSnapshot: varchar('batch_code_snapshot', { length: 60 }),
+    harvestDateSnapshot: date('harvest_date_snapshot'),
     hsnCode: varchar('hsn_code', { length: 20 }).notNull(),
     gstRateBps: smallint('gst_rate_bps').notNull(),
     unitPricePaise: integer('unit_price_paise').notNull(),
@@ -227,6 +291,10 @@ export const orderItems = pgTable(
   },
   (t) => [
     check('chk_order_item_qty', sql`${t.quantity} > 0`),
+    check(
+      'chk_order_item_traceability',
+      sql`(${t.isMadeToOrder} = TRUE AND ${t.madeToOrderWindowId} IS NOT NULL AND ${t.madeToOrderDispatchBySnapshot} IS NOT NULL) OR (${t.isMadeToOrder} = FALSE AND ${t.batchId} IS NOT NULL AND ${t.batchCodeSnapshot} IS NOT NULL AND ${t.harvestDateSnapshot} IS NOT NULL)`,
+    ),
     index('idx_order_items_batch_code').on(t.batchCodeSnapshot),
   ],
 );

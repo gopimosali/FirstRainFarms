@@ -63,6 +63,9 @@ export interface VariantDraft {
   heightCm: string;
   shippingProfileId: string;
   isActive: boolean;
+  isMadeToOrder: boolean;
+  madeToOrderDispatchDays: string;
+  harvestWindowCapacity: string;
   openingStock: string;
   batchCode: string;
   harvestDate: string;

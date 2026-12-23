@@ -3,6 +3,7 @@ import { Inngest } from 'inngest';
 import { getDb, schema } from '@/lib/db';
 import { getEnv } from '@/lib/env';
 import { renderStatutoryInvoiceHtml } from '@/lib/invoices/generator';
+import { releaseHeldMtoReservations } from '@/lib/checkout/made-to-order';
 import { sendGuardedTransactionalEmail } from '@/lib/notifications/mailer';
 import {
   getPaymentSupportSettings,
@@ -21,7 +22,7 @@ export const releaseExpiredReservationsCron = inngest.createFunction(
   { id: 'release-expired-reservations', retries: 3, triggers: [{ cron: '*/5 * * * *' }] },
   async () => {
     const db = getDb();
-    const expiredOrders = await db
+    const expiredPhysicalOrders = await db
       .selectDistinct({ orderId: schema.inventoryReservations.orderId })
       .from(schema.inventoryReservations)
       .where(
@@ -32,11 +33,26 @@ export const releaseExpiredReservationsCron = inngest.createFunction(
       )
       .limit(50);
 
-    if (expiredOrders.length === 0) return { released: 0 };
+    const expiredMtoOrders = await db
+      .selectDistinct({ orderId: schema.madeToOrderReservations.orderId })
+      .from(schema.madeToOrderReservations)
+      .where(
+        and(
+          eq(schema.madeToOrderReservations.status, 'HELD'),
+          lt(schema.madeToOrderReservations.expiresAt, new Date()),
+        ),
+      )
+      .limit(50);
+    const expiredOrderIds = Array.from(
+      new Set([...expiredPhysicalOrders, ...expiredMtoOrders].map((row) => row.orderId)),
+    ).slice(0, 50);
+
+    if (expiredOrderIds.length === 0) return { released: 0 };
 
     let released = 0;
-    for (const { orderId } of expiredOrders) {
+    for (const orderId of expiredOrderIds) {
       await db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT id FROM public.orders WHERE id = ${orderId} FOR UPDATE`);
         const [order] = await tx
           .select()
           .from(schema.orders)
@@ -74,6 +90,7 @@ export const releaseExpiredReservationsCron = inngest.createFunction(
           .update(schema.inventoryReservations)
           .set({ status: 'EXPIRED' })
           .where(eq(schema.inventoryReservations.orderId, orderId));
+        await releaseHeldMtoReservations(tx, orderId, 'EXPIRED');
 
         if (order.walletUsedPaise > 0 && order.userId) {
           await tx.insert(schema.customerWalletEntries).values({

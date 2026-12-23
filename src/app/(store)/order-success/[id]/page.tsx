@@ -43,7 +43,9 @@ interface OrderStatusPayload {
     id: string;
     title: string;
     variant: string;
-    batch_code: string;
+    batch_code: string | null;
+    is_made_to_order: boolean;
+    made_to_order_dispatch_by: string | null;
     quantity: number;
     line_total_paise: number;
   }>;
@@ -359,6 +361,8 @@ export default function OrderSuccessPage() {
           <p className="mt-3 text-sm text-frf-forest/75">
             {order.is_export
               ? `Your order is scheduled for our next Friday consolidated air shipment to ${order.destination_country_code}.`
+              : order.items.some((item) => item.is_made_to_order)
+                ? `Your made-to-order harvest is being prepared. Dispatch is planned by ${order.items.find((item) => item.is_made_to_order)?.made_to_order_dispatch_by ?? 'the estimated date shown below'}.`
               : 'Our village producers are preparing your fresh batch. You can track live dispatch anytime on our Track Order page.'}
           </p>
         )}
@@ -372,13 +376,22 @@ export default function OrderSuccessPage() {
                   <p className="font-semibold text-frf-forest">{item.title}</p>
                   <p className="text-xs text-frf-forest/65">
                     {item.variant} × {item.quantity} ·{' '}
-                    <Link
-                      href={`/batch/${item.batch_code}`}
-                      className="inline-flex items-center gap-1 font-mono text-frf-terracotta underline"
-                    >
-                      <QrCode className="h-3 w-3" />
-                      {item.batch_code}
-                    </Link>
+                    {item.batch_code ? (
+                      <Link
+                        href={`/batch/${item.batch_code}`}
+                        className="inline-flex items-center gap-1 font-mono text-frf-terracotta underline"
+                      >
+                        <QrCode className="h-3 w-3" />
+                        {item.batch_code}
+                      </Link>
+                    ) : (
+                      <span className="text-frf-terracotta">
+                        Harvest batch will be recorded before dispatch
+                        {item.made_to_order_dispatch_by
+                          ? ` · dispatch by ${item.made_to_order_dispatch_by}`
+                          : ''}
+                      </span>
+                    )}
                   </p>
                 </div>
                 <p className="font-semibold tabular-nums">

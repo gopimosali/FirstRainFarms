@@ -12,6 +12,8 @@ Never compress an order into one single `status` column. Track three independent
 
 A parent order rolls up its child `vendor_orders` cleanly (e.g., `PAID` + `PARTIALLY_SHIPPED` + `REQUESTED` when Vendor A shipped ghee, Vendor B is still packing turmeric, and a customer reported a leaked pickle jar).
 
+Made-to-order lines remain unbatched only between payment and vendor harvest. The vendor must record the real harvest batch before the order can be dispatched. Admin manual dispatch rejects paid orders containing any made-to-order item without a batch. A full refund before harvest cancels the committed capacity reservation; after harvest, the real batch and its traceability remain intact.
+
 ---
 
 ## 2. Database Schema (PostgreSQL / Supabase)

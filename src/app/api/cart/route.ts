@@ -9,6 +9,7 @@ import {
   verifyGuestCookieValue,
 } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
+import { remainingMadeToOrderCapacity } from '@/lib/checkout/made-to-order-rules';
 import { type CartItemJson } from '@/lib/db/schema/orders';
 import { getGuestCookieSecrets, isProdRuntime } from '@/lib/env';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
@@ -124,14 +125,40 @@ async function hydrateCartPayload(cartRow: {
       ),
     );
 
+  const mtoWindows = await db
+    .select({
+      variantId: schema.madeToOrderWindows.variantId,
+      capacity: schema.madeToOrderWindows.capacity,
+      reserved: schema.madeToOrderWindows.reserved,
+      committed: schema.madeToOrderWindows.committed,
+    })
+    .from(schema.madeToOrderWindows)
+    .where(
+      and(
+        inArray(schema.madeToOrderWindows.variantId, variantIds),
+        eq(schema.madeToOrderWindows.status, 'OPEN'),
+      ),
+    );
+  const mtoAvailableByVariant = new Map(
+    mtoWindows.map((window) => [
+      window.variantId,
+      remainingMadeToOrderCapacity(window),
+    ]),
+  );
+
   const variantMap = new Map(variants.map((v) => [v.variant.id, v]));
   const stockByVariant = new Map<string, number>();
   for (const b of batches) {
     const meta = variantMap.get(b.variantId);
-    if (!meta) continue;
+    if (!meta || meta.variant.isMadeToOrder) continue;
     const minDays = isExport ? meta.product.minShippableDaysIntl : meta.product.minShippableDays;
     if (b.expiryDate <= addDaysIso(todayIst, minDays)) continue;
     stockByVariant.set(b.variantId, (stockByVariant.get(b.variantId) ?? 0) + (b.onHand - b.reserved));
+  }
+  for (const [variantId, meta] of variantMap) {
+    if (meta.variant.isMadeToOrder && !isExport) {
+      stockByVariant.set(variantId, mtoAvailableByVariant.get(variantId) ?? 0);
+    }
   }
 
   const hydratedItems = [];
@@ -154,6 +181,8 @@ async function hydrateCartPayload(cartRow: {
       quantity: cappedQty,
       max_available: maxStock,
       is_export_eligible: meta.product.isExportEligible,
+      is_made_to_order: meta.variant.isMadeToOrder,
+      made_to_order_dispatch_days: meta.variant.madeToOrderDispatchDays,
     });
   }
 
@@ -171,6 +200,8 @@ async function hydrateCartPayload(cartRow: {
       unit_price_paise: t.variant.salePricePaise,
       max_available: stockByVariant.get(t.variant.id) ?? 0,
       is_export_eligible: t.product.isExportEligible,
+      is_made_to_order: t.variant.isMadeToOrder,
+      made_to_order_dispatch_days: t.variant.madeToOrderDispatchDays,
     }));
 
   return {

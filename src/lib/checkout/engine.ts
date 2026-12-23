@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { normalizeShippingPhoneE164 } from '@/lib/auth/email-guard';
 import { getDb, schema } from '@/lib/db';
 import { getEnv } from '@/lib/env';
+import { releaseHeldMtoReservations } from '@/lib/checkout/made-to-order';
 import { allocateFefoBatches } from '@/lib/ledger/fefo';
 import {
   allocateProportionalDiscount,
@@ -11,7 +12,7 @@ import {
   calculateShippingGst,
   resolveGstStateCode,
 } from '@/lib/tax/gst';
-import { getIndianFiscalYearCode, getTodayIstIso } from '@/lib/time/ist';
+import { addDaysIso, getIndianFiscalYearCode, getTodayIstIso } from '@/lib/time/ist';
 
 export const createOrderInputSchema = z.object({
   idempotency_key: z.string().trim().min(8).max(80),
@@ -143,6 +144,8 @@ async function compensateFailedOrderCreation(orderId: string) {
       .update(schema.inventoryReservations)
       .set({ status: 'RELEASED' })
       .where(eq(schema.inventoryReservations.orderId, orderId));
+
+    await releaseHeldMtoReservations(tx, orderId, 'RELEASED');
 
     // Always reverse held wallet_used_paise on failure (AGENTS.md Invariant #5)
     if (order.walletUsedPaise > 0 && order.userId) {
@@ -349,7 +352,9 @@ export async function createPrepaidOrder(
       }
     }
 
-    const allVariantIds = Array.from(new Set(expandedDemand.map((d) => d.variantId)));
+    const allVariantIds = Array.from(
+      new Set([...expandedDemand.map((d) => d.variantId), ...requestedVariantIds]),
+    );
     const catalogRows = await tx
       .select({
         variant: schema.productVariants,
@@ -375,6 +380,14 @@ export async function createPrepaidOrder(
       );
 
     const catalogByVariant = new Map(catalogRows.map((r) => [r.variant.id, r]));
+    for (const requestedVariantId of requestedVariantIds) {
+      if (
+        bundleComponentsByVariant.has(requestedVariantId) &&
+        catalogByVariant.get(requestedVariantId)?.variant.isMadeToOrder
+      ) {
+        throw new Error('MTO_BUNDLE_UNSUPPORTED');
+      }
+    }
     for (const d of expandedDemand) {
       const meta = catalogByVariant.get(d.variantId);
       if (!meta) throw new Error(`PRODUCT_UNAVAILABLE:${d.variantId}`);
@@ -398,6 +411,18 @@ export async function createPrepaidOrder(
       )
       .orderBy(asc(schema.productBatches.expiryDate), asc(schema.productBatches.id));
 
+    const mtoWindows = await tx
+      .select()
+      .from(schema.madeToOrderWindows)
+      .where(
+        and(
+          inArray(schema.madeToOrderWindows.variantId, allVariantIds),
+          eq(schema.madeToOrderWindows.status, 'OPEN'),
+        ),
+      )
+      .orderBy(asc(schema.madeToOrderWindows.id));
+    const mtoWindowByVariant = new Map(mtoWindows.map((window) => [window.variantId, window]));
+
     const batchesByVariant = new Map<string, typeof allBatches>();
     for (const b of allBatches) {
       const list = batchesByVariant.get(b.variantId) ?? [];
@@ -408,18 +433,56 @@ export async function createPrepaidOrder(
     interface PlannedLine {
       meta: (typeof catalogRows)[number];
       bundleId: string | null;
-      batchId: string;
-      batchCode: string;
-      harvestDate: string;
+      batchId: string | null;
+      batchCode: string | null;
+      harvestDate: string | null;
+      madeToOrderWindowId: string | null;
+      isMadeToOrder: boolean;
+      madeToOrderDispatchBy: string | null;
+      shelfLifeDays: number;
       quantity: number;
       lineSubtotalPaise: number;
     }
 
     const plannedLines: PlannedLine[] = [];
     const batchQtyTotals = new Map<string, number>();
+    const mtoWindowQtyTotals = new Map<string, { variantId: string; quantity: number }>();
 
     for (const demand of expandedDemand) {
       const meta = catalogByVariant.get(demand.variantId)!;
+      if (meta.variant.isMadeToOrder) {
+        if (isExport) throw new Error(`MTO_DOMESTIC_ONLY:${meta.product.slug}`);
+        if (demand.bundleId) throw new Error(`MTO_BUNDLE_UNSUPPORTED:${meta.product.slug}`);
+
+        const window = mtoWindowByVariant.get(demand.variantId);
+        if (!window) throw new Error(`MTO_WINDOW_CLOSED:${meta.product.slug}`);
+
+        const heldQuantity = mtoWindowQtyTotals.get(window.id)?.quantity ?? 0;
+        const available = window.capacity - window.reserved - window.committed - heldQuantity;
+        if (available < demand.quantity) {
+          throw new Error(`MTO_CAPACITY_EXCEEDED:${meta.product.slug}`);
+        }
+
+        mtoWindowQtyTotals.set(window.id, {
+          variantId: demand.variantId,
+          quantity: heldQuantity + demand.quantity,
+        });
+        plannedLines.push({
+          meta,
+          bundleId: null,
+          batchId: null,
+          batchCode: null,
+          harvestDate: null,
+          madeToOrderWindowId: window.id,
+          isMadeToOrder: true,
+          madeToOrderDispatchBy: addDaysIso(todayIst, meta.variant.madeToOrderDispatchDays),
+          shelfLifeDays: meta.product.shelfLifeDays,
+          quantity: demand.quantity,
+          lineSubtotalPaise: meta.variant.salePricePaise * demand.quantity,
+        });
+        continue;
+      }
+
       const candidates = (batchesByVariant.get(demand.variantId) ?? []).map((b) => ({
         id: b.id,
         batchCode: b.batchCode,
@@ -444,6 +507,10 @@ export async function createPrepaidOrder(
           batchId: alloc.batchId,
           batchCode: alloc.batchCode,
           harvestDate: alloc.harvestDate,
+          madeToOrderWindowId: null,
+          isMadeToOrder: false,
+          madeToOrderDispatchBy: null,
+          shelfLifeDays: meta.product.shelfLifeDays,
           quantity: alloc.quantity,
           lineSubtotalPaise: meta.variant.salePricePaise * alloc.quantity,
         });
@@ -800,6 +867,10 @@ export async function createPrepaidOrder(
           productId: line.meta.product.id,
           variantId: line.meta.variant.id,
           batchId: line.batchId,
+          madeToOrderWindowId: line.madeToOrderWindowId,
+          isMadeToOrder: line.isMadeToOrder,
+          madeToOrderDispatchBySnapshot: line.madeToOrderDispatchBy,
+          shelfLifeDaysSnapshot: line.shelfLifeDays,
           bundleId: line.bundleId,
           quantity: line.quantity,
           productTitleSnapshot: line.meta.product.title,
@@ -864,6 +935,43 @@ export async function createPrepaidOrder(
             ? '15-min checkout reservation hold'
             : '24-hour manual UPI/Bank reservation hold',
         });
+      }
+    }
+    for (const [windowId, reservation] of Array.from(mtoWindowQtyTotals.entries()).sort(
+      ([a], [b]) => a.localeCompare(b),
+    )) {
+      const reserved = await tx
+        .update(schema.madeToOrderWindows)
+        .set({ reserved: sql`${schema.madeToOrderWindows.reserved} + ${reservation.quantity}` })
+        .where(
+          and(
+            eq(schema.madeToOrderWindows.id, windowId),
+            eq(schema.madeToOrderWindows.status, 'OPEN'),
+            sql`(${schema.madeToOrderWindows.capacity} - ${schema.madeToOrderWindows.reserved} - ${schema.madeToOrderWindows.committed}) >= ${reservation.quantity}`,
+          ),
+        )
+        .returning({ id: schema.madeToOrderWindows.id });
+      if (reserved.length === 0) throw new Error('CONCURRENT_MTO_CAPACITY');
+
+      await tx.insert(schema.madeToOrderReservations).values({
+        orderId: createdOrder.id,
+        windowId,
+        variantId: reservation.variantId,
+        quantity: reservation.quantity,
+        status: isZeroDueWalletOrder ? 'COMMITTED' : 'HELD',
+        expiresAt,
+      });
+
+      if (isZeroDueWalletOrder) {
+        await tx
+          .update(schema.madeToOrderWindows)
+          .set({
+            reserved: sql`${schema.madeToOrderWindows.reserved} - ${reservation.quantity}`,
+            committed: sql`${schema.madeToOrderWindows.committed} + ${reservation.quantity}`,
+            status: sql`CASE WHEN ${schema.madeToOrderWindows.committed} + ${reservation.quantity} >= ${schema.madeToOrderWindows.capacity} THEN 'COMPLETED' ELSE ${schema.madeToOrderWindows.status} END`,
+            closedAt: sql`CASE WHEN ${schema.madeToOrderWindows.committed} + ${reservation.quantity} >= ${schema.madeToOrderWindows.capacity} THEN NOW() ELSE ${schema.madeToOrderWindows.closedAt} END`,
+          })
+          .where(eq(schema.madeToOrderWindows.id, windowId));
       }
     }
 

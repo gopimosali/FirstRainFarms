@@ -1,4 +1,4 @@
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { headers } from 'next/headers';
 import { NextResponse } from 'next/server';
@@ -133,6 +133,47 @@ export async function PATCH(
         const skuUpper = v.sku.toUpperCase();
 
         if (v.id) {
+          const [existingVariant] = await tx
+            .select()
+            .from(schema.productVariants)
+            .where(
+              and(
+                eq(schema.productVariants.id, v.id),
+                eq(schema.productVariants.productId, existing.id),
+              ),
+            )
+            .limit(1);
+          if (!existingVariant) throw new Error('VARIANT_NOT_FOUND');
+
+          if (v.is_made_to_order && !existingVariant.isMadeToOrder) {
+            const [stockedBatch] = await tx
+              .select({ id: schema.productBatches.id })
+              .from(schema.productBatches)
+              .where(
+                and(
+                  eq(schema.productBatches.variantId, v.id),
+                  eq(schema.productBatches.status, 'ACTIVE'),
+                  sql`(${schema.productBatches.onHand} > 0 OR ${schema.productBatches.reserved} > 0)`,
+                ),
+              )
+              .limit(1);
+            if (stockedBatch) {
+              throw new Error('MTO_VARIANT_HAS_STOCK: Clear physical stock before enabling made-to-order.');
+            }
+          }
+
+          if (!v.is_made_to_order && existingVariant.isMadeToOrder) {
+            await tx
+              .update(schema.madeToOrderWindows)
+              .set({ status: 'CLOSED', closedAt: new Date() })
+              .where(
+                and(
+                  eq(schema.madeToOrderWindows.variantId, v.id),
+                  eq(schema.madeToOrderWindows.status, 'OPEN'),
+                ),
+              );
+          }
+
           await tx
             .update(schema.productVariants)
             .set({
@@ -151,6 +192,8 @@ export async function PATCH(
               widthCm: v.width_cm,
               heightCm: v.height_cm,
               shippingProfileId: v.shipping_profile_id,
+              isMadeToOrder: v.is_made_to_order,
+              madeToOrderDispatchDays: v.made_to_order_dispatch_days,
               isActive: v.is_active,
             })
             .where(
@@ -159,7 +202,31 @@ export async function PATCH(
                 eq(schema.productVariants.productId, existing.id),
               ),
             );
+
+          if (v.is_made_to_order && v.harvest_window_capacity > 0) {
+            const [openWindow] = await tx
+              .select({ id: schema.madeToOrderWindows.id })
+              .from(schema.madeToOrderWindows)
+              .where(
+                and(
+                  eq(schema.madeToOrderWindows.variantId, v.id),
+                  eq(schema.madeToOrderWindows.status, 'OPEN'),
+                ),
+              )
+              .limit(1);
+            if (openWindow) {
+              throw new Error('MTO_WINDOW_ALREADY_OPEN: Close or fill the current harvest window first.');
+            }
+            await tx.insert(schema.madeToOrderWindows).values({
+              variantId: v.id,
+              capacity: v.harvest_window_capacity,
+              createdBy: session.user.id,
+            });
+          }
         } else {
+          if (v.is_made_to_order && v.harvest_window_capacity < 1) {
+            throw new Error('MTO_WINDOW_CAPACITY_REQUIRED: Set capacity for each new made-to-order variant.');
+          }
           const [dupSku] = await tx
             .select({ id: schema.productVariants.id })
             .from(schema.productVariants)
@@ -188,9 +255,20 @@ export async function PATCH(
               widthCm: v.width_cm,
               heightCm: v.height_cm,
               shippingProfileId: v.shipping_profile_id,
+              isMadeToOrder: v.is_made_to_order,
+              madeToOrderDispatchDays: v.made_to_order_dispatch_days,
               isActive: v.is_active,
             })
             .returning();
+
+          if (v.is_made_to_order) {
+            await tx.insert(schema.madeToOrderWindows).values({
+              variantId: createdVar!.id,
+              capacity: v.harvest_window_capacity,
+              createdBy: session.user.id,
+            });
+            continue;
+          }
 
           const harvestDate = v.harvest_date || todayIso;
           const expiryDate = v.expiry_date || addDaysIso(harvestDate, input.shelf_life_days);

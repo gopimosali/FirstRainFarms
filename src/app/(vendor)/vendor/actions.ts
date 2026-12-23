@@ -1,11 +1,12 @@
 'use server';
 
-import { and, eq } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { schema } from '@/lib/db';
 import { executeGuardedMutation } from '@/lib/server/action-wrapper';
+import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 
 const advanceVendorOrderSchema = z.object({
   vendor_order_id: z.string().uuid(),
@@ -39,6 +40,21 @@ export async function advanceVendorOrderStatusAction(formData: FormData) {
 
       if (updated.length === 0) throw new Error('VENDOR_ORDER_NOT_FOUND');
 
+      const unharvestedMadeToOrder = await tx
+        .select({ id: schema.orderItems.id })
+        .from(schema.orderItems)
+        .where(
+          and(
+            eq(schema.orderItems.vendorOrderId, input.vendor_order_id),
+            eq(schema.orderItems.isMadeToOrder, true),
+            isNull(schema.orderItems.batchId),
+          ),
+        )
+        .limit(1);
+      if (unharvestedMadeToOrder.length > 0) {
+        throw new Error('MTO_BATCH_REQUIRED: Record the actual harvest batch before packing or dispatch.');
+      }
+
       return {
         data: { id: input.vendor_order_id, status: input.next_status },
         audit: {
@@ -53,6 +69,222 @@ export async function advanceVendorOrderStatusAction(formData: FormData) {
 
   if (result.ok) {
     revalidatePath('/vendor');
+    revalidatePath('/vendor/orders');
+    revalidatePath(`/vendor/orders/${vendorOrderId}`);
+  }
+}
+
+const logMadeToOrderHarvestSchema = z.object({
+  vendor_order_id: z.string().uuid(),
+  order_item_id: z.string().uuid(),
+  batch_code: z
+    .string()
+    .trim()
+    .min(3)
+    .max(60)
+    .regex(/^[A-Za-z0-9._-]+$/, 'Use letters, numbers, dots, underscores or hyphens'),
+  harvest_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  expiry_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  customer_delay_approved: z.boolean().default(false),
+});
+
+export async function logMadeToOrderHarvestBatchAction(formData: FormData) {
+  const vendorOrderId = String(formData.get('vendor_order_id') ?? '');
+  const result = await executeGuardedMutation({
+    permission: 'orders:fulfill',
+    requireVendor: true,
+    schema: logMadeToOrderHarvestSchema,
+    rawInput: {
+      vendor_order_id: vendorOrderId,
+      order_item_id: formData.get('order_item_id'),
+      batch_code: formData.get('batch_code'),
+      harvest_date: formData.get('harvest_date'),
+      expiry_date: formData.get('expiry_date'),
+      customer_delay_approved: formData.get('customer_delay_approved') === 'on',
+    },
+    handler: async ({ tx, input, vendorId, session }) => {
+      const [row] = await tx
+        .select({
+          item: schema.orderItems,
+          vendorOrder: schema.vendorOrders,
+          order: schema.orders,
+        })
+        .from(schema.orderItems)
+        .innerJoin(
+          schema.vendorOrders,
+          eq(schema.orderItems.vendorOrderId, schema.vendorOrders.id),
+        )
+        .innerJoin(schema.orders, eq(schema.vendorOrders.orderId, schema.orders.id))
+        .where(
+          and(
+            eq(schema.orderItems.id, input.order_item_id),
+            eq(schema.vendorOrders.id, input.vendor_order_id),
+            eq(schema.vendorOrders.vendorId, vendorId!),
+          ),
+        )
+        .limit(1);
+      if (!row) throw new Error('VENDOR_ORDER_NOT_FOUND');
+      await tx.execute(sql`SELECT id FROM public.orders WHERE id = ${row.order.id} FOR UPDATE`);
+      const [currentItem] = await tx
+        .select({
+          batchId: schema.orderItems.batchId,
+          paymentStatus: schema.orders.paymentStatus,
+        })
+        .from(schema.orderItems)
+        .innerJoin(schema.orders, eq(schema.orderItems.orderId, schema.orders.id))
+        .where(
+          and(
+            eq(schema.orderItems.id, input.order_item_id),
+            eq(schema.orderItems.orderId, row.order.id),
+          ),
+        )
+        .limit(1);
+      if (!currentItem || currentItem.paymentStatus !== 'PAID' || currentItem.batchId) {
+        throw new Error('MTO_ITEM_NOT_AWAITING_HARVEST');
+      }
+      if (row.order.paymentStatus !== 'PAID') throw new Error('MTO_ORDER_NOT_PAID');
+      if (!row.item.isMadeToOrder || !row.item.madeToOrderWindowId || row.item.batchId) {
+        throw new Error('MTO_ITEM_NOT_AWAITING_HARVEST');
+      }
+      if (!row.item.shelfLifeDaysSnapshot || !row.item.madeToOrderDispatchBySnapshot) {
+        throw new Error('MTO_SNAPSHOT_MISSING');
+      }
+      if (
+        input.expiry_date <= input.harvest_date ||
+        input.expiry_date > addDaysIso(input.harvest_date, row.item.shelfLifeDaysSnapshot)
+      ) {
+        throw new Error('MTO_INVALID_EXPIRY_DATE');
+      }
+      if (
+        getTodayIstIso() > row.item.madeToOrderDispatchBySnapshot &&
+        !input.customer_delay_approved
+      ) {
+        throw new Error('MTO_DELAY_APPROVAL_REQUIRED');
+      }
+
+      const batchCode = input.batch_code.toUpperCase();
+      const [existingBatch] = await tx
+        .select({ id: schema.productBatches.id })
+        .from(schema.productBatches)
+        .where(eq(schema.productBatches.batchCode, batchCode))
+        .limit(1);
+      if (existingBatch) throw new Error('DUPLICATE_BATCH_CODE');
+
+      const [batch] = await tx
+        .insert(schema.productBatches)
+        .values({
+          variantId: row.item.variantId,
+          batchCode,
+          harvestDate: input.harvest_date,
+          expiryDate: input.expiry_date,
+          onHand: row.item.quantity,
+          reserved: 0,
+          status: 'ACTIVE',
+        })
+        .returning();
+      if (!batch) throw new Error('MTO_BATCH_CREATE_FAILED');
+
+      await tx.insert(schema.inventoryMovements).values({
+        batchId: batch.id,
+        deltaOnHand: row.item.quantity,
+        deltaReserved: 0,
+        reasonCode: 'RESTOCK',
+        referenceType: 'MTO_HARVEST',
+        referenceId: row.item.id,
+        actorUserId: session.user.id,
+        note: `Harvest recorded for paid order ${row.order.orderNumber}`,
+      });
+
+      const sold = await tx
+        .update(schema.productBatches)
+        .set({
+          onHand: sql`${schema.productBatches.onHand} - ${row.item.quantity}`,
+          status: 'DEPLETED',
+        })
+        .where(
+          and(
+            eq(schema.productBatches.id, batch.id),
+            sql`${schema.productBatches.onHand} >= ${row.item.quantity}`,
+          ),
+        )
+        .returning({ id: schema.productBatches.id });
+      if (sold.length === 0) throw new Error('MTO_BATCH_SALE_COMMIT_FAILED');
+
+      await tx.insert(schema.inventoryMovements).values({
+        batchId: batch.id,
+        deltaOnHand: -row.item.quantity,
+        deltaReserved: 0,
+        reasonCode: 'SALE_COMMIT',
+        referenceType: 'MTO_ORDER',
+        referenceId: row.order.id,
+        actorUserId: session.user.id,
+        note: `Harvested batch assigned to paid order ${row.order.orderNumber}`,
+      });
+
+      const assigned = await tx
+        .update(schema.orderItems)
+        .set({
+          batchId: batch.id,
+          batchCodeSnapshot: batch.batchCode,
+          harvestDateSnapshot: batch.harvestDate,
+        })
+        .where(
+          and(
+            eq(schema.orderItems.id, row.item.id),
+            eq(schema.orderItems.isMadeToOrder, true),
+            isNull(schema.orderItems.batchId),
+          ),
+        )
+        .returning({ id: schema.orderItems.id });
+      if (assigned.length === 0) throw new Error('MTO_ITEM_ALREADY_ASSIGNED');
+
+      const [remaining] = await tx
+        .select({ id: schema.orderItems.id })
+        .from(schema.orderItems)
+        .where(
+          and(
+            eq(schema.orderItems.vendorOrderId, row.vendorOrder.id),
+            eq(schema.orderItems.variantId, row.item.variantId),
+            eq(schema.orderItems.isMadeToOrder, true),
+            isNull(schema.orderItems.batchId),
+          ),
+        )
+        .limit(1);
+      if (!remaining) {
+        await tx
+          .update(schema.madeToOrderReservations)
+          .set({ status: 'FULFILLED' })
+          .where(
+            and(
+              eq(schema.madeToOrderReservations.orderId, row.order.id),
+              eq(schema.madeToOrderReservations.variantId, row.item.variantId),
+              eq(schema.madeToOrderReservations.windowId, row.item.madeToOrderWindowId),
+              eq(schema.madeToOrderReservations.status, 'COMMITTED'),
+            ),
+          );
+      }
+
+      return {
+        data: { order_item_id: row.item.id, batch_id: batch.id, batch_code: batch.batchCode },
+        audit: {
+          action: 'MTO_HARVEST_BATCH_RECORDED',
+          entityType: 'ORDER_ITEM',
+          entityId: row.item.id,
+          before: { batch_id: null, batch_code: null },
+          after: {
+            batch_id: batch.id,
+            batch_code: batch.batchCode,
+            harvest_date: batch.harvestDate,
+            expiry_date: batch.expiryDate,
+            quantity: row.item.quantity,
+            customer_delay_approved: input.customer_delay_approved,
+          },
+        },
+      };
+    },
+  });
+
+  if (result.ok) {
     revalidatePath('/vendor/orders');
     revalidatePath(`/vendor/orders/${vendorOrderId}`);
   }

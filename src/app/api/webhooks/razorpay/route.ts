@@ -1,6 +1,11 @@
 import crypto from 'node:crypto';
 import { and, eq, sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
+import {
+  commitHeldMtoReservations,
+  commitLateMtoCapacity,
+  findLateMtoCapacityPlan,
+} from '@/lib/checkout/made-to-order';
 import { nextStatutoryDocumentNumber } from '@/lib/checkout/engine';
 import { getDb, schema } from '@/lib/db';
 import { getEnv } from '@/lib/env';
@@ -143,7 +148,13 @@ export async function POST(request: Request) {
       if (order.paymentStatus === 'EXPIRED' || order.paymentStatus === 'FAILED') {
         // Aggregate quantities per batch & sort deterministically to prevent deadlocks
         const requiredByBatch = new Map<string, number>();
+        let stockAvailable = true;
         for (const item of items) {
+          if (item.isMadeToOrder) continue;
+          if (!item.batchId) {
+            stockAvailable = false;
+            continue;
+          }
           requiredByBatch.set(item.batchId, (requiredByBatch.get(item.batchId) ?? 0) + item.quantity);
         }
         const sortedBatches = Array.from(requiredByBatch.entries()).sort(([a], [b]) =>
@@ -151,7 +162,6 @@ export async function POST(request: Request) {
         );
 
         // PHASE A: Lock and verify ALL batches BEFORE mutating ANY batch (prevents partial stock deductions)
-        let stockAvailable = true;
         for (const [batchId, requiredQty] of sortedBatches) {
           const rows = await tx.execute(sql`
             SELECT status, on_hand, reserved
@@ -165,6 +175,9 @@ export async function POST(request: Request) {
             break;
           }
         }
+
+        const lateMtoPlan = await findLateMtoCapacityPlan(tx, order.id);
+        const mtoCapacityAvailable = lateMtoPlan !== null;
 
         // PHASE B: Reconcile restored wallet funding under a user-row lock BEFORE mutating anything
         let walletFundingOk = true;
@@ -185,7 +198,7 @@ export async function POST(request: Request) {
           }
         }
 
-        if (!stockAvailable || !walletFundingOk) {
+        if (!stockAvailable || !mtoCapacityAvailable || !walletFundingOk) {
           // ZERO stock or wallet mutations occurred; route cleanly to refund-required
           await tx
             .update(schema.orders)
@@ -202,7 +215,11 @@ export async function POST(request: Request) {
             payloadJson: {
               order_id: order.id,
               razorpay_payment_id: payment.id,
-              reason: !stockAvailable ? 'INSUFFICIENT_STOCK' : 'INSUFFICIENT_WALLET_BALANCE',
+              reason: !stockAvailable
+                ? 'INSUFFICIENT_STOCK'
+                : !mtoCapacityAvailable
+                  ? 'MTO_CAPACITY_UNAVAILABLE'
+                  : 'INSUFFICIENT_WALLET_BALANCE',
             },
           });
           return { ok: true };
@@ -225,6 +242,7 @@ export async function POST(request: Request) {
             note: `Late Razorpay capture ${payment.id} recovered atomically`,
           });
         }
+        await commitLateMtoCapacity(tx, order.id, lateMtoPlan);
 
         if (order.walletUsedPaise > 0 && order.userId) {
           await tx.insert(schema.customerWalletEntries).values({
@@ -271,6 +289,7 @@ export async function POST(request: Request) {
           .update(schema.inventoryReservations)
           .set({ status: 'COMMITTED' })
           .where(eq(schema.inventoryReservations.orderId, order.id));
+        await commitHeldMtoReservations(tx, order.id);
       }
 
       const nextFulfillment = order.isExport ? 'BATCHED_FOR_EXPORT' : 'UNFULFILLED';

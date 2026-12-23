@@ -1,6 +1,13 @@
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { nextStatutoryDocumentNumber } from '@/lib/checkout/engine';
+import {
+  commitHeldMtoReservations,
+  commitLateMtoCapacity,
+  findLateMtoCapacityPlan,
+  releaseHeldMtoReservations,
+} from '@/lib/checkout/made-to-order';
+import { hasUnharvestedMadeToOrderItem } from '@/lib/checkout/made-to-order-rules';
 import { schema } from '@/lib/db';
 import { getEnv } from '@/lib/env';
 import { executeGuardedMutation } from '@/lib/server/action-wrapper';
@@ -100,7 +107,7 @@ export async function confirmManualOrderPayment(rawInput: unknown) {
           ),
         );
 
-      if (holds.length > 0 && order.paymentStatus === 'PENDING') {
+      if (order.paymentStatus === 'PENDING') {
         // Normal path: commit HELD reservations deterministically in batchId order
         for (const hold of holds.sort((a, b) => a.batchId.localeCompare(b.batchId))) {
           await tx
@@ -132,10 +139,13 @@ export async function confirmManualOrderPayment(rawInput: unknown) {
               eq(schema.inventoryReservations.status, 'HELD'),
             ),
           );
+        await commitHeldMtoReservations(tx, order.id);
       } else {
         // Late manual confirmation after reservation hold expired: all-or-nothing stock & wallet verification
         const requiredByBatch = new Map<string, number>();
         for (const item of items) {
+          if (item.isMadeToOrder) continue;
+          if (!item.batchId) throw new Error('ORDER_ITEM_BATCH_MISSING');
           requiredByBatch.set(item.batchId, (requiredByBatch.get(item.batchId) ?? 0) + item.quantity);
         }
         const sortedBatches = Array.from(requiredByBatch.entries()).sort(([a], [b]) =>
@@ -157,6 +167,11 @@ export async function confirmManualOrderPayment(rawInput: unknown) {
               `INSUFFICIENT_STOCK: Batch ${row?.batch_code ?? batchId} no longer has ${requiredQty} units available after hold expiry`,
             );
           }
+        }
+
+        const lateMtoPlan = await findLateMtoCapacityPlan(tx, order.id);
+        if (lateMtoPlan === null) {
+          throw new Error('MTO_CAPACITY_UNAVAILABLE: No open harvest window has enough capacity');
         }
 
         if (order.walletUsedPaise > 0) {
@@ -192,6 +207,16 @@ export async function confirmManualOrderPayment(rawInput: unknown) {
             note: `Late manual ${input.payment_channel} verified (${normalizedUtr})`,
           });
         }
+        await commitLateMtoCapacity(tx, order.id, lateMtoPlan);
+        await tx
+          .update(schema.inventoryReservations)
+          .set({ status: 'COMMITTED' })
+          .where(
+            and(
+              eq(schema.inventoryReservations.orderId, order.id),
+              inArray(schema.inventoryReservations.status, ['EXPIRED', 'RELEASED']),
+            ),
+          );
 
         if (order.walletUsedPaise > 0 && order.userId) {
           await tx.insert(schema.customerWalletEntries).values({
@@ -371,6 +396,7 @@ export async function cancelUnpaidOrder(rawInput: unknown) {
             ),
           );
       }
+      await releaseHeldMtoReservations(tx, order.id, 'RELEASED');
 
       if (order.walletUsedPaise > 0 && order.userId) {
         await tx.insert(schema.customerWalletEntries).values({
@@ -440,6 +466,9 @@ export async function dispatchOrderManually(rawInput: unknown) {
         tx.select().from(schema.orderItems).where(eq(schema.orderItems.orderId, order.id)),
         tx.select().from(schema.vendorOrders).where(eq(schema.vendorOrders.orderId, order.id)),
       ]);
+      if (hasUnharvestedMadeToOrderItem(items)) {
+        throw new Error('MTO_BATCH_REQUIRED: Record the actual harvest batch before dispatch.');
+      }
 
       const variantIds = Array.from(new Set(items.map((i) => i.variantId)));
       const variants =
