@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, asc, eq, gt, gte, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -9,6 +9,7 @@ import {
   verifyGuestCookieValue,
 } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
+import { vendorFssaiCompliantSql } from '@/lib/vendors/fssai';
 import { type CartItemJson } from '@/lib/db/schema/orders';
 import { getGuestCookieSecrets, isProdRuntime } from '@/lib/env';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
@@ -74,7 +75,7 @@ async function hydrateCartPayload(cartRow: {
         eq(schema.products.approvalStatus, 'APPROVED'),
         isNull(schema.products.deletedAt),
         eq(schema.vendors.status, 'ACTIVE'),
-        gte(schema.vendors.fssaiExpiresAt, todayIst),
+        vendorFssaiCompliantSql(todayIst),
       ),
     )
     .orderBy(asc(schema.productVariants.salePricePaise))
@@ -110,7 +111,7 @@ async function hydrateCartPayload(cartRow: {
         eq(schema.products.approvalStatus, 'APPROVED'),
         isNull(schema.products.deletedAt),
         eq(schema.vendors.status, 'ACTIVE'),
-        gte(schema.vendors.fssaiExpiresAt, todayIst),
+        vendorFssaiCompliantSql(todayIst),
       ),
     );
 

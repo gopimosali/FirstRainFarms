@@ -46,7 +46,7 @@ Reference: [Zero-to-Live Product Onboarding Guide](../../../docs/PRODUCT_ONBOARD
 ## 3. Resolve the Vendor / Village Producer
 
 - Read the **Village Producer** options (format `Business Name (Village)`) or `/admin/vendors`. Match by business name and village; ask if ambiguous. Vendor-console users are auto-scoped to their own vendor — skip this step for them.
-- If the vendor is missing, ask whether to onboard it. Never invent compliance data. Collect for `/admin/vendors/create`: **Business / Farm Name, Contact Person, Contact Email, Contact Phone, Village, District, State, Pickup PIN Code** (6 digits), **Fulfillment Mode, FSSAI License #, FSSAI Expiry Date**, Commission (bps, default 1500), Tax Model (default `PRINCIPAL_INVENTORY`), optional GSTIN, Initial Status, Village Origin Story.
+- If the vendor is missing, ask whether to onboard it. Never invent compliance data. Collect for `/admin/vendors/create`: **Business / Farm Name, Contact Person, Contact Email, Contact Phone, Village, District, State, Pickup PIN Code** (6 digits), **Fulfillment Mode, FSSAI License #, FSSAI Expiry Date** (or tick **FSSAI exempt** for a primary producer selling its own unprocessed fresh produce — confirm with the user, never assume), Commission (bps, default 1500), Tax Model (default `PRINCIPAL_INVENTORY`), optional GSTIN, Initial Status, Village Origin Story.
 - Warn the user if the vendor's FSSAI has expired or the vendor isn't active — its products are gated from checkout.
 
 ## 4. Collect the Remaining Listing Data

@@ -4,6 +4,7 @@ import { ConsolePageHeader } from '@/components/console/ConsolePrimitives';
 import { requireAnyVendorScope } from '@/lib/auth/guards';
 import { VENDOR_ALLOWED_PERMISSIONS } from '@/lib/auth/permissions';
 import { getDb, schema } from '@/lib/db';
+import { describeVendorFssai } from '@/lib/vendors/fssai';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,7 +53,7 @@ export default async function VendorProfilePage() {
             <label className="mb-1 block font-semibold text-frf-forest">FSSAI License #</label>
             <input
               disabled
-              value={vendor.fssaiLicenseNo}
+              value={describeVendorFssai(vendor)}
               className="h-10 w-full rounded-lg border border-frf-forest/10 bg-frf-cream/50 px-3 font-mono text-frf-forest/70"
             />
           </div>
@@ -60,7 +61,7 @@ export default async function VendorProfilePage() {
             <label className="mb-1 block font-semibold text-frf-forest">FSSAI Valid Until</label>
             <input
               disabled
-              value={vendor.fssaiExpiresAt}
+              value={vendor.fssaiExempt ? 'Not applicable' : (vendor.fssaiExpiresAt ?? '—')}
               className="h-10 w-full rounded-lg border border-frf-forest/10 bg-frf-cream/50 px-3 font-mono text-frf-forest/70"
             />
           </div>

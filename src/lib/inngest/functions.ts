@@ -271,6 +271,7 @@ export const fssaiComplianceMonitorCron = inngest.createFunction(
       .where(
         and(
           eq(schema.vendors.status, 'ACTIVE'),
+          eq(schema.vendors.fssaiExempt, false),
           lte(schema.vendors.fssaiExpiresAt, warn30),
         ),
       )

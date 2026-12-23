@@ -54,7 +54,7 @@ export default async function VendorDashboardPage() {
     <div className="space-y-6">
       <ConsolePageHeader
         title={vendor?.businessName ?? 'Producer Dashboard'}
-        description={`${vendor?.village ?? ''}, ${vendor?.state ?? ''} · Commission ${((vendor?.commissionBps ?? 1500) / 100).toFixed(1)}% · FSSAI valid until ${vendor?.fssaiExpiresAt ?? '—'}`}
+        description={`${vendor?.village ?? ''}, ${vendor?.state ?? ''} · Commission ${((vendor?.commissionBps ?? 1500) / 100).toFixed(1)}% · FSSAI ${vendor?.fssaiExempt ? 'exempt (primary producer)' : `valid until ${vendor?.fssaiExpiresAt ?? '—'}`}`}
         actions={
           <Link
             href="/vendor/products/create"
