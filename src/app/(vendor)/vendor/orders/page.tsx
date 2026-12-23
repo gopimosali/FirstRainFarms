@@ -8,6 +8,7 @@ import {
 } from '@/components/console/ConsolePrimitives';
 import { requireVendorScope } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
+import { formatFulfillmentMode } from '@/lib/shipping/fulfillment-labels';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 
 export const dynamic = 'force-dynamic';
@@ -42,7 +43,7 @@ export default async function VendorOrdersPage() {
               <tr>
                 <th className="px-4 py-2.5">Sub-Order #</th>
                 <th className="px-4 py-2.5">Date</th>
-                <th className="px-4 py-2.5">Mode</th>
+                <th className="px-4 py-2.5">Packing &amp; Shipping</th>
                 <th className="px-4 py-2.5">Payment</th>
                 <th className="px-4 py-2.5">Fulfillment</th>
                 <th className="px-4 py-2.5 text-right">Net Payable</th>
@@ -60,7 +61,9 @@ export default async function VendorOrdersPage() {
                   <td className="px-4 py-3 font-mono text-[11px]">
                     {vo.createdAt.toISOString().slice(0, 10)}
                   </td>
-                  <td className="px-4 py-3 text-[11px]">{vo.fulfillmentMode}</td>
+                  <td className="px-4 py-3 text-[11px]">
+                    {formatFulfillmentMode(vo.fulfillmentMode)}
+                  </td>
                   <td className="px-4 py-3">
                     <StatusBadge status={vo.paymentStatus} />
                   </td>

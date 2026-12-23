@@ -1,6 +1,7 @@
 import { createVendorAction } from '@/app/(admin)/admin/vendor-actions';
 import { ConsolePageHeader } from '@/components/console/ConsolePrimitives';
 import { requirePermission } from '@/lib/auth/guards';
+import { FULFILLMENT_MODE_OPTIONS } from '@/lib/shipping/fulfillment-labels';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 
 export const dynamic = 'force-dynamic';
@@ -98,16 +99,24 @@ export default async function AdminCreateVendorPage() {
             />
           </div>
           <div>
-            <label className="mb-1 block font-semibold text-frf-forest">Fulfillment Mode *</label>
+            <label className="mb-1 block font-semibold text-frf-forest">
+              Who Packs &amp; Ships Orders? *
+            </label>
             <select
               name="fulfillment_mode"
               defaultValue="HUB_CONSOLIDATED"
               className="h-10 w-full rounded-lg border border-frf-forest/20 bg-white px-2.5"
             >
-              <option value="HUB_CONSOLIDATED">Hub Consolidated (Recommended)</option>
-              <option value="VENDOR_DIRECT">Vendor Direct</option>
-              <option value="LOCAL_DELIVERY">Local Delivery Only</option>
+              {FULFILLMENT_MODE_OPTIONS.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.createLabel}
+                </option>
+              ))}
             </select>
+            <p className="mt-1 text-[11px] text-frf-forest/60">
+              Recommended: producer sends harvest to First Rain, and our team packs &amp; ships to
+              customers.
+            </p>
           </div>
           <div className="sm:col-span-2 lg:col-span-3">
             <label className="inline-flex items-start gap-2 font-semibold text-frf-forest">

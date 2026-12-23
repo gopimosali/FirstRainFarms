@@ -8,6 +8,7 @@ import {
 } from '@/components/console/ConsolePrimitives';
 import { requirePermission } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
+import { formatFulfillmentMode } from '@/lib/shipping/fulfillment-labels';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { getTodayIstIso } from '@/lib/time/ist';
 import { isVendorFssaiCompliant } from '@/lib/vendors/fssai';
@@ -148,8 +149,9 @@ export default async function AdminVendorsPage({
                     <td className="px-4 py-3">
                       {vendor.village}, {vendor.state} ({vendor.stateCode})
                     </td>
-                    <td className="px-4 py-3 font-mono text-[11px]">
-                      {(vendor.commissionBps / 100).toFixed(1)}% · {vendor.fulfillmentMode}
+                    <td className="px-4 py-3 text-[11px]">
+                      <span className="font-mono">{(vendor.commissionBps / 100).toFixed(1)}%</span> ·{' '}
+                      {formatFulfillmentMode(vendor.fulfillmentMode)}
                     </td>
                     <td className="px-4 py-3 font-mono text-[11px]">
                       <span className={expired ? 'font-bold text-rose-700' : 'text-frf-forest'}>

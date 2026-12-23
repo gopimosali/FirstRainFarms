@@ -12,6 +12,7 @@ import {
 } from '@/components/console/ConsolePrimitives';
 import { requirePermission } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
+import { FULFILLMENT_MODE_OPTIONS } from '@/lib/shipping/fulfillment-labels';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 
 export const dynamic = 'force-dynamic';
@@ -132,15 +133,19 @@ export default async function AdminVendorDetailPage({
               </select>
             </div>
             <div>
-              <label className="mb-1 block font-semibold text-frf-forest">Fulfillment Mode</label>
+              <label className="mb-1 block font-semibold text-frf-forest">
+                Who Packs &amp; Ships Orders?
+              </label>
               <select
                 name="fulfillment_mode"
                 defaultValue={vendor.fulfillmentMode}
                 className="h-10 w-full rounded-lg border border-frf-forest/20 bg-white px-2.5"
               >
-                <option value="HUB_CONSOLIDATED">Hub Consolidated</option>
-                <option value="VENDOR_DIRECT">Vendor Direct</option>
-                <option value="LOCAL_DELIVERY">Local Delivery</option>
+                {FULFILLMENT_MODE_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
             </div>
             <div className="sm:col-span-2">
