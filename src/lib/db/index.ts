@@ -12,13 +12,20 @@ function createClient() {
     throw new Error('DATABASE_URL is required (use Supabase Supavisor Transaction Pooler port 6543)');
   }
 
+  const maxConnections =
+    process.env.NEXT_PHASE === 'phase-production-build'
+      ? 2
+      : process.env.NODE_ENV === 'production'
+        ? 5
+        : 10;
+
   return postgres(connectionString, {
     // Mandatory for Supabase Supavisor Transaction Pooler (port 6543):
     // prepare: false avoids named prepared statements across pooled backends;
     // fetch_types: false avoids initial pg_type pipeline deadlocks/timeouts on port 6543.
     prepare: false,
     fetch_types: false,
-    max: process.env.NODE_ENV === 'production' ? 5 : 10,
+    max: maxConnections,
     idle_timeout: 20,
     max_lifetime: 60 * 5,
     connect_timeout: 10,

@@ -54,7 +54,7 @@ export const getAnnouncementBarSettings = unstable_cache(
   { tags: ['storefront-settings'], revalidate: 300 },
 );
 
-export async function getPaymentSupportSettings(): Promise<PaymentSupportSettings> {
+async function getPaymentSupportSettingsUncached(): Promise<PaymentSupportSettings> {
   if (!process.env.DATABASE_URL) {
     return DEFAULT_PAYMENT_SUPPORT_SETTINGS;
   }
@@ -76,3 +76,9 @@ export async function getPaymentSupportSettings(): Promise<PaymentSupportSetting
     return DEFAULT_PAYMENT_SUPPORT_SETTINGS;
   }
 }
+
+export const getPaymentSupportSettings = unstable_cache(
+  async () => getPaymentSupportSettingsUncached(),
+  ['storefront-payment-support'],
+  { tags: ['storefront-settings'], revalidate: 300 },
+);

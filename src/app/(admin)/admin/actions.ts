@@ -184,6 +184,7 @@ export async function savePaymentSupportSettingsAction(formData: FormData) {
   });
 
   if (result.ok) {
+    revalidateTag('storefront-settings', 'max');
     revalidatePath('/admin/settings');
     revalidatePath('/contact');
     redirect('/admin/settings?saved=payment');
