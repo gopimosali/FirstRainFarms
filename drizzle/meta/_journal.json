@@ -50,6 +50,13 @@
       "when": 1797986783340,
       "tag": "0006_vendor_fssai_exempt",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798002377445,
+      "tag": "0007_frf_owned_fssai",
+      "breakpoints": true
     }
   ]
 }

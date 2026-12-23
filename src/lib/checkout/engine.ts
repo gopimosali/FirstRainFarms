@@ -2,7 +2,6 @@ import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { normalizeShippingPhoneE164 } from '@/lib/auth/email-guard';
 import { getDb, schema } from '@/lib/db';
-import { vendorFssaiCompliantSql } from '@/lib/vendors/fssai';
 import { getEnv } from '@/lib/env';
 import { allocateFefoBatches } from '@/lib/ledger/fefo';
 import {
@@ -372,7 +371,6 @@ export async function createPrepaidOrder(
           eq(schema.products.approvalStatus, 'APPROVED'),
           isNull(schema.products.deletedAt),
           eq(schema.vendors.status, 'ACTIVE'),
-          vendorFssaiCompliantSql(todayIst),
         ),
       );
 

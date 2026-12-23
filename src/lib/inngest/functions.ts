@@ -4,6 +4,10 @@ import { getDb, schema } from '@/lib/db';
 import { getEnv } from '@/lib/env';
 import { renderStatutoryInvoiceHtml } from '@/lib/invoices/generator';
 import { sendGuardedTransactionalEmail } from '@/lib/notifications/mailer';
+import {
+  getPaymentSupportSettings,
+  getPlatformComplianceSettingsUncached,
+} from '@/lib/settings/storefront-settings';
 import { putPrivateDocumentBuffer } from '@/lib/storage/r2';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
@@ -256,7 +260,8 @@ export const fifoWalletExpiryCron = inngest.createFunction(
 );
 
 /**
- * 5. FSSAI Expiry Compliance Alert Monitor (30-day & 7-day warnings in IST)
+ * 5. Platform FSSAI Expiry Monitor (alerts First Rain Farms admins 30 days before FRF's own
+ * FSSAI license expires, plus optional alerts for any co-packer vendor that recorded a license).
  */
 export const fssaiComplianceMonitorCron = inngest.createFunction(
   { id: 'fssai-compliance-monitor', retries: 2, triggers: [{ cron: '0 3 * * *' }] },
@@ -264,33 +269,55 @@ export const fssaiComplianceMonitorCron = inngest.createFunction(
     const db = getDb();
     const todayIst = getTodayIstIso();
     const warn30 = addDaysIso(todayIst, 30);
+    let flagged = 0;
 
-    const expiringVendors = await db
+    const [compliance, support] = await Promise.all([
+      getPlatformComplianceSettingsUncached(),
+      getPaymentSupportSettings(),
+    ]);
+
+    if (
+      compliance.fssai_license_no &&
+      compliance.fssai_expires_at &&
+      compliance.fssai_expires_at <= warn30
+    ) {
+      await sendGuardedTransactionalEmail({
+        to: support.support_email,
+        subject: `[Action Required] First Rain Farms FSSAI License Expiring (${compliance.fssai_expires_at})`,
+        html: `<p>First Rain Farms FSSAI license (<strong>${compliance.fssai_license_no}</strong>) is due to expire on <strong>${compliance.fssai_expires_at}</strong>. Please renew on FoSCoS and update the expiry date in <code>/admin/settings</code>.</p>`,
+        templateKey: 'platform_fssai_expiry_alert',
+        referenceType: 'STOREFRONT_SETTINGS',
+      });
+      flagged += 1;
+    }
+
+    // Optional informational alerts only for co-packers/FPOs that explicitly recorded a license
+    const expiringLicensedProducers = await db
       .select()
       .from(schema.vendors)
       .where(
         and(
           eq(schema.vendors.status, 'ACTIVE'),
-          eq(schema.vendors.fssaiExempt, false),
+          isNotNull(schema.vendors.fssaiLicenseNo),
+          isNotNull(schema.vendors.fssaiExpiresAt),
           lte(schema.vendors.fssaiExpiresAt, warn30),
         ),
       )
       .limit(50);
 
-    if (expiringVendors.length === 0) return { flagged: 0 };
-
-    for (const v of expiringVendors) {
+    for (const v of expiringLicensedProducers) {
       await sendGuardedTransactionalEmail({
-        to: v.contactEmail,
-        subject: `[Action Required] FSSAI License Expiring (${v.fssaiExpiresAt}) — First Rain Farms`,
-        html: `<p>Dear ${v.contactName},</p><p>Your FSSAI license (${v.fssaiLicenseNo}) for <strong>${v.businessName}</strong> expires on <strong>${v.fssaiExpiresAt}</strong>. Please upload your renewed FSSAI certificate in the Vendor Portal to avoid storefront checkout gating.</p>`,
+        to: support.support_email,
+        subject: `[Info] Optional Producer FSSAI Expiring (${v.fssaiExpiresAt}) — ${v.businessName}`,
+        html: `<p>The optional FSSAI license (${v.fssaiLicenseNo}) recorded for <strong>${v.businessName}</strong> (${v.village}) expires on <strong>${v.fssaiExpiresAt}</strong>.</p>`,
         templateKey: 'vendor_fssai_expiry_alert',
         referenceType: 'VENDOR',
         referenceId: v.id,
       });
+      flagged += 1;
     }
 
-    return { flagged: expiringVendors.length };
+    return { flagged };
   },
 );
 

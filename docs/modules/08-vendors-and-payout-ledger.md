@@ -10,9 +10,9 @@
 Each village producer or cooperative has a `vendors` record storing:
 - Business/farm name, village/district/state origin story (displayed on PDPs and `/batch/[batchCode]`).
 - Pickup address & PIN code, `fulfillment_mode` (`VENDOR_DIRECT` | `HUB_CONSOLIDATED` | `LOCAL_DELIVERY`).
-- **FSSAI Registration/License Number** + `fssai_expires_at` + private R2 document key.
-  - **FSSAI Hard-Gate:** Daily `cron.expiry_alerts` alerts Admin & Vendor when FSSAI expires in `<30` days. If `fssai_expires_at < CURRENT_DATE`, automatically exclude the vendor's products from storefront visibility and new checkouts until Admin verifies and approves a renewed certificate (existing `PAID` sub-orders remain fulfillable/refundable by Ops).
-  - **FSSAI Exemption:** Admins with `vendors:manage` may mark a vendor `fssai_exempt = TRUE` when it is a primary producer selling its own unprocessed fresh produce. Exempt vendors skip the hard-gate and expiry alerts; license number/expiry are cleared. Never mark processed or packaged-food producers exempt.
+- **FSSAI Ownership (First Rain Farms Platform License):** Because First Rain Farms is the sole Seller of Record & Food Business Operator (`PRINCIPAL_INVENTORY`) sourcing harvests from village farmers and farmer groups, **First Rain Farms holds the platform-level 14-digit FSSAI license** in **Admin → Store Settings** (`storefront_settings` key `platform_compliance`, with optional per-product override in `products.fssai_license_no` for secondary hubs or co-packers).
+  - Village farmers and collectives do **not** need individual FSSAI licenses and are **never gated at checkout** on vendor FSSAI fields. `vendors.fssai_license_no`, `fssai_expires_at`, and `fssai_doc_r2_key` remain strictly optional (nullable) for any licensed mill or FPO that holds its own registration.
+  - Daily `cron.expiry_alerts` monitors First Rain Farms' own platform FSSAI license expiry 30 days ahead (alerting `support_email`) and also flags any optional producer license expiring within 30 days.
 - Producer margin / platform share in basis points (`commission_bps`, e.g., `1500` = 15%).
 - KYC & bank/UPI payout details (`vendor_payout_accounts`). **Rule:** Any bank/UPI edit by a vendor automatically flips `bank_verified = FALSE` and blocks payouts until re-verified by `SUPER_ADMIN` / `FINANCE_STAFF`.
 
@@ -42,10 +42,9 @@ CREATE TABLE vendors (
   tax_model         TEXT NOT NULL DEFAULT 'PRINCIPAL_INVENTORY'
                       CHECK (tax_model IN ('PRINCIPAL_INVENTORY', 'MARKETPLACE_ECO')),
   gstin             VARCHAR(20) NULL,
-  fssai_exempt      BOOLEAN NOT NULL DEFAULT FALSE, -- Primary producer selling own fresh produce
-  fssai_license_no  VARCHAR(30) NULL,           -- Required unless fssai_exempt (chk_vendor_fssai_required)
-  fssai_expires_at  DATE NULL,                  -- Required unless fssai_exempt
-  fssai_doc_r2_key  TEXT NULL,                  -- Private R2 bucket key
+  fssai_license_no  VARCHAR(30) NULL,           -- Optional: only if supplier is a licensed mill/FPO (FRF holds platform FSSAI in storefront_settings)
+  fssai_expires_at  DATE NULL,                  -- Optional producer license expiry
+  fssai_doc_r2_key  TEXT NULL,                  -- Optional private R2 bucket key
   commission_bps    SMALLINT NOT NULL DEFAULT 1500 CHECK (commission_bps >= 0 AND commission_bps <= 5000),
   status            TEXT NOT NULL DEFAULT 'PENDING_APPROVAL'
                       CHECK (status IN ('PENDING_APPROVAL', 'ACTIVE', 'SUSPENDED', 'ARCHIVED')),

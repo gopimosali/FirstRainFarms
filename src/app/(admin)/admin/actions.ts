@@ -12,6 +12,8 @@ import {
   announcementBarSettingsSchema,
   PAYMENT_SUPPORT_SETTINGS_KEY,
   paymentSupportSettingsSchema,
+  PLATFORM_COMPLIANCE_SETTINGS_KEY,
+  platformComplianceSettingsSchema,
 } from '@/lib/settings/storefront-settings';
 
 const approveProductSchema = z.object({
@@ -243,6 +245,62 @@ export async function saveAnnouncementBarSettingsAction(formData: FormData) {
     revalidatePath('/', 'layout');
     revalidatePath('/admin/settings');
     redirect('/admin/settings?saved=announcement');
+  }
+  redirect(`/admin/settings?error=${encodeURIComponent(result.error)}`);
+}
+
+export async function savePlatformComplianceSettingsAction(formData: FormData) {
+  const result = await executeGuardedMutation({
+    permission: 'settings:manage',
+    schema: platformComplianceSettingsSchema,
+    rawInput: {
+      legal_name: String(formData.get('legal_name') ?? 'First Rain Farms').trim() || 'First Rain Farms',
+      fssai_license_no: String(formData.get('fssai_license_no') ?? '').trim(),
+      fssai_expires_at: String(formData.get('fssai_expires_at') ?? '').trim(),
+    },
+    handler: async ({ tx, input, session }) => {
+      const [existing] = await tx
+        .select({ valueJson: schema.storefrontSettings.valueJson })
+        .from(schema.storefrontSettings)
+        .where(eq(schema.storefrontSettings.key, PLATFORM_COMPLIANCE_SETTINGS_KEY))
+        .limit(1);
+
+      await tx
+        .insert(schema.storefrontSettings)
+        .values({
+          key: PLATFORM_COMPLIANCE_SETTINGS_KEY,
+          valueJson: input as unknown as Record<string, unknown>,
+          updatedBy: session.user.id,
+          updatedAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: schema.storefrontSettings.key,
+          set: {
+            valueJson: input as unknown as Record<string, unknown>,
+            updatedBy: session.user.id,
+            updatedAt: new Date(),
+          },
+        });
+
+      return {
+        data: { key: PLATFORM_COMPLIANCE_SETTINGS_KEY },
+        audit: {
+          action: 'PLATFORM_COMPLIANCE_SETTINGS_UPDATED',
+          entityType: 'STOREFRONT_SETTINGS',
+          entityId: session.user.id,
+          before: existing?.valueJson ?? null,
+          after: input as unknown as Record<string, unknown>,
+        },
+      };
+    },
+  });
+
+  if (result.ok) {
+    revalidateTag('storefront-settings', 'max');
+    revalidateTag('catalog', 'max');
+    revalidatePath('/', 'layout');
+    revalidatePath('/admin/settings');
+    redirect('/admin/settings?saved=compliance');
   }
   redirect(`/admin/settings?error=${encodeURIComponent(result.error)}`);
 }

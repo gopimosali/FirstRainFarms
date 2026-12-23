@@ -1,9 +1,10 @@
 import { and, asc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { unstable_cache } from 'next/cache';
 import { getDb, schema } from '@/lib/db';
-import { vendorFssaiCompliantSql } from '@/lib/vendors/fssai';
 import { isProdRuntime } from '@/lib/env';
+import { getPlatformComplianceSettingsUncached } from '@/lib/settings/storefront-settings';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
+import { resolveProductFssaiLicenseNo } from '@/lib/vendors/fssai';
 import {
   CORE_CATEGORIES,
   SAMPLE_PRODUCTS,
@@ -67,7 +68,6 @@ async function fetchProductsFromDbRaw(options?: {
     eq(schema.products.approvalStatus, 'APPROVED'),
     isNull(schema.products.deletedAt),
     eq(schema.vendors.status, 'ACTIVE'),
-    vendorFssaiCompliantSql(todayIst),
   ];
 
   if (options?.categorySlug && options.categorySlug !== 'all') {
@@ -87,17 +87,20 @@ async function fetchProductsFromDbRaw(options?: {
     );
   }
 
-  const rows = await db
-    .select({
-      product: schema.products,
-      category: schema.categories,
-      vendor: schema.vendors,
-    })
-    .from(schema.products)
-    .innerJoin(schema.categories, eq(schema.products.categoryId, schema.categories.id))
-    .innerJoin(schema.vendors, eq(schema.products.vendorId, schema.vendors.id))
-    .where(and(...whereClauses))
-    .orderBy(asc(schema.products.title));
+  const [rows, platformCompliance] = await Promise.all([
+    db
+      .select({
+        product: schema.products,
+        category: schema.categories,
+        vendor: schema.vendors,
+      })
+      .from(schema.products)
+      .innerJoin(schema.categories, eq(schema.products.categoryId, schema.categories.id))
+      .innerJoin(schema.vendors, eq(schema.products.vendorId, schema.vendors.id))
+      .where(and(...whereClauses))
+      .orderBy(asc(schema.products.title)),
+    getPlatformComplianceSettingsUncached(),
+  ]);
 
   if (rows.length === 0) return [];
 
@@ -205,8 +208,11 @@ async function fetchProductsFromDbRaw(options?: {
       storageInstructions: product.storageInstructions ?? '',
       villageOrigin: product.villageOrigin,
       stateOrigin: product.stateOrigin,
-      fssaiLicenseNo:
-        product.fssaiLicenseNo ?? vendor.fssaiLicenseNo ?? 'Exempt (primary producer)',
+      fssaiLicenseNo: resolveProductFssaiLicenseNo({
+        productFssaiLicenseNo: product.fssaiLicenseNo,
+        platformFssaiLicenseNo: platformCompliance.fssai_license_no,
+        vendorFssaiLicenseNo: vendor.fssaiLicenseNo,
+      }),
       imageUrls: product.imageUrlsJson ?? [],
       categorySlug: category.slug,
       categoryName: category.name,

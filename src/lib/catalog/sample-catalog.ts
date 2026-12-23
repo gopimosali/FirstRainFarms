@@ -42,7 +42,7 @@ export interface StorefrontProduct {
   storageInstructions: string;
   villageOrigin: string;
   stateOrigin: string;
-  fssaiLicenseNo: string;
+  fssaiLicenseNo: string | null;
   imageUrls: string[];
   categorySlug: string;
   categoryName: string;

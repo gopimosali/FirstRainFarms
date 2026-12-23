@@ -15,8 +15,8 @@ Use when implementing vendor settlements, payout batches, FSSAI gating, GST tax 
    - Guard settlement rows with `uq_vendor_ledger_settlement` (`(vendor_order_id, entry_type)`) so a `vendor_order` can never be credited twice.
    - Wait until `orders.has_active_dispute = FALSE` and either `settlement_eligible_at <= NOW()` + `return_claim_status IN ('NONE', 'REJECTED')` (domestic) or `vendor_orders.hub_qc_passed_at IS NOT NULL` (international exports) before posting `+ ORDER_CREDIT` (net of `vendor_discount_paise`, ignoring platform-funded coupons) and `- PLATFORM_COMMISSION` (plus `TCS_DEDUCTION`/`TDS_DEDUCTION` only if `tax_model = 'MARKETPLACE_ECO'`).
    - Before executing a payout batch (`POST /api/admin/payouts/execute`), lock the vendor row (`SELECT id FROM vendors WHERE id = $1 FOR UPDATE`), require `vendor_payout_batches.idempotency_key`, and block whenever `vendor_payout_accounts.bank_verified = FALSE`. Any bank/UPI edit by a vendor must flip `bank_verified = FALSE`.
-2. **FSSAI Compliance Gate:**
-   - Automatically block new storefront checkouts for any vendor where `fssai_expires_at < CURRENT_DATE` while keeping existing `PAID` orders fulfillable/refundable by `OPS_STAFF`.
+2. **Platform FSSAI Ownership:**
+   - First Rain Farms owns the platform-level FSSAI license in `/admin/settings` (`storefront_settings.platform_compliance`, with optional `products.fssai_license_no` override). Village farmers/groups do not require individual FSSAI licenses and are never gated at checkout by vendor FSSAI expiry; `cron.expiry_alerts` monitors First Rain Farms' own FSSAI renewal 30 days ahead.
 3. **Indian GST Math (Exact Integer Paise):**
    - For GST-inclusive prices: `taxable = Math.round((lineTotal * 10000) / (10000 + gstRateBps))`, `gst = lineTotal - taxable`.
    - Compare origin state vs. shipping state:

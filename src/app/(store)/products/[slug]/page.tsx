@@ -96,8 +96,14 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
             </p>
             <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-frf-forest/65">
               <ShieldCheck className="h-4 w-4 text-frf-sage" />
-              FSSAI License: <code>{product.fssaiLicenseNo}</code> · Seller of Record: First Rain
-              Farms
+              {product.fssaiLicenseNo ? (
+                <>
+                  FSSAI License: <code>{product.fssaiLicenseNo}</code> · Packed &amp; Sold by First
+                  Rain Farms
+                </>
+              ) : (
+                <>Packed &amp; Quality-Checked by First Rain Farms</>
+              )}
             </p>
             </div>
           </div>

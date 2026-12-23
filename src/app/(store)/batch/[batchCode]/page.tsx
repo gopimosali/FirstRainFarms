@@ -103,8 +103,12 @@ export default async function BatchTraceabilityPage({ params }: BatchPageProps) 
             </p>
             <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-frf-forest/70">
               <ShieldCheck className="h-4 w-4 text-frf-sage" />
-              FSSAI License: <code>{product.fssaiLicenseNo}</code> · HSN:{' '}
-              <code>{variant.hsnCode}</code>
+              {product.fssaiLicenseNo ? (
+                <>
+                  FSSAI License: <code>{product.fssaiLicenseNo}</code> ·{' '}
+                </>
+              ) : null}
+              HSN: <code>{variant.hsnCode}</code>
             </p>
           </div>
 

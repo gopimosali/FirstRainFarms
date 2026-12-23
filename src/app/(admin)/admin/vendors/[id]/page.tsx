@@ -101,9 +101,9 @@ export default async function AdminVendorDetailPage({
           label="Sub-Orders Fulfilled"
           value={vendorOrders.length}
           subtext={
-            vendor.fssaiExempt
-              ? 'FSSAI exempt (primary producer)'
-              : `FSSAI expires ${vendor.fssaiExpiresAt ?? '—'}`
+            vendor.fssaiLicenseNo
+              ? `Optional producer FSSAI exp. ${vendor.fssaiExpiresAt ?? '—'}`
+              : 'Covered under First Rain Farms FSSAI'
           }
         />
       </div>
@@ -116,7 +116,7 @@ export default async function AdminVendorDetailPage({
         >
           <input type="hidden" name="vendor_id" value={vendor.id} />
           <h2 className="font-heading text-sm font-bold text-frf-forest">
-            Status, FSSAI Compliance &amp; Commission Settings
+            Status, Packing &amp; Commission Settings
           </h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
@@ -149,37 +149,42 @@ export default async function AdminVendorDetailPage({
               </select>
             </div>
             <div className="sm:col-span-2">
-              <label className="inline-flex items-start gap-2 font-semibold text-frf-forest">
-                <input
-                  type="checkbox"
-                  name="fssai_exempt"
-                  defaultChecked={vendor.fssaiExempt}
-                  className="mt-0.5 h-4 w-4 accent-frf-forest"
-                />
-                <span>
-                  FSSAI exempt — primary producer selling own fresh farm produce
-                  <span className="block font-normal text-frf-forest/60">
-                    When checked, saved FSSAI number and expiry are cleared.
-                  </span>
-                </span>
-              </label>
-            </div>
-            <div>
-              <label className="mb-1 block font-semibold text-frf-forest">FSSAI License #</label>
-              <input
-                name="fssai_license_no"
-                defaultValue={vendor.fssaiLicenseNo ?? ''}
-                className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 font-mono"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block font-semibold text-frf-forest">FSSAI Expiry Date</label>
-              <input
-                name="fssai_expires_at"
-                type="date"
-                defaultValue={vendor.fssaiExpiresAt ?? ''}
-                className="h-10 w-full rounded-lg border border-frf-forest/20 px-3"
-              />
+              <details
+                open={Boolean(vendor.fssaiLicenseNo)}
+                className="rounded-xl border border-frf-forest/12 bg-frf-cream/40 px-4 py-3"
+              >
+                <summary className="cursor-pointer font-semibold text-frf-forest">
+                  Optional: Producer’s Own FSSAI License (not needed for farmers)
+                </summary>
+                <p className="mt-1 text-[11px] text-frf-forest/65">
+                  First Rain Farms holds the platform FSSAI license in Store Settings. Only fill
+                  this in if this supplier is a licensed mill or FPO.
+                </p>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="mb-1 block font-semibold text-frf-forest">
+                      Producer FSSAI License #
+                    </label>
+                    <input
+                      name="fssai_license_no"
+                      defaultValue={vendor.fssaiLicenseNo ?? ''}
+                      placeholder="Optional"
+                      className="h-10 w-full rounded-lg border border-frf-forest/20 bg-white px-3 font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block font-semibold text-frf-forest">
+                      Producer FSSAI Expiry Date
+                    </label>
+                    <input
+                      name="fssai_expires_at"
+                      type="date"
+                      defaultValue={vendor.fssaiExpiresAt ?? ''}
+                      className="h-10 w-full rounded-lg border border-frf-forest/20 bg-white px-3"
+                    />
+                  </div>
+                </div>
+              </details>
             </div>
             <div className="sm:col-span-2">
               <label className="mb-1 block font-semibold text-frf-forest">
