@@ -387,6 +387,20 @@ export async function getBatchTraceabilityByCode(batchCode: string): Promise<{
   batch: StorefrontBatch;
 } | null> {
   const code = batchCode.trim().toUpperCase();
+
+  if (!hasDatabaseConfigured()) {
+    if (!isSampleFallbackPermitted()) return null;
+    for (const product of SAMPLE_PRODUCTS) {
+      for (const variant of product.variants) {
+        const batch = variant.batches.find((b) => b.batchCode.toUpperCase() === code);
+        if (batch) {
+          return { product, variant, batch };
+        }
+      }
+    }
+    return null;
+  }
+
   const db = getDb();
   const [row] = await db
     .select({
