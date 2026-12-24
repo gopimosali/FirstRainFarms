@@ -57,7 +57,7 @@ export function buildProductSoilTimelineSteps(product: StorefrontProduct): Timel
         label: 'Fast Dispatch',
         title: `Dispatched within ${dispatchDays} ${dispatchDays === 1 ? 'day' : 'days'}`,
         detail:
-          'Sent directly from our farm network so it reaches your kitchen quickly at natural peak freshness.',
+          'Sent directly from our farm network so it reaches your home quickly at natural peak freshness.',
         icon: Truck,
       },
     ];
@@ -93,10 +93,10 @@ export function buildProductSoilTimelineSteps(product: StorefrontProduct): Timel
     {
       number: '04',
       label: 'Safe Delivery',
-      title: 'Cushioned to your kitchen',
+      title: 'Cushioned to your doorstep',
       detail: product.isExportEligible
         ? 'Protected with eco-cushioning for pan-India shipping and weekly Friday international dispatches.'
-        : 'Protected with eco-cushioning for safe pan-India delivery straight to your dining table.',
+        : 'Protected with eco-cushioning for safe pan-India delivery straight to your home.',
       icon: Truck,
     },
   ];
@@ -114,13 +114,13 @@ export function ProductSoilTimeline({ product }: { product: StorefrontProduct })
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-xs font-bold uppercase tracking-widest text-frf-terracotta">
-            From Soil to Kitchen
+            From First Rain to Life
           </p>
           <h2
             id="product-soil-timeline-heading"
             className="mt-1 font-heading text-2xl font-bold text-frf-forest sm:text-3xl"
           >
-            How this {product.title.toLowerCase()} reaches you
+            How this {product.title.toLowerCase()} reaches your home
           </h2>
         </div>
 
@@ -134,7 +134,7 @@ export function ProductSoilTimeline({ product }: { product: StorefrontProduct })
             </Link>
           )}
           <Link
-            href="/villages"
+            href="/our-villages"
             className="font-semibold text-frf-terracotta underline-offset-4 hover:underline"
           >
             Our Village Story →

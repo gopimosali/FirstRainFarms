@@ -141,7 +141,7 @@ All catalog, variant, category, and media workflows use full-width dedicated pag
 
 ---
 
-## 5. Product "From Soil to Kitchen" Timeline & Village Sourcing Model
+## 5. Product "From First Rain to Life" Timeline & Village Sourcing Model
 
 - **Product-Specific Timeline (`ProductSoilTimeline`):** Rendered on `/products/[slug]` (`src/components/store/product-soil-timeline.tsx`) with zero extra DB columns or client JS overhead, tailoring 4 steps automatically to each product:
   - **Freshly picked to order (`is_made_to_order = true`):** `01 Village Farm` → `02 Picked to Order` (*"Freshly picked after you order"* — never kept in warehouse storage) → `03 Sorted & Packed` → `04 Fast Dispatch` (within `made_to_order_dispatch_days`).

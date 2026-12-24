@@ -167,7 +167,7 @@ export function SoilToKitchenJourney() {
           </div>
 
           {/* Subtle Clickable Stage Index Rail */}
-          <nav aria-label="Soil to kitchen stages" className="divide-y divide-frf-forest/8 px-5 py-2">
+          <nav aria-label="From First Rain to Life stages" className="divide-y divide-frf-forest/8 px-5 py-2">
             {STAGES.map((stage, idx) => {
               const active = idx === activeIndex;
               return (

@@ -32,7 +32,7 @@ export const revalidate = 600;
 export const metadata: Metadata = {
   title: 'Our Villages — Stories of Indian Farmers & Traditional Food Craft',
   description:
-    'Discover the villages, traditional food knowledge, and farming families behind First Rain Farms. Explore how authentic Indian ingredients travel from soil to kitchen.',
+    'Discover the villages, traditional food knowledge, and farming families behind First Rain Farms. Explore how authentic Indian ingredients travel from first rain to life.',
   openGraph: {
     title: 'Our Villages — First Rain Farms',
     description:
@@ -580,7 +580,7 @@ export default async function OurVillagesPage() {
         <ScrollReveal>
           <div className="max-w-2xl">
             <p className="text-xs font-bold uppercase tracking-[0.24em] text-frf-terracotta">
-              03 · From Soil to Kitchen
+              03 · From First Rain to Life
             </p>
             <h2
               id="journey-heading"
