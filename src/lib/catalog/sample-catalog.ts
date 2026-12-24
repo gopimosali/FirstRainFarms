@@ -29,6 +29,15 @@ export interface StorefrontVariant {
   batches: StorefrontBatch[];
 }
 
+export interface ProductJourneyStepOverride {
+  label?: string;
+  title?: string;
+  narrative?: string;
+  whyItMatters?: string;
+  imageUrl?: string;
+  caption?: string;
+}
+
 export interface StorefrontProduct {
   id: string;
   slug: string;
@@ -47,6 +56,7 @@ export interface StorefrontProduct {
   stateOrigin: string;
   fssaiLicenseNo: string | null;
   imageUrls: string[];
+  journeySteps?: ProductJourneyStepOverride[] | null;
   categorySlug: string;
   categoryName: string;
   vendorName: string;

@@ -81,34 +81,10 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
       </nav>
 
       <div className="grid gap-10 lg:grid-cols-12">
-        {/* Left: Studio Multi-Image Gallery & Farm Origin Story */}
-        <div className="space-y-6 lg:col-span-6">
-          <div className="lg:sticky lg:top-24 space-y-6">
+        {/* Left: Studio Multi-Image Gallery (Vertical Left Thumbnails on Desktop) */}
+        <div className="lg:col-span-6">
+          <div className="lg:sticky lg:top-24">
             <PdpImageGallery product={product} />
-
-            <div className="frf-paper-card rounded-3xl p-5 sm:p-6">
-            <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-frf-terracotta">
-              <MapPin className="h-3.5 w-3.5" />
-              Origin · {product.villageOrigin}, {product.stateOrigin}
-            </p>
-            <h2 className="mt-1 font-heading text-lg font-bold text-frf-forest">
-              Crafted by {product.vendorName}
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-frf-forest/80">
-              {product.vendorVillageStory}
-            </p>
-            <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-frf-forest/65">
-              <ShieldCheck className="h-4 w-4 text-frf-sage" />
-              {product.fssaiLicenseNo ? (
-                <>
-                  FSSAI License: <code>{product.fssaiLicenseNo}</code> · Packed &amp; Sold by First
-                  Rain Farms
-                </>
-              ) : (
-                <>Packed &amp; Quality-Checked by First Rain Farms</>
-              )}
-            </p>
-            </div>
           </div>
         </div>
 
@@ -126,12 +102,27 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
 
           <PdpInteractive product={product} />
 
-          {/* Clean Product Specs */}
+          {/* Unified Harvest, Origin & Product Details Card */}
           <div className="divide-y divide-frf-forest/10 rounded-2xl border border-frf-forest/15 bg-white/65 px-5">
             <div className="py-4">
               <h3 className="font-heading text-sm font-bold text-frf-forest">About This Harvest</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-frf-forest/80">
+              <p className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-frf-terracotta">
+                <MapPin className="h-3.5 w-3.5" />
+                Origin · {product.villageOrigin}, {product.stateOrigin}
+              </p>
+              <p className="mt-2.5 text-sm leading-relaxed text-frf-forest/80">
                 {product.descriptionMd}
+              </p>
+              <p className="mt-3 inline-flex items-center gap-1.5 text-xs text-frf-forest/65">
+                <ShieldCheck className="h-4 w-4 shrink-0 text-frf-sage" />
+                {product.fssaiLicenseNo ? (
+                  <>
+                    FSSAI License: <code>{product.fssaiLicenseNo}</code> · Packed &amp; Sold by
+                    First Rain Farms
+                  </>
+                ) : (
+                  <>Packed &amp; Quality-Checked by First Rain Farms</>
+                )}
               </p>
             </div>
             <div className="py-4">

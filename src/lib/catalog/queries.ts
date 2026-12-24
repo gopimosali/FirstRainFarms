@@ -218,6 +218,7 @@ async function fetchProductsFromDbRaw(options?: {
         vendorFssaiLicenseNo: vendor.fssaiLicenseNo,
       }),
       imageUrls: product.imageUrlsJson ?? [],
+      journeySteps: product.journeyStepsJson ?? null,
       categorySlug: category.slug,
       categoryName: category.name,
       vendorName: vendor.businessName,

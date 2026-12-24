@@ -136,17 +136,47 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
                     : 'border-frf-forest/20 bg-white/75 text-frf-forest hover:border-frf-terracotta'
                 }`}
               >
-                <span className="block text-xs font-bold">{variant.label}</span>
-                <span
-                  className={`block text-[11px] ${active ? 'text-frf-ochre' : 'text-frf-forest/65'}`}
-                >
-                  {formatInrFromPaise(variant.salePricePaise)}
-                  {variant.isTrialSize ? ' · Trial' : ''}
+                <span className="block text-xs font-bold">
+                  {variant.label}
+                  {variant.isTrialSize && (
+                    <span className={`ml-1.5 font-normal ${active ? 'text-frf-ochre' : 'text-frf-forest/65'}`}>
+                      · Trial
+                    </span>
+                  )}
                 </span>
               </button>
             );
           })}
         </div>
+      </div>
+
+      {/* Desktop Primary CTAs */}
+      <div className="flex flex-wrap items-center gap-3">
+        <button
+          type="button"
+          disabled={isBlockedInCountry || availableQty <= 0}
+          onClick={handleAddToCart}
+          className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-frf-forest px-6 py-3.5 text-sm font-semibold text-frf-cream shadow-sm transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/35"
+        >
+          <ShoppingBag className="h-4 w-4" />
+          {isBlockedInCountry
+            ? `Unavailable in ${destination_country_code}`
+            : availableQty <= 0
+              ? selectedVariant.isMadeToOrder
+                ? 'Currently Sold Out'
+                : 'Out of Stock'
+              : `Add to Farm Basket · ${formatInrFromPaise(selectedVariant.salePricePaise)}`}
+        </button>
+
+        <a
+          href={`https://wa.me/?text=${shareText}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-full border border-frf-forest/25 bg-white/80 px-4 py-3.5 text-xs font-semibold text-frf-forest hover:border-frf-terracotta hover:text-frf-terracotta"
+        >
+          <Share2 className="h-4 w-4" />
+          Share on WhatsApp
+        </a>
       </div>
 
       {/* Delivery & Export Eligibility Card */}
@@ -185,21 +215,6 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
             <option value="AU">Australia (AUD)</option>
           </select>
         </div>
-
-        {selectedVariant.isMadeToOrder && (
-          <div className="mt-3 rounded-xl border border-frf-terracotta/20 bg-frf-cream/70 p-3 text-xs leading-relaxed text-frf-forest">
-            <p className="font-bold text-frf-terracotta">
-              Freshly picked after you order
-            </p>
-            <p className="mt-1">
-              Not kept in storage — picked fresh from the farm once your order is confirmed and
-              dispatched within {selectedVariant.madeToOrderDispatchDays ?? 2} days.{' '}
-              {availableQty > 0
-                ? `${availableQty} pack${availableQty === 1 ? '' : 's'} available right now.`
-                : 'Currently sold out for this round.'}
-            </p>
-          </div>
-        )}
 
         {isExport ? (
           isBlockedInCountry ? (
@@ -252,35 +267,6 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
             {pinMessage}
           </p>
         )}
-      </div>
-
-      {/* Desktop Primary CTAs */}
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          type="button"
-          disabled={isBlockedInCountry || availableQty <= 0}
-          onClick={handleAddToCart}
-          className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-frf-forest px-6 py-3.5 text-sm font-semibold text-frf-cream shadow-sm transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/35"
-        >
-          <ShoppingBag className="h-4 w-4" />
-          {isBlockedInCountry
-            ? `Unavailable in ${destination_country_code}`
-            : availableQty <= 0
-              ? selectedVariant.isMadeToOrder
-                ? 'Currently Sold Out'
-                : 'Out of Stock'
-              : `Add to Farm Basket · ${formatInrFromPaise(selectedVariant.salePricePaise)}`}
-        </button>
-
-        <a
-          href={`https://wa.me/?text=${shareText}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-full border border-frf-forest/25 bg-white/80 px-4 py-3.5 text-xs font-semibold text-frf-forest hover:border-frf-terracotta hover:text-frf-terracotta"
-        >
-          <Share2 className="h-4 w-4" />
-          Share on WhatsApp
-        </a>
       </div>
 
       {/* Active Harvest Batch Traceability Card */}

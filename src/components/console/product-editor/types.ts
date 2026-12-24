@@ -72,6 +72,15 @@ export interface VariantDraft {
   expiryDate: string;
 }
 
+export interface ProductJourneyStepDraft {
+  label: string;
+  title: string;
+  narrative: string;
+  whyItMatters: string;
+  imageUrl: string;
+  caption: string;
+}
+
 export interface ProductEditorInitialData {
   id?: string;
   title: string;
@@ -91,6 +100,7 @@ export interface ProductEditorInitialData {
   exportHsCode: string;
   restrictedCountryCodes: string[];
   imageUrls: string[];
+  journeySteps?: ProductJourneyStepDraft[];
   approvalStatus: 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'ARCHIVED';
   variants: VariantDraft[];
 }

@@ -58,6 +58,31 @@ const variantInputSchema = z
     path: ['harvest_window_capacity'],
   });
 
+const journeyStepInputSchema = z.object({
+  label: z.string().trim().max(60).optional(),
+  title: z.string().trim().max(140).optional(),
+  narrative: z.string().trim().max(600).optional(),
+  whyItMatters: z.string().trim().max(300).optional(),
+  imageUrl: z.string().trim().max(500).optional(),
+  caption: z.string().trim().max(200).optional(),
+});
+
+export function normalizeJourneySteps(
+  steps: Array<z.infer<typeof journeyStepInputSchema>> | null | undefined,
+) {
+  if (!steps || steps.length === 0) return null;
+  const cleaned = steps.slice(0, 4).map((s) => ({
+    ...(s.label ? { label: s.label } : {}),
+    ...(s.title ? { title: s.title } : {}),
+    ...(s.narrative ? { narrative: s.narrative } : {}),
+    ...(s.whyItMatters ? { whyItMatters: s.whyItMatters } : {}),
+    ...(s.imageUrl ? { imageUrl: s.imageUrl } : {}),
+    ...(s.caption ? { caption: s.caption } : {}),
+  }));
+  const hasAnyValue = cleaned.some((s) => Object.keys(s).length > 0);
+  return hasAnyValue ? cleaned : null;
+}
+
 export const productEditorPayloadSchema = z.object({
   title: z.string().trim().min(3, 'Enter a product name (at least 3 characters)').max(200),
   slug: z
@@ -81,6 +106,7 @@ export const productEditorPayloadSchema = z.object({
   export_hs_code: z.string().trim().max(20).optional().default(''),
   restricted_country_codes: z.array(z.string().trim().length(2)).default([]),
   image_urls: z.array(z.string().trim().min(1)).default([]),
+  journey_steps: z.array(journeyStepInputSchema).max(4).optional().nullable(),
   intent: z.enum(['DRAFT', 'PENDING_REVIEW', 'APPROVED', 'REJECTED', 'ARCHIVED']).default('DRAFT'),
   variants: z.array(variantInputSchema).min(1, 'At least one price & pack size is required'),
 }).superRefine((input, ctx) => {
@@ -224,6 +250,7 @@ export async function POST(request: Request) {
           stateOrigin: isVendor ? vendor.state : input.state_origin,
           fssaiLicenseNo: vendor.fssaiLicenseNo,
           imageUrlsJson: input.image_urls,
+          journeyStepsJson: normalizeJourneySteps(input.journey_steps),
           approvalStatus: effectiveStatus,
         })
         .returning();

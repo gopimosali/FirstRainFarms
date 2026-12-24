@@ -303,6 +303,20 @@ export function PdpImageGallery({ product }: PdpImageGalleryProps) {
               Click to see full view
             </button>
           </div>
+
+          {/* Freshly Picked Callout (Made-to-Order) */}
+          {selectedVariant?.isMadeToOrder && (
+            <div className="mt-4 rounded-2xl border border-frf-terracotta/25 bg-frf-cream/75 px-4 py-3.5 text-xs leading-relaxed text-frf-forest">
+              <p className="font-bold text-frf-terracotta">Freshly picked after you order</p>
+              <p className="mt-1">
+                Not kept in storage — picked fresh from the farm once your order is confirmed and
+                dispatched within {selectedVariant.madeToOrderDispatchDays ?? 2} days.{' '}
+                {(selectedVariant.madeToOrderAvailable ?? 0) > 0
+                  ? `${selectedVariant.madeToOrderAvailable} pack${selectedVariant.madeToOrderAvailable === 1 ? '' : 's'} available right now.`
+                  : 'Currently sold out for this round.'}
+              </p>
+            </div>
+          )}
         </div>
       </div>
 

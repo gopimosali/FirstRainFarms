@@ -78,6 +78,14 @@ export default async function VendorEditProductPage({
         exportHsCode: product.exportHsCode ?? '',
         restrictedCountryCodes: product.restrictedCountryCodes ?? [],
         imageUrls: product.imageUrlsJson ?? [],
+        journeySteps: (product.journeyStepsJson ?? []).map((s) => ({
+          label: s?.label ?? '',
+          title: s?.title ?? '',
+          narrative: s?.narrative ?? '',
+          whyItMatters: s?.whyItMatters ?? '',
+          imageUrl: s?.imageUrl ?? '',
+          caption: s?.caption ?? '',
+        })),
         approvalStatus: product.approvalStatus as
           | 'DRAFT'
           | 'PENDING_REVIEW'

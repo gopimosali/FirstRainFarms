@@ -33,6 +33,7 @@ import {
   type EditorMediaOption,
   type EditorSectionId,
   type EditorSelectOption,
+  type ProductJourneyStepDraft,
   generateSkuFromParts,
   generateVariationCombinations,
   type PackagingType,
@@ -134,6 +135,24 @@ export function ProductEditorWorkspace({
   const [customImageUrl, setCustomImageUrl] = useState('');
   const [uploadingMedia, setUploadingMedia] = useState(false);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [journeySteps, setJourneySteps] = useState<ProductJourneyStepDraft[]>(() =>
+    [0, 1, 2, 3].map((idx) => ({
+      label: initialData.journeySteps?.[idx]?.label ?? '',
+      title: initialData.journeySteps?.[idx]?.title ?? '',
+      narrative: initialData.journeySteps?.[idx]?.narrative ?? '',
+      whyItMatters: initialData.journeySteps?.[idx]?.whyItMatters ?? '',
+      imageUrl: initialData.journeySteps?.[idx]?.imageUrl ?? '',
+      caption: initialData.journeySteps?.[idx]?.caption ?? '',
+    })),
+  );
+  const [pickingStageIndex, setPickingStageIndex] = useState<number | null>(null);
+
+  function updateJourneyStep(idx: number, patch: Partial<ProductJourneyStepDraft>) {
+    setJourneySteps((prev) =>
+      prev.map((step, i) => (i === idx ? { ...step, ...patch } : step)),
+    );
+    markDirty();
+  }
 
   // Smart Variations State
   const [hasVariations, setHasVariations] = useState(initialData.variants.length > 1);
@@ -512,6 +531,7 @@ export function ProductEditorWorkspace({
         export_hs_code: exportHsCode.trim(),
         restricted_country_codes: restrictedCodes,
         image_urls: images,
+        journey_steps: journeySteps,
         intent,
         variants: variants.map((v) => ({
           id: v.id,
@@ -1195,6 +1215,189 @@ export function ProductEditorWorkspace({
                   </div>
                 </div>
               )}
+
+              {/* Optional Per-Stage Timeline Photos & Copy ("From First Rain to Life") */}
+              <details
+                open={journeySteps.some((s) =>
+                  Object.values(s).some((v) => v.trim().length > 0),
+                )}
+                className="rounded-xl border border-frf-forest/15 bg-frf-cream/35 p-4"
+              >
+                <summary className="cursor-pointer list-none font-heading text-sm font-bold text-frf-forest">
+                  From First Rain to Life — Timeline Photos &amp; Story (Optional)
+                  <span className="ml-2 rounded-full bg-white px-2 py-0.5 font-sans text-[10px] font-semibold text-frf-forest/65">
+                    4 stages · auto defaults if blank
+                  </span>
+                </summary>
+                <p className="mt-1.5 text-xs text-frf-forest/70">
+                  Customize the 4-stage vertical timeline shown on this product&apos;s page. Leave
+                  any stage blank to automatically use category-matched village photography and
+                  product details.
+                </p>
+
+                <div className="mt-4 space-y-3">
+                  {[
+                    { idx: 0, fallbackLabel: 'Stage 01 · Village Farm / Origin' },
+                    { idx: 1, fallbackLabel: 'Stage 02 · Picked to Order / Village Craft' },
+                    { idx: 2, fallbackLabel: 'Stage 03 · Sorted & Packed / Batch-Dated' },
+                    { idx: 3, fallbackLabel: 'Stage 04 · Fast Dispatch / Safe Delivery' },
+                  ].map(({ idx, fallbackLabel }) => {
+                    const step = journeySteps[idx]!;
+                    const isPicking = pickingStageIndex === idx;
+                    const stageMediaOptions: EditorMediaOption[] = [
+                      ...images.map((url, i) => ({
+                        url,
+                        filename: `Product photo #${i + 1}`,
+                      })),
+                      ...availableMedia.filter((m) => !images.includes(m.url)),
+                    ];
+
+                    return (
+                      <div
+                        key={idx}
+                        className="rounded-xl border border-frf-forest/12 bg-white p-3.5 text-xs"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-semibold text-frf-forest">{fallbackLabel}</span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setPickingStageIndex(isPicking ? null : idx)
+                              }
+                              className="rounded-lg border border-frf-forest/20 bg-frf-cream/60 px-2.5 py-1 text-[11px] font-semibold text-frf-forest hover:bg-frf-cream"
+                            >
+                              {isPicking ? 'Close Picker' : 'Pick Stage Photo'}
+                            </button>
+                            {(step.imageUrl ||
+                              step.title ||
+                              step.label ||
+                              step.caption ||
+                              step.narrative ||
+                              step.whyItMatters) && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  updateJourneyStep(idx, {
+                                    label: '',
+                                    title: '',
+                                    narrative: '',
+                                    whyItMatters: '',
+                                    imageUrl: '',
+                                    caption: '',
+                                  })
+                                }
+                                className="text-[11px] font-medium text-frf-terracotta hover:underline"
+                              >
+                                Reset to Auto
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="mt-3 grid gap-3 sm:grid-cols-12">
+                          <div className="sm:col-span-3">
+                            <div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-frf-forest/12 bg-frf-cream/50">
+                              {step.imageUrl ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={step.imageUrl}
+                                  alt={step.title || fallbackLabel}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <div className="flex h-full flex-col items-center justify-center p-2 text-center text-[10px] text-frf-forest/55">
+                                  <ImageIcon className="mb-1 h-4 w-4 text-frf-forest/35" />
+                                  Auto photo
+                                </div>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="grid gap-2 sm:col-span-9 sm:grid-cols-2">
+                            <input
+                              type="text"
+                              value={step.label}
+                              onChange={(e) =>
+                                updateJourneyStep(idx, { label: e.target.value })
+                              }
+                              placeholder="Stage label (auto)"
+                              className="h-9 rounded-lg border border-frf-forest/15 px-2.5 text-xs"
+                            />
+                            <input
+                              type="text"
+                              value={step.title}
+                              onChange={(e) =>
+                                updateJourneyStep(idx, { title: e.target.value })
+                              }
+                              placeholder="Stage headline (auto)"
+                              className="h-9 rounded-lg border border-frf-forest/15 px-2.5 text-xs"
+                            />
+                            <input
+                              type="text"
+                              value={step.caption}
+                              onChange={(e) =>
+                                updateJourneyStep(idx, { caption: e.target.value })
+                              }
+                              placeholder="Photo caption (auto)"
+                              className="h-9 rounded-lg border border-frf-forest/15 px-2.5 text-xs sm:col-span-2"
+                            />
+                            <textarea
+                              rows={2}
+                              value={step.narrative}
+                              onChange={(e) =>
+                                updateJourneyStep(idx, { narrative: e.target.value })
+                              }
+                              placeholder="Stage story (leave blank for automatic wording)"
+                              className="rounded-lg border border-frf-forest/15 p-2 text-xs sm:col-span-2"
+                            />
+                          </div>
+                        </div>
+
+                        {isPicking && (
+                          <div className="mt-3 rounded-lg border border-frf-forest/12 bg-frf-cream/30 p-3">
+                            <p className="mb-2 text-[11px] font-semibold text-frf-forest">
+                              Choose a photo for Stage 0{idx + 1}
+                            </p>
+                            <div className="grid max-h-48 grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-5">
+                              {stageMediaOptions.slice(0, 30).map((opt) => {
+                                const isCurrent = step.imageUrl === opt.url;
+                                return (
+                                  <button
+                                    key={opt.url}
+                                    type="button"
+                                    onClick={() => {
+                                      updateJourneyStep(idx, { imageUrl: opt.url });
+                                      setPickingStageIndex(null);
+                                    }}
+                                    className={`overflow-hidden rounded-lg border text-left transition ${
+                                      isCurrent
+                                        ? 'border-frf-forest ring-2 ring-frf-forest/30'
+                                        : 'border-frf-forest/15 bg-white hover:border-frf-terracotta'
+                                    }`}
+                                  >
+                                    <div className="relative aspect-[4/3] bg-frf-cream/50">
+                                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                                      <img
+                                        src={opt.url}
+                                        alt={opt.filename}
+                                        className="h-full w-full object-cover"
+                                      />
+                                    </div>
+                                    <p className="truncate px-1.5 py-1 text-[10px] font-medium text-frf-forest">
+                                      {opt.filename}
+                                    </p>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </details>
             </div>
           )}
 

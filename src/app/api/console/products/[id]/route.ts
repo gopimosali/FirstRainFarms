@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 import { getFreshSessionWithPermissions } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
-import { productEditorPayloadSchema } from '../route';
+import { normalizeJourneySteps, productEditorPayloadSchema } from '../route';
 
 export const dynamic = 'force-dynamic';
 
@@ -123,6 +123,7 @@ export async function PATCH(
           restrictedCountryCodes: input.restricted_country_codes.map((c) => c.toUpperCase()),
           exportHsCode: input.export_hs_code || null,
           imageUrlsJson: input.image_urls,
+          journeyStepsJson: normalizeJourneySteps(input.journey_steps),
           approvalStatus: effectiveStatus,
         })
         .where(eq(schema.products.id, existing.id));

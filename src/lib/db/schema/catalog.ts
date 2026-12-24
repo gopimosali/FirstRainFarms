@@ -65,6 +65,16 @@ export const products = pgTable(
       .$type<string[]>()
       .notNull()
       .default(sql`'[]'::jsonb`),
+    journeyStepsJson: jsonb('journey_steps_json').$type<
+      Array<{
+        label?: string;
+        title?: string;
+        narrative?: string;
+        whyItMatters?: string;
+        imageUrl?: string;
+        caption?: string;
+      }> | null
+    >(),
     approvalStatus: text('approval_status').notNull().default('DRAFT'),
     preorderOpensAt: timestamp('preorder_opens_at', { withTimezone: true }),
     estimatedDispatchDate: date('estimated_dispatch_date'),
