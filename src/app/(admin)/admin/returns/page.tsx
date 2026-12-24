@@ -32,13 +32,13 @@ export default async function AdminReturnsPage() {
     <div className="space-y-5">
       <ConsolePageHeader
         title="Returns & Breakage Claims"
-        description="Review 48-hour glass-jar breakage, leakage, and wrong-item claims with fault attribution and wallet/replacement/refund resolutions."
+        description="Review 24-hour damage, freshness, leakage, and wrong-item claims (depending on product) with fault attribution and wallet/replacement/refund resolutions."
       />
 
       {claims.length === 0 ? (
         <EmptyState
           title="Zero open returns or breakage claims"
-          description="Customer breakage and leakage claims appear here with photo evidence for 48-hour resolution."
+          description="Customer damage and freshness claims appear here with photo evidence for 24-hour resolution."
         />
       ) : (
         <div className="overflow-x-auto rounded-xl border border-frf-forest/12 bg-white shadow-2xs">

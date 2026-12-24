@@ -67,7 +67,7 @@ const TOPICS: TopicOption[] = [
     icon: Package,
     showOrderField: true,
     helperNote:
-      'Need a 48-hour damaged-jar replacement? Share your order number here or send a quick photo on WhatsApp for the fastest turnaround.',
+      'Need a 24-hour damage or freshness replacement (subject to product type)? Share your order number here or send a quick photo on WhatsApp for the fastest turnaround.',
     placeholder:
       'Tell us how we can help with your order, delivery address, or a damaged jar…',
   },
@@ -587,7 +587,7 @@ export function ContactWorkspace({ whatsappNumber, supportEmail }: ContactWorksp
           </div>
         </div>
 
-        {/* Dispatch Hub & 48h Care Promise */}
+        {/* Dispatch Hub & 24h Care Promise */}
         <div className="rounded-3xl border border-frf-forest/12 bg-white p-6 shadow-2xs">
           <div className="flex items-start gap-3">
             <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-frf-cream text-frf-terracotta">
@@ -608,11 +608,11 @@ export function ContactWorkspace({ whatsappNumber, supportEmail }: ContactWorksp
           <div className="mt-4 rounded-2xl bg-frf-cream/65 p-4">
             <p className="inline-flex items-center gap-1.5 text-xs font-bold text-frf-forest">
               <ShieldCheck className="h-4 w-4 text-frf-sage" />
-              48-Hour Breakage Care Promise
+              24-Hour Replacement Promise
             </p>
             <p className="mt-1 text-xs leading-relaxed text-frf-forest/75">
-              If a glass jar or seal ever arrives damaged, share a photo within 48 hours of delivery
-              and we will replace or refund it right away.
+              If an item arrives damaged or compromised, share a photo within 24 hours of delivery.
+              Replacement, wallet credit, or refund eligibility depends on the product.
             </p>
           </div>
         </div>

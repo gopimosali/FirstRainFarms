@@ -80,7 +80,7 @@ export default async function VendorCreateProductPage() {
             shippingProfileId: profiles[0]?.id ?? '',
             isActive: true,
             isMadeToOrder: false,
-            madeToOrderDispatchDays: '2',
+            madeToOrderDispatchDays: '1',
             harvestWindowCapacity: '0',
             openingStock: '20',
             batchCode: '',

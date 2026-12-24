@@ -213,8 +213,10 @@ export function CartDrawer() {
                         </div>
                         {item.is_made_to_order && (
                           <p className="mt-2 text-[11px] font-medium text-frf-terracotta">
-                            Freshly picked after you order · dispatches in{' '}
-                            {item.made_to_order_dispatch_days ?? 2} days
+                            Freshly picked after you order · dispatches within{' '}
+                            {(item.made_to_order_dispatch_days ?? 1) === 1
+                              ? '24 hours'
+                              : `${item.made_to_order_dispatch_days} days`}
                           </p>
                         )}
                       </div>
@@ -301,7 +303,7 @@ export function CartDrawer() {
 
           <p className="mt-2 flex items-center justify-center gap-1.5 text-[11px] text-frf-forest/65">
             <ShieldCheck className="h-3.5 w-3.5 text-frf-sage" />
-            UPI · Cards · Wallet · 48-Hour Easy Replacement
+            UPI · Cards · Wallet · 24-Hour Replacement (Depends on Product)
           </p>
         </div>
       </aside>

@@ -31,7 +31,7 @@ export default async function StaffSupportQueuePage() {
     <div className="space-y-5">
       <ConsolePageHeader
         title="Customer Support & Breakage Claims Queue"
-        description="Resolve 48-hour breakage, leakage, and missing-item claims with wallet credit, replacements, or refunds."
+        description="Resolve 24-hour damage, freshness, leakage, and missing-item claims (product-dependent) with wallet credit, replacements, or refunds."
       />
 
       {claims.length === 0 ? (

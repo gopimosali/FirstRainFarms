@@ -51,7 +51,7 @@ const CRAFT_STEPS = [
     icon: ShieldCheck,
     title: 'Safe Delivery Promise',
     detail:
-      'Cushioned eco-packing with 48-hour breakage replacement across India, plus consolidated Friday air dispatch worldwide.',
+      'Cushioned eco-packing with a 24-hour replacement promise (depending on product) across India, plus consolidated Friday air dispatch worldwide.',
   },
 ];
 
@@ -90,7 +90,7 @@ const BUYER_FAQS = [
   },
   {
     q: 'What if a glass jar breaks or leaks in transit?',
-    a: 'We pack glass jars in multi-layer protective sleeves. If anything arrives damaged or leaking, share a quick photo within 48 hours of delivery and we issue an immediate replacement or full refund/wallet credit.',
+    a: 'We pack fragile jars and fresh produce in protective eco-sleeves. If anything arrives damaged or compromised, share a quick photo within 24 hours of delivery — depending on the product, we arrange a replacement, wallet credit, or refund.',
   },
   {
     q: 'How does Weekly Friday International Shipping work?',

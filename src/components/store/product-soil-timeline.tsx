@@ -72,7 +72,8 @@ export function resolveDefaultTimelineStageImages(input: {
 export function buildProductSoilTimelineSteps(product: StorefrontProduct): ProductTimelineStage[] {
   const primaryVariant = product.variants[0];
   const isMadeToOrder = Boolean(primaryVariant?.isMadeToOrder);
-  const dispatchDays = primaryVariant?.madeToOrderDispatchDays ?? 2;
+  const dispatchDays = primaryVariant?.madeToOrderDispatchDays ?? 1;
+  const dispatchWindowLabel = dispatchDays === 1 ? '24 hours' : `${dispatchDays} days`;
   const packagingLabel =
     (primaryVariant?.packagingType && PACKAGING_LABELS[primaryVariant.packagingType]) ||
     'food-grade protective packs';
@@ -134,14 +135,14 @@ export function buildProductSoilTimelineSteps(product: StorefrontProduct): Produ
           id: 'stage-fast-dispatch',
           number: '04',
           label: 'Fast Dispatch',
-          title: `Dispatched within ${dispatchDays} ${dispatchDays === 1 ? 'day' : 'days'}`,
+          title: `Dispatched within ${dispatchWindowLabel}`,
           narrative:
             'Sent straight from our farm network with protective transit packing so it reaches your home quickly at natural peak freshness.',
           whyItMatters:
-            'Short farm-to-doorstep transit means your family enjoys produce just days off the tree or plant.',
+            'Short farm-to-doorstep transit means your family enjoys produce just hours off the tree or plant.',
           image: defaultStage4Image,
           imageAlt: `${product.title} ready for delivery`,
-          caption: `Dispatched within ${dispatchDays} ${dispatchDays === 1 ? 'day' : 'days'} of your order.`,
+          caption: `Dispatched within ${dispatchWindowLabel} of your order.`,
           icon: Truck,
         },
       ]

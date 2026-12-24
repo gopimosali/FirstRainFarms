@@ -123,7 +123,7 @@ export const productVariants = pgTable(
       .notNull()
       .references((): AnyPgColumn => shippingProfiles.id),
     isMadeToOrder: boolean('is_made_to_order').notNull().default(false),
-    madeToOrderDispatchDays: smallint('made_to_order_dispatch_days').notNull().default(2),
+    madeToOrderDispatchDays: smallint('made_to_order_dispatch_days').notNull().default(1),
     isActive: boolean('is_active').notNull().default(true),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),

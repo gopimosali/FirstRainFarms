@@ -39,8 +39,8 @@ export default async function StoreLayout({ children }: { children: React.ReactN
                 <ShieldCheck className="h-5 w-5" />
               </div>
               <div>
-                <p className="text-xs font-bold text-frf-forest">48-Hour Breakage Replacement</p>
-                <p className="text-[11px] text-frf-forest/65">FSSAI verified · QR code on every pack</p>
+                <p className="text-xs font-bold text-frf-forest">24-Hour Replacement Promise</p>
+                <p className="text-[11px] text-frf-forest/65">Depends on product · FSSAI verified · Batch QR</p>
               </div>
             </div>
             <div className="flex items-center gap-3">
@@ -161,7 +161,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
               </li>
               <li>
                 <Link href="/policies/refunds" className="hover:text-frf-terracotta">
-                  Returns &amp; 48h Damage Promise
+                  Returns &amp; 24h Replacement Policy
                 </Link>
               </li>
               <li>

@@ -594,7 +594,7 @@ export function ProductEditorWorkspace({
           shipping_profile_id: v.shippingProfileId || shippingProfiles[0]?.id,
           is_active: v.isActive,
           is_made_to_order: v.isMadeToOrder,
-          made_to_order_dispatch_days: Math.max(1, Number(v.madeToOrderDispatchDays) || 2),
+          made_to_order_dispatch_days: Math.max(1, Number(v.madeToOrderDispatchDays) || 1),
           harvest_window_capacity: Math.max(0, Number(v.harvestWindowCapacity) || 0),
           opening_stock: v.isMadeToOrder ? 0 : trackStock ? Math.max(0, Number(v.openingStock) || 0) : 0,
           batch_code: v.batchCode.trim() || undefined,
@@ -1926,7 +1926,7 @@ export function ProductEditorWorkspace({
                     <div className="mt-3 grid gap-3 sm:grid-cols-2">
                       <div>
                         <label className="mb-1 block font-semibold text-frf-forest">
-                          Dispatch within (days)
+                          Dispatch within (days — 1 = within 24 hours)
                         </label>
                         <input
                           type="number"

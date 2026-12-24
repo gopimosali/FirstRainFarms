@@ -71,8 +71,8 @@ const POLICIES: Record<string, PolicyDoc> = {
         body: 'Domestic orders may be cancelled in one click before packing begins; international orders may be cancelled up to 12 hours before Wednesday 23:59 IST weekly cutoff for a 100% refund.',
       },
       {
-        heading: '2. 48-Hour Glass-Jar Breakage / Leakage Promise',
-        body: 'If a jar arrives cracked, leaked, or damaged, upload 1–3 photos in your Account Orders page within 48 hours of delivery. For domestic orders, choose a free replacement reshipment, instant First Rain Wallet credit, or a Razorpay refund. For international orders, approved breakage claims are resolved via partial Razorpay refund, First Rain Wallet credit, or free inclusion in your next weekly shipment.',
+        heading: '2. 24-Hour Damage & Freshness Replacement (Depends on Product)',
+        body: 'If an item arrives damaged, leaking, or compromised in freshness, upload 1–3 photos in your Account Orders page within 24 hours of delivery. Eligibility and resolution depend on the product type (fresh/perishable harvests vs. sealed glass jars and pantry staples): for domestic orders, approved claims are resolved via a free replacement, instant First Rain Wallet credit, or Razorpay refund. For international orders, approved claims are resolved via partial Razorpay refund, First Rain Wallet credit, or free inclusion in your next weekly shipment.',
       },
       {
         heading: '3. Food Safety & Non-Returnable Policy',

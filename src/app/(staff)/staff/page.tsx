@@ -82,7 +82,7 @@ export default async function StaffOperationsDeskPage() {
         <MetricCard
           label="Open Support Claims"
           value={openClaims.length}
-          subtext="48-hour breakage & leakage SLA"
+          subtext="24-hour replacement & claim SLA"
           href={canResolveClaims ? '/staff/support' : '/admin/returns'}
           tone={openClaims.length > 0 ? 'alert' : 'default'}
         />

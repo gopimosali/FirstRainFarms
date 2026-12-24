@@ -83,7 +83,7 @@ const STAGES: JourneyStage[] = [
     narrative:
       'Glass jars are wrapped in protective eco-cushioning for pan-India shipping, while international orders are freshly packed and consolidated every Friday for families in the US, UK, Canada, UAE, and Singapore.',
     whyItMatters:
-      'Village harvests reach your dining table intact and fragrant — backed by our 48-hour replacement or refund promise for complete peace of mind.',
+      'Village harvests reach your dining table intact and fragrant — backed by our 24-hour replacement or refund promise (depending on product) for complete peace of mind.',
     image: 'https://cdn.firstrainfarms.com/banners/category-millets-produce-pickles.webp',
     imageAlt: 'Unpolished millets, fresh produce, mangoes, and a sealed jar of traditional village pickle',
     caption: 'Thoughtful packing bridges Indian village homes with families across the world.',

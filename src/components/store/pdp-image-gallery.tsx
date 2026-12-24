@@ -310,7 +310,11 @@ export function PdpImageGallery({ product }: PdpImageGalleryProps) {
               <p className="font-bold text-frf-terracotta">Freshly picked after you order</p>
               <p className="mt-1">
                 Not kept in storage — picked fresh from the farm once your order is confirmed and
-                dispatched within {selectedVariant.madeToOrderDispatchDays ?? 2} days.{' '}
+                dispatched within{' '}
+                {(selectedVariant.madeToOrderDispatchDays ?? 1) === 1
+                  ? '24 hours'
+                  : `${selectedVariant.madeToOrderDispatchDays} days`}
+                .{' '}
                 {(selectedVariant.madeToOrderAvailable ?? 0) > 0
                   ? `${selectedVariant.madeToOrderAvailable} pack${selectedVariant.madeToOrderAvailable === 1 ? '' : 's'} available right now.`
                   : 'Currently sold out for this round.'}

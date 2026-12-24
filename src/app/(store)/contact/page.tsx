@@ -19,7 +19,7 @@ const QUICK_ANSWERS = [
   },
   {
     q: 'What should I do if a glass jar arrives damaged?',
-    a: 'Send us a quick photo along with your order number on WhatsApp or using the form above within 48 hours of delivery. We will arrange a free replacement or a full refund promptly.',
+    a: 'Send us a quick photo along with your order number on WhatsApp or using the form above within 24 hours of delivery. Depending on the product, we will arrange a free replacement, wallet credit, or full refund promptly.',
   },
   {
     q: 'Can I customize gift boxes for weddings, festivals, or corporate teams?',
