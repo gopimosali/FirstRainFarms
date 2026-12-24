@@ -117,6 +117,11 @@ export default async function StoreLayout({ children }: { children: React.ReactN
                 </Link>
               </li>
               <li>
+                <Link href="/brand" className="hover:text-frf-terracotta">
+                  Brand &amp; Press Kit
+                </Link>
+              </li>
+              <li>
                 <Link href="/track" className="hover:text-frf-terracotta">
                   Track Order &amp; Batch QR
                 </Link>
