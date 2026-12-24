@@ -393,6 +393,10 @@ export const TRANSLATIONS: Record<SupportedLocale, StorefrontCopy> = {
   },
 };
 
+// Set to true once full multi-language storefront translations are ready.
+const MULTI_LANGUAGE_ENABLED = false;
+
 export function getCopy(locale: SupportedLocale): StorefrontCopy {
+  if (!MULTI_LANGUAGE_ENABLED) return TRANSLATIONS.en;
   return TRANSLATIONS[locale] ?? TRANSLATIONS.en;
 }

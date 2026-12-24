@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { usePathname, useRouter } from 'next/navigation';
 import { type FormEvent, useEffect, useState } from 'react';
-import { getCopy, SUPPORTED_LOCALES } from '@/lib/i18n/translations';
+import { getCopy } from '@/lib/i18n/translations';
 import {
   DEFAULT_ANNOUNCEMENT_BAR_SETTINGS,
   type AnnouncementBarSettings,
@@ -26,7 +26,6 @@ import {
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
 import { useDeliveryContextStore } from '@/stores/delivery-context-store';
-import { LanguageSelector } from './language-selector';
 
 export function StoreHeader({
   announcementBar = DEFAULT_ANNOUNCEMENT_BAR_SETTINGS,
@@ -39,7 +38,7 @@ export function StoreHeader({
   const [quickSearchOpen, setQuickSearchOpen] = useState(false);
   const [quickQuery, setQuickQuery] = useState('');
 
-  const { language, setLanguage } = useDeliveryContextStore();
+  const { language } = useDeliveryContextStore();
   const openDrawer = useCartDrawerStore((s) => s.openDrawer);
   const totalQuantity = useCartDrawerStore((s) => s.getTotalQuantity());
   const subtotalPaise = useCartDrawerStore((s) => s.getSubtotalPaise());
@@ -200,13 +199,6 @@ export function StoreHeader({
               </button>
             )}
 
-            <div className="sm:hidden">
-              <LanguageSelector compact />
-            </div>
-            <div className="hidden sm:block">
-              <LanguageSelector />
-            </div>
-
             <Link
               href="/account"
               aria-label="Account"
@@ -351,28 +343,6 @@ export function StoreHeader({
                   </Link>
                 </li>
               </ul>
-
-              <div className="mt-5 border-t border-frf-forest/10 pt-4">
-                <p className="px-1 text-[11px] font-bold uppercase tracking-wider text-frf-forest/60">
-                  Language / भाषा / భాష
-                </p>
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {SUPPORTED_LOCALES.map((loc) => (
-                    <button
-                      key={loc.code}
-                      type="button"
-                      onClick={() => setLanguage(loc.code)}
-                      className={`min-h-9 rounded-lg border px-3 text-xs font-semibold transition-colors ${
-                        language === loc.code
-                          ? 'border-frf-forest bg-frf-forest text-white'
-                          : 'border-frf-forest/15 bg-frf-ivory text-frf-forest'
-                      }`}
-                    >
-                      {loc.nativeLabel}
-                    </button>
-                  ))}
-                </div>
-              </div>
             </nav>
           </aside>
         </div>
