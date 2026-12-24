@@ -236,7 +236,7 @@ export function StoreHeader({
                   autoFocus
                   value={quickQuery}
                   onChange={(e) => setQuickQuery(e.target.value)}
-                  placeholder="Search A2 cow ghee, groundnut oil, turmeric, pickles, millets..."
+                  placeholder="Search drumsticks, cow ghee, groundnut oil, turmeric, millets..."
                   className="h-11 w-full rounded-xl border border-frf-forest/18 bg-white pl-10 pr-24 text-sm text-frf-forest focus:border-frf-forest focus:outline-none"
                 />
                 <button

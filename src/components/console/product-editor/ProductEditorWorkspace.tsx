@@ -531,7 +531,7 @@ export function ProductEditorWorkspace({
       localErrs.description_md = 'Write at least one short sentence describing this product.';
     if (!categoryId) localErrs.category_id = 'Choose a product category.';
     if (ingredients.trim().length < 2)
-      localErrs.ingredients = 'List the main ingredients (e.g. 100% A2 Cow Milk).';
+      localErrs.ingredients = 'List the main ingredients (e.g. 100% Pure Cultured Cow Milk Fat).';
     if (primarySaleNum <= 0)
       localErrs['variants.0.sale_price_rupees'] = 'Enter a selling price greater than ₹0.';
     if (primaryMrpNum < primarySaleNum)
@@ -845,7 +845,7 @@ export function ProductEditorWorkspace({
                     type="text"
                     value={title}
                     onChange={(e) => handleTitleChange(e.target.value)}
-                    placeholder="e.g. A2 Bilona Cultured Cow Ghee"
+                    placeholder="e.g. Bilona Cultured Cow Ghee"
                     className={`h-11 w-full rounded-lg border px-3 text-sm ${
                       fieldErrors.title ? 'border-rose-500 bg-rose-50/40' : 'border-frf-forest/20'
                     }`}
@@ -2356,7 +2356,7 @@ export function ProductEditorWorkspace({
                         setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''));
                         markDirty();
                       }}
-                      placeholder="a2-bilona-cow-ghee"
+                      placeholder="bilona-cultured-cow-ghee"
                       className="h-10 flex-1 bg-white px-2.5 font-mono"
                     />
                   </div>

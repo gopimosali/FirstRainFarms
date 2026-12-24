@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowRight, Gift, Globe, HeartHandshake, PackageCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, Gift, HeartHandshake, PackageCheck, Sparkles } from 'lucide-react';
 import { ProductCard } from '@/components/store/product-card';
 import { queryCatalogProducts } from '@/lib/catalog/queries';
 
@@ -9,7 +9,7 @@ export const revalidate = 300;
 export const metadata: Metadata = {
   title: 'Combos, Trial Packs & Village Gifting',
   description:
-    'Start with small-pack trials, send price-hidden family gift boxes across India, or ship NRI taste-of-home care boxes every Friday.',
+    'Start with small-pack trials, build seasonal village pantry combos, or send price-hidden family gift boxes across India.',
 };
 
 const CURATED_BOX_IDEAS = [
@@ -17,7 +17,7 @@ const CURATED_BOX_IDEAS = [
     badge: 'Best for First-Time Buyers',
     title: 'Village First-Taste Starter',
     description:
-      'Try small packs of our hand-churned A2 Cow Ghee and sun-dried Duggirala Turmeric before ordering full family sizes.',
+      'Try small trial packs of our traditional village staples and fresh harvests before ordering full family sizes.',
     href: '/collections/all?is_trial_size=true',
     cta: 'Shop Trial Packs',
     icon: Sparkles,
@@ -26,19 +26,19 @@ const CURATED_BOX_IDEAS = [
     badge: 'Price-Hidden Invoice',
     title: 'Festival & Family Gift Hampers',
     description:
-      'Toggle Gift Mode in your cart to hide prices on the printed bill and include a hand-illustrated First Rain Farms thank-you card.',
+      'Toggle Gift Mode in your cart to hide prices on the printed bill and include a personal note for your loved ones.',
     href: '/collections/all',
     cta: 'Build a Gift Cart',
     icon: Gift,
   },
   {
-    badge: 'Friday Worldwide Dispatch',
-    title: 'NRI Taste-of-Home Box',
+    badge: 'Direct From Partner Villages',
+    title: 'Seasonal Village Pantry Box',
     description:
-      'Leak-proof export tins and pouches packed together for families in the USA, UK, Canada, UAE, Singapore, and Australia.',
-    href: '/collections/all?shipping_type=intl_export',
-    cta: 'Shop Export-Ready Packs',
-    icon: Globe,
+      'Pair fresh farm harvests with small-batch spices, wood-pressed oils, and unpolished millets sourced straight from village families.',
+    href: '/shop',
+    cta: 'Explore All Harvests',
+    icon: PackageCheck,
   },
 ];
 
@@ -61,9 +61,9 @@ export default async function GiftingPage() {
           Share Pure Village Food With People You Love
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-frf-cream/85 sm:text-base">
-          Whether you want to taste First Rain Farms for the first time with a small trial pack,
-          send a thoughtful festival hamper within India, or ship a care box to family abroad—every
-          box is packed safely with a QR origin card inside.
+          Whether you want to taste First Rain Farms for the first time with a small trial pack or
+          send a thoughtful festival hamper across India — every box is carefully packed with
+          honest village origin details inside.
         </p>
       </div>
 

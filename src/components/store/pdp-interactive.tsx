@@ -196,24 +196,26 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
             )}
           </span>
 
-          <select
-            aria-label="Destination country"
-            value={destination_country_code}
-            onChange={(e) =>
-              setDeliveryLocation({
-                destination_country_code: e.target.value,
-                delivery_pincode: e.target.value === 'IN' ? delivery_pincode : null,
-              })
-            }
-            className="rounded-full border border-frf-forest/20 bg-frf-cream px-3 py-1 text-xs font-semibold text-frf-forest"
-          >
-            <option value="IN">India (INR)</option>
-            <option value="US">United States (USD)</option>
-            <option value="GB">United Kingdom (GBP)</option>
-            <option value="AE">UAE (AED)</option>
-            <option value="CA">Canada (CAD)</option>
-            <option value="AU">Australia (AUD)</option>
-          </select>
+          {(product.isExportEligible || isExport) && (
+            <select
+              aria-label="Destination country"
+              value={destination_country_code}
+              onChange={(e) =>
+                setDeliveryLocation({
+                  destination_country_code: e.target.value,
+                  delivery_pincode: e.target.value === 'IN' ? delivery_pincode : null,
+                })
+              }
+              className="rounded-full border border-frf-forest/20 bg-frf-cream px-3 py-1 text-xs font-semibold text-frf-forest"
+            >
+              <option value="IN">India (INR)</option>
+              <option value="US">United States (USD)</option>
+              <option value="GB">United Kingdom (GBP)</option>
+              <option value="AE">UAE (AED)</option>
+              <option value="CA">Canada (CAD)</option>
+              <option value="AU">Australia (AUD)</option>
+            </select>
+          )}
         </div>
 
         {isExport ? (

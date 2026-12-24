@@ -31,7 +31,7 @@ export async function generateMetadata({ searchParams }: ShopPageProps): Promise
   return {
     title: 'Shop Village Harvests',
     description:
-      'Shop small-batch A2 Bilona cow ghee, wood-pressed oils, heirloom spices, village pickles, and unpolished millets directly from verified Indian farmers.',
+      'Shop small-batch cultured cow ghee, wood-pressed oils, heirloom spices, village pickles, fresh farm produce, and unpolished millets directly from partner Indian villages.',
     alternates: { canonical: '/shop' },
     robots: hasFacetParams ? { index: false, follow: true } : { index: true, follow: true },
   };

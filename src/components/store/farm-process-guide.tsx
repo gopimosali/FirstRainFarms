@@ -36,14 +36,14 @@ const CRAFT_STEPS = [
     icon: PackageCheck,
     title: 'Small-Batch Fresh Packing',
     detail:
-      'Packed fresh per harvest run in glass jars for India and leak-proof food-grade export tins for international flights.',
+      'Packed fresh per harvest run in protective glass jars, breathable kraft packs, or moisture-safe pouches.',
   },
   {
     step: '04',
     icon: QrCode,
-    title: 'FSSAI & QR Batch Proof',
+    title: 'Honest Harvest Dating',
     detail:
-      'Every jar prints its exact harvest date, village producer, and a scannable QR code linking to its batch & lab record.',
+      'Every pack carries its exact village origin, harvest date, and batch details so you always know how fresh it is.',
   },
   {
     step: '05',
@@ -67,12 +67,12 @@ const COMPARISON_ROWS = [
   },
   {
     feature: 'Freshness & Traceability',
-    frf: 'Exact harvest date & scannable QR batch certificate',
+    frf: 'Exact harvest date & batch origin recorded on every run',
     market: 'Only factory packaging date',
   },
   {
-    feature: 'Additives & Preservatives',
-    frf: 'Zero preservatives, colors, or anti-caking agents',
+    feature: 'Clean Ingredients',
+    frf: 'Single-origin ingredients with no artificial colours or fillers',
     market: 'Often bleached, deodorized, or stabilized',
   },
   {
@@ -84,8 +84,8 @@ const COMPARISON_ROWS = [
 
 const BUYER_FAQS = [
   {
-    q: 'How fresh is each jar and how does the QR code work?',
-    a: 'Every batch is allocated strictly by First-Expired-First-Out (FEFO) with a minimum shippable freshness window. Scanning the QR code on your label opens the exact harvest date, village origin, FSSAI license, and batch record.',
+    q: 'How fresh is each batch and how can I check its origin?',
+    a: 'Every batch is dispatched strictly First-Expired-First-Out (FEFO) or freshly harvested to order. Each product page lists its village origin, producer story, and harvest freshness window.',
   },
   {
     q: 'What if a glass jar breaks or leaks in transit?',

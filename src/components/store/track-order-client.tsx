@@ -34,8 +34,6 @@ interface TrackedOrder {
   }>;
 }
 
-const SAMPLE_BATCHES = ['FRF-GHE-2612A', 'FRF-TUR-2612A', 'FRF-OIL-2612A'];
-
 export function TrackOrderClient() {
   const router = useRouter();
   const [mode, setMode] = useState<'order' | 'batch'>('order');
@@ -198,24 +196,13 @@ export function TrackOrderClient() {
               type="submit"
               className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-frf-forest px-5 text-sm font-bold text-white transition-colors hover:bg-frf-terracotta"
             >
-              View Village Origin &amp; Lab Record
+              View Harvest &amp; Village Record
               <ArrowRight className="h-4 w-4" />
             </button>
 
-            <div className="border-t border-frf-forest/10 pt-4">
-              <p className="text-[11px] font-semibold text-frf-forest/60">Try a live batch code:</p>
-              <div className="mt-2 flex flex-wrap gap-2">
-                {SAMPLE_BATCHES.map((code) => (
-                  <Link
-                    key={code}
-                    href={`/batch/${code}`}
-                    className="rounded-lg border border-frf-forest/15 bg-frf-ivory px-3 py-1.5 font-mono text-xs font-semibold text-frf-forest hover:border-frf-terracotta hover:text-frf-terracotta"
-                  >
-                    {code}
-                  </Link>
-                ))}
-              </div>
-            </div>
+            <p className="border-t border-frf-forest/10 pt-3 text-center text-[11px] text-frf-forest/60">
+              Find the batch code printed on your pack label or order confirmation.
+            </p>
           </form>
         )}
       </div>

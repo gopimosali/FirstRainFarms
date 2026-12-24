@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { Check, Globe, MapPin, QrCode, ShoppingBag, Sprout, Star } from 'lucide-react';
+import { Check, Globe, MapPin, QrCode, ShoppingBag, Sprout } from 'lucide-react';
 import { useState } from 'react';
 import { type StorefrontProduct } from '@/lib/catalog/types';
 import { formatInrFromPaise } from '@/lib/tax/gst';
@@ -82,10 +82,6 @@ export function ProductCard({
             <span className="inline-flex items-center gap-1 font-medium text-frf-forest/65">
               <MapPin className="h-3 w-3 text-frf-terracotta" />
               {product.villageOrigin}
-            </span>
-            <span className="inline-flex items-center gap-0.5 font-semibold text-frf-forest">
-              <Star className="h-3 w-3 fill-frf-ochre text-frf-ochre" />
-              4.9
             </span>
             {product.isExportEligible && (
               <span className="inline-flex items-center gap-1 rounded bg-frf-cream px-1.5 py-0.5 text-[10px] font-semibold text-frf-forest">
@@ -229,10 +225,6 @@ export function ProductCard({
           <span className="inline-flex items-center gap-1 truncate font-medium text-frf-forest/65">
             <MapPin className="h-3 w-3 shrink-0 text-frf-terracotta" />
             {product.villageOrigin}
-          </span>
-          <span className="inline-flex shrink-0 items-center gap-0.5 font-semibold text-frf-forest">
-            <Star className="h-3 w-3 fill-frf-ochre text-frf-ochre" />
-            4.9
           </span>
         </div>
 

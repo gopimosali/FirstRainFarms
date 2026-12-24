@@ -20,7 +20,7 @@ const HARVEST_CALENDAR = [
     icon: ThermometerSnowflake,
     title: 'Fresh Bilona Ghee, New Turmeric & Rain-Fed Millets',
     description:
-      'Cool village mornings produce rich A2 curd for hand-churned ghee alongside freshly cured Duggirala turmeric and newly harvested unpolished millets.',
+      'Cool village mornings bring rich cultured cow ghee alongside freshly cured single-origin turmeric and newly harvested unpolished millets.',
     ctaHref: '/collections/all?sort_by=newest',
     ctaLabel: 'Shop Winter Batches',
   },
@@ -32,7 +32,7 @@ const HARVEST_CALENDAR = [
     title: 'Sun-Cured Avakaya Pickles & Orchard Mangoes',
     description:
       'Raw Jelalu mangoes hand-cut and sun-cured with cold-pressed sesame oil, farm-grown mustard, and Guntur chilli in traditional ceramic jars.',
-    ctaHref: '/collections/pickles-and-chutneys',
+    ctaHref: '/collections/pickles-and-homemade',
     ctaLabel: 'Explore Pickles',
   },
   {
@@ -43,7 +43,7 @@ const HARVEST_CALENDAR = [
     title: 'Cold-Pressed Groundnut Oils & Fresh Village Spices',
     description:
       'First-rain groundnut harvests slow-pressed on wooden marachekku mills at low temperatures to lock in natural nutty aroma and nutrients.',
-    ctaHref: '/collections/ghee-and-dairy',
+    ctaHref: '/collections/ghee-and-oils',
     ctaLabel: 'Explore Oils',
   },
 ];
@@ -64,8 +64,8 @@ export default async function SeasonalPage() {
         </h1>
         <p className="mt-3 max-w-2xl text-sm leading-relaxed text-frf-cream/85 sm:text-base">
           Real village food is not made in a factory year-round. Every harvest follows the Indian
-          rain and sun—packed in small batches with the exact harvest month printed on every QR
-          label.
+          rain and sun — packed fresh in small batches with its honest village origin and harvest
+          date.
         </p>
       </div>
 

@@ -67,21 +67,21 @@ const STAGES: JourneyStage[] = [
     label: 'Small-Batch Packing',
     title: 'Sealed fresh with an honest date and batch code',
     narrative:
-      'Every batch is inspected for cleanliness, aroma, and active FSSAI compliance before it is packed in glass jars or moisture-safe pouches. Each pack receives a unique batch code recording its origin, harvest window, and best-before date.',
+      'Every lot is hand-checked for cleanliness and natural aroma before it is packed in protective glass jars, kraft sleeves, or moisture-safe pouches with its exact origin, harvest date, and best-before date.',
     whyItMatters:
-      'Every family receives food from a fresh, recent harvest run — carefully dated and traceable from the moment it is sealed.',
+      'Every family receives food from a fresh, recent harvest run — carefully dated and traceable from the moment it is packed.',
     image: 'https://cdn.firstrainfarms.com/banners/category-ghee-oils-spices.webp',
     imageAlt: 'Cloth-tied glass jar of golden ghee, cold-pressed oil bottle, and terracotta bowls of spices',
-    caption: 'Every pack records when it was harvested and packed — scannable in seconds.',
+    caption: 'Every pack records where and when it was harvested and packed.',
     icon: PackageCheck,
   },
   {
     id: 'stage-delivery',
     number: '05',
     label: 'Safe Delivery',
-    title: 'Cushioned for Indian roads and Friday flights abroad',
+    title: 'Cushioned for safe delivery straight to your home',
     narrative:
-      'Glass jars are wrapped in protective eco-cushioning for pan-India shipping, while international orders are freshly packed and consolidated every Friday for families in the US, UK, Canada, UAE, and Singapore.',
+      'Fresh produce is dispatched within 24 hours in breathable kraft sleeves, and glass jars are wrapped in protective eco-cushioning for safe pan-India delivery straight from our village network.',
     whyItMatters:
       'Village harvests reach your dining table intact and fragrant — backed by our 24-hour replacement or refund promise (depending on product) for complete peace of mind.',
     image: 'https://cdn.firstrainfarms.com/banners/category-millets-produce-pickles.webp',
