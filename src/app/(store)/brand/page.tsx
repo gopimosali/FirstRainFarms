@@ -56,7 +56,7 @@ const BRAND_PILLARS = [
 const LOGO_LOCKUPS = [
   {
     id: 'primary-stacked',
-    name: 'Primary Stacked Logo',
+    name: 'Primary Stacked Logo (With Tagline)',
     filename: 'logo-primary-stacked.webp',
     src: '/brand/logos/logo-primary-stacked.webp',
     surfaceClass: 'bg-frf-cream border-frf-forest/12',
@@ -64,7 +64,19 @@ const LOGO_LOCKUPS = [
     height: 240,
     imgClass: 'h-40 w-auto',
     usage: 'Product labels, packaging fronts, hero lockups (220–320 px), thank-you cards, and print collateral.',
-    notes: 'Includes vintage rain clouds, farmland, village hut, wordmark, and tagline.',
+    notes: 'Includes vintage rain clouds, farmland, village hut, right-aligned FARMS wordmark, and tagline.',
+  },
+  {
+    id: 'primary-stacked-no-tagline',
+    name: 'Stacked Logo — No Tagline',
+    filename: 'logo-primary-stacked-no-tagline.webp',
+    src: '/brand/logos/logo-primary-stacked-no-tagline.webp',
+    surfaceClass: 'bg-frf-cream border-frf-forest/12',
+    width: 240,
+    height: 240,
+    imgClass: 'h-40 w-auto',
+    usage: 'Compact jar stickers, pouch stamps, small labels, embroidery, and placements where tagline text is too small.',
+    notes: 'Full illustrated emblem with right-aligned FARMS wordmark and no tagline.',
   },
   {
     id: 'horizontal-light',
