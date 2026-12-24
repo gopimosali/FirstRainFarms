@@ -22,9 +22,10 @@ First Rain Farms is built as a **modular monolith** in a single Next.js (App Rou
 
 ## 2. Supabase PostgreSQL Connection & Storage Hygiene
 
-- **Dual Connection URLs:**
-  - `DATABASE_URL` → Supabase **Supavisor Transaction Pooler** (port `6543`, `?pgbouncer=true`), configured via `node-postgres` (`pg`) + `drizzle-orm/node-postgres` with `max: 5` (`2` during static builds) and `@vercel/functions` `attachDatabasePool` so Vercel bursts never exhaust Postgres connections.
-  - `DIRECT_URL` → Direct PostgreSQL connection (port `5432`), used **only** by `drizzle-kit migrate` in CI/local runs.
+- **Dual Connection URLs & TLS:**
+  - `DATABASE_URL` → Supabase **Supavisor Transaction Pooler** (port `6543`, `?pgbouncer=true`), configured via `node-postgres` (`pg`) + `drizzle-orm/node-postgres` with `max: 5` (`2` during static builds) and `@vercel/functions` `attachDatabasePool` so Vercel bursts never exhaust Postgres connections and idle sockets close cleanly on Fluid Compute suspension.
+  - `DATABASE_CA_CERT` → Optional (recommended in production): Supabase Root CA PEM (`prod-ca-2021.crt`, `\n`-escaped) to enforce strict `rejectUnauthorized: true` TLS verification against Supavisor; non-Supabase remote hosts enforce `rejectUnauthorized: true` by default.
+  - `DIRECT_URL` → Direct PostgreSQL connection (port `5432`), used **only** by `drizzle-kit migrate` (`npm run db:migrate`, tracked in `drizzle.__drizzle_migrations` for `0000`–`0009`+) and nightly backups. Always follow expand-then-contract ordering (deploy code that stops reading a column before dropping it in SQL).
 - **500 MB Free-Tier Hygiene:**
   - Never store images, PDFs, or base64 blobs in PostgreSQL—always upload to Cloudflare R2 and store only object keys/URLs.
   - Prune raw JSON webhook/shipment payloads older than 90 days (or archive to private R2) so transactional tables stay lean.

@@ -38,7 +38,7 @@ Full brand guidelines, CSS tokens, typography, and asset paths live in [`docs/BR
 ### 1. Install, Migrate & Seed
 ```bash
 npm ci
-npm run db:migrate     # Applies registered Drizzle migrations (0000–0005)
+npm run db:migrate     # Applies registered Drizzle migrations (0000–0009)
 npm run db:seed        # Optional: seeds sample categories, shipping profiles, products & batches
 npm run dev            # Runs Next.js 16 Turbopack dev server on http://localhost:3000
 ```
@@ -63,10 +63,10 @@ First Rain Farms is built so you can accept and fulfill real prepaid orders on D
 ### 4. Verification Commands
 ```bash
 npm run typecheck      # tsc --noEmit
-npm run lint           # ESLint 9 flat config
-npm test               # Vitest unit & security regression suite (34 tests)
-npm run db:check       # Drizzle migration & snapshot integrity check (5 migrations: 0000–0004)
-npm run build          # Production Next.js build (86 routes)
+npm run lint           # ESLint 10 flat config
+npm test               # Vitest unit & security regression suite (50 tests across 9 suites)
+npm run db:check       # Drizzle migration & snapshot integrity check (10 migrations: 0000–0009)
+npm run build          # Production Next.js build
 ```
 
 ---
@@ -80,7 +80,7 @@ npm run build          # Production Next.js build (86 routes)
 5. **Append-Only Ledgers:** Inventory (`inventory_movements`), vendor payables (`vendor_ledger_entries`), and customer store credit (`customer_wallet_entries`) are append-only ledgers enforced by PostgreSQL `BEFORE UPDATE OR DELETE` immutability triggers—never mutate balances directly. Keep all internal accounting in **INR paise**, storing foreign presentment currency separately on export orders.
 6. **Phone-First Customer Auth + Code-Defined Permissions:** Better Auth with PostgreSQL database sessions (`storeSessionInDatabase: true`) supports Phone OTP (WhatsApp-first + SMS fallback), Google OAuth (with trusted account linking), and future social logins for customers, while keeping verified Google OAuth mandatory for staff and vendors. `PERMISSIONS` and `ROLE_TEMPLATES` live in TypeScript (`as const`); runtime access is stored in `permission_user` (`VARCHAR(80)`), separate from `vendor_id` row scoping.
 7. **Idempotency & Webhooks as Source of Truth:** Checkout requires an `idempotency_key`. Razorpay and Shiprocket webhooks are verified via HMAC and deduplicated atomically inside the business transaction via `webhook_events`. Never trust browser redirects or client UTR submissions to mark orders paid.
-8. **Soft Deletes, FSSAI Gating & Audit Trail:** Never hard-delete users, vendors, products, batches, or orders. Automatically gate vendors with expired FSSAI certificates from new sales, and log all privileged mutations in `audit_logs`.
+8. **Soft Deletes, Platform FSSAI & Audit Trail:** Never hard-delete users, vendors, products, batches, or orders. First Rain Farms holds the platform-level FSSAI license in `/admin/settings` (`storefront_settings.platform_compliance`, with optional per-product overrides) — village farmers do not need individual FSSAI licenses and are never gated at checkout by vendor FSSAI fields. Log all privileged mutations in `audit_logs`.
 
 ---
 
@@ -90,7 +90,7 @@ npm run build          # Production Next.js build (86 routes)
 | :---: | :--- | :---: | :--- |
 | 01 | Architecture & Infra | **Done** | Next.js 16.5.3 App Router (Turbopack), Vercel `bom1`, Supabase PG17 `ap-south-1`, Upstash Redis, `env.ts` fail-fast, PG17 `age` backup workflow, hardened CI (`audit --audit-level=high`, `db:check`, ESLint 9) |
 | 02 | Auth, RBAC & Permissions | **Done** | Better Auth 1.7 DB sessions (`storeSessionInDatabase: true`, `input: false` on privileged fields, trusted Google account linking), `+91` Phone OTP (Turnstile UI + blocked direct send bypass + fail-closed Redis limits), Google OAuth, **21 granular permissions across 5 domains**, 10 role templates, `/admin/staff/[id]` granular `permission_user` matrix & session revocation, `admin:bootstrap` CLI |
-| 03 | Catalog & Batches | **Done** | Filmbase-style `/shop` search & collapsible filter sidebar, IST FSSAI gating, FEFO-shippable stock filtering, SQL `tsvector` + `pg_trgm` search, WordPress-inspired 3-column Product Editor (`/admin/products/*`, `/vendor/products/*`) backed by transactional `/api/console/products` APIs, dedicated Category CRUD (`/admin/categories/*`), bulk approval actions, and Centralized Media Library (`/admin/media`, `/vendor/media`) |
+| 03 | Catalog & Batches | **Done** | Filmbase-style `/shop` search & collapsible filter sidebar, platform-owned FSSAI resolution (no vendor FSSAI gating), FEFO-shippable stock filtering, made-to-order harvest windows, SQL `tsvector` + `pg_trgm` search, WordPress-inspired 3-column Product Editor (`/admin/products/*`, `/vendor/products/*`) backed by transactional `/api/console/products` APIs, dedicated Category CRUD (`/admin/categories/*`), bulk approval actions, and Centralized Media Library (`/admin/media`, `/vendor/media`) |
 | 04 | Inventory & Reservations | **Done** | Atomic FEFO multi-batch splits, conditional SQL holds (15-min Razorpay / 24h Manual UPI), Inngest expiry + wallet reversal, dedicated `/admin/inventory` FEFO aging console, append-only `inventory_movements` trigger |
 | 05 | Cart, Checkout & Payments | **Done** | Server-side `/api/cart` (signed rotating `HttpOnly` cookie, DB upsells, stock caps), `/checkout`, automatic Day-1 Manual UPI/Bank Transfer mode (UTR submission + admin verification with PostgreSQL-unique `MANUAL:<UTR>`), outside-tx Razorpay orders, atomic `webhook_events` + all-or-nothing late-payment stock & wallet recovery, `/order-success/[id]`, `/admin/payments` |
 | 06 | Orders, Fulfillment & Claims | **Done** | Decoupled states, dedicated `/admin/orders` + `/admin/orders/[id]` workspace (Confirm Paid, Cancel Unpaid, Ship Manually, Mark Delivered, Printable GST Invoices, 1-click WhatsApp updates, Audit Timeline), `/admin/returns` + `/admin/returns/[id]` claims resolution with wallet credit, public `/track`, 3-phase recoverable refunds + Credit Notes, chargeback `DISPUTE_HOLD` |
@@ -103,7 +103,7 @@ npm run build          # Production Next.js build (86 routes)
 | 13 | Wallet, Reviews & Loyalty | **Done** | Append-only `customer_wallet_entries` (`SUM` across all rows), FIFO expiry Inngest cron, `/account` wallet hub, `PENDING`-moderated reviews |
 | 14 | CMS, SEO & Traceability | **Done** | Mobile-first storefront (homepage Shop Now CTA → `/shop`), sleek single-row navigation, DB-managed live Storefront Announcement Bar (`/admin/settings` → `storefront_announcement_bar`), `/shop`, `/track`, dynamic `/contact` wired to `/admin/settings`, 5-language switcher, safe-serialized JSON-LD, Merchant/Meta XML feeds (503 on outage, plain text + MRP/sale price), `noindex` `/batch/[batchCode]` |
 | 15 | Jobs, Observability & Security | **Done** | Unified `/api/inngest` crons + `domain_outbox_events`, R2 quarantine presign + `/api/uploads/verify` magic-byte verification & moderation promotion, default-deny RLS + `REVOKE ALL` from `anon`/`authenticated`, auth-first guarded mutations |
-| 16 | DB Schema & API Contracts | **Done** | 45 PostgreSQL tables (incl. `uploads`, `domain_outbox_events`, `storefront_settings`), 5 registered Drizzle migrations (`0000`–`0004`) verified with `db:check` and applied live to Supabase |
+| 16 | DB Schema & API Contracts | **Done** | PostgreSQL schema (incl. `uploads`, `domain_outbox_events`, `storefront_settings`, `made_to_order_windows`, `made_to_order_reservations`), 10 registered Drizzle migrations (`0000`–`0009`) verified with `db:check` and synced in `drizzle.__drizzle_migrations` |
 | 17 | International Weekly Shipping | **Done** | `/global-shipping`, `/api/shipping/export-batch/next`, corridor weight-slab quotes & max-weight enforcement, weekly cutoff Inngest lock, `BATCHED_FOR_EXPORT` & `HUB_QC_PASSED` settlement |
 
 ---

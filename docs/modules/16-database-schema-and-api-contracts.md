@@ -47,7 +47,7 @@ Every table below has a complete PostgreSQL DDL across registered Drizzle migrat
 | `POST /api/uploads/presign` & `POST /api/uploads/verify` | Authenticated (`media:manage` / `products:write` / `vendors:manage` for catalog/KYC) | R2 private quarantine presigned PUT, magic-byte verification (rejects spoofed SVG/MIME), and CDN promotion |
 | `POST /api/webhooks/razorpay` | HMAC-SHA256 Verified | Atomic `webhook_events` dedupe, exact amount/currency check, all-or-nothing late-payment stock/wallet recovery, `refund.*`, `payment.dispute.*` (`DISPUTE_HOLD`) |
 | `POST /api/webhooks/shiprocket` | Token Verified | Atomic tracking events & 48h settlement window trigger on `DELIVERED` |
-| `GET /api/feeds/meta-catalog.xml` & `google-merchant.xml` | Public (ISR/CDN Cached) | In-stock, FSSAI-valid product feeds (returns `503` on DB outage in prod, plain text descriptions + MRP/sale price) |
+| `GET /api/feeds/meta-catalog.xml` & `google-merchant.xml` | Public (ISR/CDN Cached) | In-stock, approved product feeds (returns `503` on DB outage in prod, plain text descriptions + MRP/sale price) |
 | `GET/POST/PUT /api/inngest` | Inngest Signing Key | Unified handler for scheduled crons (reservation expiry, wallet FIFO expiry, vendor settlement, outbox dispatch, export batch lock) |
 | `GET /api/health` | Public (Fail-Open Rate Limit) | Cheap `SELECT 1` DB + Upstash Redis connectivity probe |
 
@@ -63,6 +63,8 @@ NODE_ENV=production
 # Database (Supabase PostgreSQL - ap-south-1 Mumbai)
 # Runtime: Supavisor Transaction Pooler (port 6543, node-postgres `pg` driver)
 DATABASE_URL=postgresql://postgres.[project-ref]:[password]@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?pgbouncer=true
+# Optional (recommended in production): Supabase Root CA PEM (prod-ca-2021.crt) with \n escapes for strict TLS verification
+DATABASE_CA_CERT=
 # Migrations only (drizzle-kit): Direct connection (port 5432)
 DIRECT_URL=postgresql://postgres:[password]@db.[project-ref].supabase.co:5432/postgres
 
