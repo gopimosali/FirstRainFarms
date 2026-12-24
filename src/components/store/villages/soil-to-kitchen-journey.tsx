@@ -96,31 +96,55 @@ export function SoilToKitchenJourney() {
   const stageRefs = useRef<Array<HTMLElement | null>>([]);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !('IntersectionObserver' in window)) return;
+    if (typeof window === 'undefined') return;
+    let rafId: number | null = null;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            const idxAttr = entry.target.getAttribute('data-stage-index');
-            if (idxAttr !== null) {
-              const parsed = Number(idxAttr);
-              if (!Number.isNaN(parsed)) setActiveIndex(parsed);
-            }
-          }
+    const updateActiveStage = () => {
+      rafId = null;
+      const nodes = stageRefs.current;
+      if (nodes.length === 0) return;
+
+      const atPageBottom =
+        window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 40;
+      if (atPageBottom) {
+        const lastEl = nodes[nodes.length - 1];
+        if (lastEl && lastEl.getBoundingClientRect().top < window.innerHeight) {
+          setActiveIndex(nodes.length - 1);
+          return;
         }
-      },
-      {
-        rootMargin: '-32% 0px -48% 0px',
-        threshold: 0.1,
-      },
-    );
+      }
 
-    for (const el of stageRefs.current) {
-      if (el) observer.observe(el);
-    }
+      const focusY = window.innerHeight * 0.42;
+      let bestIdx = 0;
+      let bestDist = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < nodes.length; i++) {
+        const el = nodes[i];
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        const centerY = rect.top + rect.height / 2;
+        const dist = Math.abs(centerY - focusY);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = i;
+        }
+      }
+      setActiveIndex(bestIdx);
+    };
 
-    return () => observer.disconnect();
+    const scheduleUpdate = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(updateActiveStage);
+    };
+
+    updateActiveStage();
+    window.addEventListener('scroll', scheduleUpdate, { passive: true });
+    window.addEventListener('resize', scheduleUpdate, { passive: true });
+
+    return () => {
+      window.removeEventListener('scroll', scheduleUpdate);
+      window.removeEventListener('resize', scheduleUpdate);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   const current = STAGES[activeIndex] ?? STAGES[0]!;
@@ -206,14 +230,10 @@ export function SoilToKitchenJourney() {
 
       {/* Natural Scrolling Editorial Chapters (Always Visible — Zero Click Gates) */}
       <ol className="relative space-y-10 lg:col-span-7 lg:space-y-14">
-        <span
-          aria-hidden="true"
-          className="absolute left-5 top-6 bottom-6 hidden w-px bg-frf-forest/12 sm:block"
-        />
-
         {STAGES.map((stage, idx) => {
           const Icon = stage.icon;
           const isActive = idx === activeIndex;
+          const isLast = idx === STAGES.length - 1;
           return (
             <li
               key={stage.id}
@@ -223,33 +243,42 @@ export function SoilToKitchenJourney() {
               data-stage-index={idx}
               className="relative sm:pl-14"
             >
+              {!isLast && (
+                <span
+                  aria-hidden="true"
+                  className="absolute left-5 top-16 -bottom-16 hidden w-px bg-frf-forest/15 sm:block lg:-bottom-20"
+                />
+              )}
               {/* Timeline Milestone Marker */}
-              <span
-                aria-hidden="true"
-                className={`hidden sm:flex absolute left-0 top-1 h-10 w-10 items-center justify-center rounded-full border text-xs font-bold transition-colors ${
+              <button
+                type="button"
+                onClick={() => setActiveIndex(idx)}
+                aria-label={`Highlight stage ${stage.number}: ${stage.label}`}
+                className={`hidden sm:flex absolute left-0 top-6 z-10 h-10 w-10 items-center justify-center rounded-full border text-xs font-bold transition-colors ${
                   isActive
                     ? 'border-frf-terracotta bg-frf-forest text-frf-cream shadow-xs'
-                    : 'border-frf-forest/15 bg-white text-frf-forest/70'
+                    : 'border-frf-forest/15 bg-white text-frf-forest/70 hover:border-frf-terracotta/50'
                 }`}
               >
                 <Icon className="h-4 w-4" />
-              </span>
+              </button>
 
               <article
-                className={`rounded-3xl border p-5 transition-colors sm:p-7 ${
+                onClick={() => setActiveIndex(idx)}
+                className={`cursor-pointer rounded-3xl border p-5 transition-colors sm:p-7 ${
                   isActive
                     ? 'border-frf-terracotta/30 bg-white shadow-[0_12px_32px_-20px_rgba(30,63,50,0.2)]'
-                    : 'border-frf-forest/10 bg-white/85'
+                    : 'border-frf-forest/10 bg-white/85 hover:border-frf-forest/20'
                 }`}
               >
                 {/* Mobile Editorial Photo Inline */}
-                <div className="relative mb-5 aspect-[16/10] w-full overflow-hidden rounded-2xl bg-frf-cream lg:hidden">
+                <div className="relative mb-5 aspect-[4/3] w-full overflow-hidden rounded-2xl bg-frf-cream lg:hidden">
                   <Image
                     src={stage.image}
                     alt={stage.imageAlt}
                     fill
                     sizes="92vw"
-                    className="object-cover"
+                    className="object-cover object-center"
                   />
                 </div>
 

@@ -27,6 +27,48 @@ interface ProductTimelineStage {
   icon: typeof Sprout;
 }
 
+export function resolveDefaultTimelineStageImages(input: {
+  imageUrls: string[];
+  categoryHint: string;
+  isMadeToOrder: boolean;
+}): [string, string, string, string] {
+  const cat = input.categoryHint.toLowerCase();
+  const isMilletOrGrain = cat.includes('millet') || cat.includes('grain');
+  const isFreshOrProduce = input.isMadeToOrder || cat.includes('fresh') || cat.includes('produce');
+  const gallery = input.imageUrls.filter((u) => Boolean(u && u.trim().length > 0));
+
+  const stage1 = isMilletOrGrain
+    ? 'https://cdn.firstrainfarms.com/story/village-bullock-cart-sunrise.webp'
+    : 'https://cdn.firstrainfarms.com/story/village-monsoon-clouds.webp';
+
+  const stage2 =
+    input.isMadeToOrder && gallery.length >= 3
+      ? gallery[1]!
+      : isFreshOrProduce
+        ? 'https://cdn.firstrainfarms.com/story/village-lane-harvest.webp'
+        : isMilletOrGrain
+          ? 'https://cdn.firstrainfarms.com/story/nature-goodness-harvest.webp'
+          : 'https://cdn.firstrainfarms.com/story/traditional-craft-preparation.webp';
+
+  const stage3 =
+    gallery.length >= 3
+      ? gallery[2]!
+      : gallery[0] ??
+        (isFreshOrProduce
+          ? 'https://cdn.firstrainfarms.com/banners/category-millets-produce-pickles.webp'
+          : 'https://cdn.firstrainfarms.com/banners/category-ghee-oils-spices.webp');
+
+  const stage4 =
+    gallery.length >= 4
+      ? gallery[gallery.length - 1]!
+      : gallery[1] ??
+        (isFreshOrProduce || isMilletOrGrain || cat.includes('pickle')
+          ? 'https://cdn.firstrainfarms.com/banners/category-millets-produce-pickles.webp'
+          : 'https://cdn.firstrainfarms.com/banners/category-ghee-oils-spices.webp');
+
+  return [stage1, stage2, stage3, stage4];
+}
+
 export function buildProductSoilTimelineSteps(product: StorefrontProduct): ProductTimelineStage[] {
   const primaryVariant = product.variants[0];
   const isMadeToOrder = Boolean(primaryVariant?.isMadeToOrder);
@@ -36,29 +78,13 @@ export function buildProductSoilTimelineSteps(product: StorefrontProduct): Produ
     'food-grade protective packs';
   const latestBatch = primaryVariant?.batches[0];
   const origin = `${product.villageOrigin}, ${product.stateOrigin}`;
-  const cat = product.categorySlug.toLowerCase();
 
-  // Adapt default stage photography to the product's category and uploaded gallery
-  const isMilletOrGrain = cat.includes('millet') || cat.includes('grain');
-  const isFreshOrProduce = isMadeToOrder || cat.includes('fresh') || cat.includes('produce');
-  const defaultStage1Image = isMilletOrGrain
-    ? 'https://cdn.firstrainfarms.com/story/village-bullock-cart-sunrise.webp'
-    : 'https://cdn.firstrainfarms.com/story/village-monsoon-clouds.webp';
-  const defaultStage2Image = isFreshOrProduce
-    ? 'https://cdn.firstrainfarms.com/story/village-lane-harvest.webp'
-    : isMilletOrGrain
-      ? 'https://cdn.firstrainfarms.com/story/nature-goodness-harvest.webp'
-      : 'https://cdn.firstrainfarms.com/story/traditional-craft-preparation.webp';
-  const defaultStage3Image =
-    product.imageUrls[0] ??
-    (isFreshOrProduce
-      ? 'https://cdn.firstrainfarms.com/banners/category-millets-produce-pickles.webp'
-      : 'https://cdn.firstrainfarms.com/banners/category-ghee-oils-spices.webp');
-  const defaultStage4Image =
-    product.imageUrls[1] ??
-    (isFreshOrProduce || isMilletOrGrain || cat.includes('pickle')
-      ? 'https://cdn.firstrainfarms.com/banners/category-millets-produce-pickles.webp'
-      : 'https://cdn.firstrainfarms.com/banners/category-ghee-oils-spices.webp');
+  const [defaultStage1Image, defaultStage2Image, defaultStage3Image, defaultStage4Image] =
+    resolveDefaultTimelineStageImages({
+      imageUrls: product.imageUrls,
+      categoryHint: `${product.categorySlug} ${product.categoryName}`,
+      isMadeToOrder,
+    });
 
   const defaults: ProductTimelineStage[] = isMadeToOrder
     ? [
@@ -210,31 +236,55 @@ export function ProductSoilTimeline({ product }: { product: StorefrontProduct })
   const stageRefs = useRef<Array<HTMLLIElement | null>>([]);
 
   useEffect(() => {
-    if (typeof window === 'undefined' || !('IntersectionObserver' in window)) return;
+    if (typeof window === 'undefined') return;
+    let rafId: number | null = null;
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            const idxAttr = entry.target.getAttribute('data-stage-index');
-            if (idxAttr !== null) {
-              const parsed = Number(idxAttr);
-              if (!Number.isNaN(parsed)) setActiveIndex(parsed);
-            }
-          }
+    const updateActiveStage = () => {
+      rafId = null;
+      const nodes = stageRefs.current;
+      if (nodes.length === 0) return;
+
+      const atPageBottom =
+        window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 40;
+      if (atPageBottom) {
+        const lastEl = nodes[nodes.length - 1];
+        if (lastEl && lastEl.getBoundingClientRect().top < window.innerHeight) {
+          setActiveIndex(nodes.length - 1);
+          return;
         }
-      },
-      {
-        rootMargin: '-32% 0px -48% 0px',
-        threshold: 0.1,
-      },
-    );
+      }
 
-    for (const el of stageRefs.current) {
-      if (el) observer.observe(el);
-    }
+      const focusY = window.innerHeight * 0.42;
+      let bestIdx = 0;
+      let bestDist = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < nodes.length; i++) {
+        const el = nodes[i];
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        const centerY = rect.top + rect.height / 2;
+        const dist = Math.abs(centerY - focusY);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = i;
+        }
+      }
+      setActiveIndex(bestIdx);
+    };
 
-    return () => observer.disconnect();
+    const scheduleUpdate = () => {
+      if (rafId !== null) return;
+      rafId = window.requestAnimationFrame(updateActiveStage);
+    };
+
+    updateActiveStage();
+    window.addEventListener('scroll', scheduleUpdate, { passive: true });
+    window.addEventListener('resize', scheduleUpdate, { passive: true });
+
+    return () => {
+      window.removeEventListener('scroll', scheduleUpdate);
+      window.removeEventListener('resize', scheduleUpdate);
+      if (rafId !== null) window.cancelAnimationFrame(rafId);
+    };
   }, []);
 
   const current = stages[activeIndex] ?? stages[0]!;
@@ -357,14 +407,10 @@ export function ProductSoilTimeline({ product }: { product: StorefrontProduct })
 
         {/* Vertical Connected Timeline Chapters */}
         <ol className="relative space-y-8 lg:col-span-7 lg:space-y-12">
-          <span
-            aria-hidden="true"
-            className="absolute bottom-6 left-5 top-6 hidden w-px bg-frf-forest/15 sm:block"
-          />
-
           {stages.map((stage, idx) => {
             const Icon = stage.icon;
             const isActive = idx === activeIndex;
+            const isLast = idx === stages.length - 1;
             return (
               <li
                 key={stage.id}
@@ -374,31 +420,40 @@ export function ProductSoilTimeline({ product }: { product: StorefrontProduct })
                 data-stage-index={idx}
                 className="relative sm:pl-14"
               >
-                <span
-                  aria-hidden="true"
-                  className={`absolute left-0 top-1 hidden h-10 w-10 items-center justify-center rounded-full border text-xs font-bold transition-colors sm:flex ${
+                {!isLast && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute left-5 top-16 -bottom-14 hidden w-px bg-frf-forest/15 sm:block lg:-bottom-[4.5rem]"
+                  />
+                )}
+                <button
+                  type="button"
+                  onClick={() => setActiveIndex(idx)}
+                  aria-label={`Highlight stage ${stage.number}: ${stage.label}`}
+                  className={`absolute left-0 top-6 z-10 hidden h-10 w-10 items-center justify-center rounded-full border text-xs font-bold transition-colors sm:flex ${
                     isActive
                       ? 'border-frf-terracotta bg-frf-forest text-frf-cream shadow-xs'
-                      : 'border-frf-forest/15 bg-white text-frf-forest/70'
+                      : 'border-frf-forest/15 bg-white text-frf-forest/70 hover:border-frf-terracotta/50'
                   }`}
                 >
                   <Icon className="h-4 w-4" />
-                </span>
+                </button>
 
                 <article
-                  className={`rounded-3xl border p-5 transition-colors sm:p-7 ${
+                  onClick={() => setActiveIndex(idx)}
+                  className={`cursor-pointer rounded-3xl border p-5 transition-colors sm:p-7 ${
                     isActive
                       ? 'border-frf-terracotta/30 bg-white shadow-[0_12px_32px_-20px_rgba(30,63,50,0.2)]'
-                      : 'border-frf-forest/10 bg-white/85'
+                      : 'border-frf-forest/10 bg-white/85 hover:border-frf-forest/20'
                   }`}
                 >
-                  <div className="relative mb-5 aspect-[16/10] w-full overflow-hidden rounded-2xl bg-frf-cream lg:hidden">
+                  <div className="relative mb-5 aspect-[4/3] w-full overflow-hidden rounded-2xl bg-frf-cream lg:hidden">
                     <Image
                       src={stage.image}
                       alt={stage.imageAlt}
                       fill
                       sizes="92vw"
-                      className="object-cover"
+                      className="object-cover object-center"
                     />
                   </div>
 

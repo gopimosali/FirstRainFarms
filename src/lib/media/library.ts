@@ -5,6 +5,20 @@ import { getDb, schema } from '@/lib/db';
 
 export const MEDIA_META_SETTINGS_KEY = 'media_library_meta';
 
+const DEFAULT_CDN_BASE = 'https://cdn.firstrainfarms.com';
+
+const CURATED_R2_BRAND_ASSETS: Array<{ key: string; altText: string }> = [
+  { key: 'story/village-monsoon-clouds.webp', altText: 'First monsoon clouds over village farmland' },
+  { key: 'story/village-lane-harvest.webp', altText: 'Village harvest baskets and lane at morning' },
+  { key: 'story/traditional-craft-preparation.webp', altText: 'Traditional village craft preparation' },
+  { key: 'story/nature-goodness-harvest.webp', altText: 'Natural farm harvest gathering' },
+  { key: 'story/village-bullock-cart-sunrise.webp', altText: 'Village sunrise with harvest bullock cart' },
+  { key: 'banners/hero-banner.webp', altText: 'First Rain Farms hero banner' },
+  { key: 'banners/about-us-banner.webp', altText: 'First Rain Farms village farmland banner' },
+  { key: 'banners/category-ghee-oils-spices.webp', altText: 'Ghee, cold-pressed oils, and spices banner' },
+  { key: 'banners/category-millets-produce-pickles.webp', altText: 'Millets, fresh produce, and pickles banner' },
+];
+
 export interface MediaLibraryAsset {
   id: string;
   url: string;
@@ -141,8 +155,31 @@ export async function getCentralMediaLibrary(opts?: {
     });
   }
 
-  // Include local curated catalog & brand WebP assets for admin (and shared catalog selection)
+  // Include curated R2 brand story & banner assets plus remaining local public logos
   if (!opts?.vendorId) {
+    const resolvedCdnBase = cdnBase || DEFAULT_CDN_BASE;
+    for (const item of CURATED_R2_BRAND_ASSETS) {
+      const url = `${resolvedCdnBase}/${item.key}`;
+      if (seenUrls.has(url)) continue;
+      seenUrls.add(url);
+      const meta = metaMap[url];
+      const usedMap = usageByUrl.get(url);
+      assets.push({
+        id: `cdn:${item.key}`,
+        url,
+        filename: path.basename(item.key),
+        source: 'R2_UPLOAD',
+        mimeType: 'image/webp',
+        sizeBytes: null,
+        status: 'PUBLISHED',
+        altText: meta?.alt_text || item.altText,
+        usedByProducts: usedMap
+          ? Array.from(usedMap.entries()).map(([id, title]) => ({ id, title }))
+          : [],
+        createdAtIso: '2026-12-22T00:00:00.000Z',
+      });
+    }
+
     const localFiles = [...scanLocalPublicDir('products'), ...scanLocalPublicDir('brand')];
     for (const f of localFiles) {
       if (seenUrls.has(f.url)) continue;

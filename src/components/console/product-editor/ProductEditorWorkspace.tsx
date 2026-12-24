@@ -28,6 +28,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { StatusBadge } from '@/components/console/ConsolePrimitives';
+import { resolveDefaultTimelineStageImages } from '@/components/store/product-soil-timeline';
 import {
   EDITOR_SECTIONS,
   type EditorMediaOption,
@@ -1236,13 +1237,23 @@ export function ProductEditorWorkspace({
                 </p>
 
                 <div className="mt-4 space-y-3">
-                  {[
-                    { idx: 0, fallbackLabel: 'Stage 01 · Village Farm / Origin' },
-                    { idx: 1, fallbackLabel: 'Stage 02 · Picked to Order / Village Craft' },
-                    { idx: 2, fallbackLabel: 'Stage 03 · Sorted & Packed / Batch-Dated' },
-                    { idx: 3, fallbackLabel: 'Stage 04 · Fast Dispatch / Safe Delivery' },
-                  ].map(({ idx, fallbackLabel }) => {
+                  {(() => {
+                    const selectedCategoryLabel =
+                      categories.find((c) => c.id === categoryId)?.name ?? '';
+                    const autoStageImages = resolveDefaultTimelineStageImages({
+                      imageUrls: images,
+                      categoryHint: selectedCategoryLabel,
+                      isMadeToOrder: primaryVariant.isMadeToOrder,
+                    });
+                    return [
+                      { idx: 0, fallbackLabel: 'Stage 01 · Village Farm / Origin' },
+                      { idx: 1, fallbackLabel: 'Stage 02 · Picked to Order / Village Craft' },
+                      { idx: 2, fallbackLabel: 'Stage 03 · Sorted & Packed / Batch-Dated' },
+                      { idx: 3, fallbackLabel: 'Stage 04 · Fast Dispatch / Safe Delivery' },
+                    ].map(({ idx, fallbackLabel }) => {
                     const step = journeySteps[idx]!;
+                    const autoPreviewUrl = autoStageImages[idx];
+                    const previewUrl = step.imageUrl || autoPreviewUrl;
                     const isPicking = pickingStageIndex === idx;
                     const stageMediaOptions: EditorMediaOption[] = [
                       ...images.map((url, i) => ({
@@ -1298,13 +1309,24 @@ export function ProductEditorWorkspace({
                         <div className="mt-3 grid gap-3 sm:grid-cols-12">
                           <div className="sm:col-span-3">
                             <div className="relative aspect-[4/3] overflow-hidden rounded-lg border border-frf-forest/12 bg-frf-cream/50">
-                              {step.imageUrl ? (
-                                // eslint-disable-next-line @next/next/no-img-element
-                                <img
-                                  src={step.imageUrl}
-                                  alt={step.title || fallbackLabel}
-                                  className="h-full w-full object-cover"
-                                />
+                              {previewUrl ? (
+                                <>
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={previewUrl}
+                                    alt={step.title || fallbackLabel}
+                                    className="h-full w-full object-cover"
+                                  />
+                                  <span
+                                    className={`absolute left-1.5 top-1.5 rounded px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider ${
+                                      step.imageUrl
+                                        ? 'bg-frf-forest text-frf-cream'
+                                        : 'bg-white/90 text-frf-forest/80'
+                                    }`}
+                                  >
+                                    {step.imageUrl ? 'Custom' : 'Auto'}
+                                  </span>
+                                </>
                               ) : (
                                 <div className="flex h-full flex-col items-center justify-center p-2 text-center text-[10px] text-frf-forest/55">
                                   <ImageIcon className="mb-1 h-4 w-4 text-frf-forest/35" />
@@ -1395,7 +1417,8 @@ export function ProductEditorWorkspace({
                         )}
                       </div>
                     );
-                  })}
+                  });
+                  })()}
                 </div>
               </details>
             </div>
