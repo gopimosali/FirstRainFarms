@@ -41,7 +41,6 @@ const envSchema = z.object({
   EXPORT_LUT_NUMBER: z.string().optional(),
   INNGEST_EVENT_KEY: z.string().optional(),
   INNGEST_SIGNING_KEY: z.string().optional(),
-  CATALOG_SAMPLE_FALLBACK: z.enum(['0', '1']).optional(),
   AUTH_DEV_OTP_LOG: z.enum(['0', '1']).optional(),
 });
 

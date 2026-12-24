@@ -4,7 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowRight, SlidersHorizontal } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { type StorefrontProduct } from '@/lib/catalog/sample-catalog';
+import { type StorefrontProduct } from '@/lib/catalog/types';
 import { ProductCard } from './product-card';
 
 type SortKey = 'featured' | 'price_asc' | 'price_desc';
@@ -30,7 +30,7 @@ export function HomeMarketShelf({ products }: { products: StorefrontProduct[] })
         byCategory.set(p.categorySlug, {
           key: p.categorySlug,
           label: p.categoryName,
-          thumb: p.imageUrls[0] ?? '/brand/banners/hero-banner.webp',
+          thumb: p.imageUrls[0] ?? 'https://cdn.firstrainfarms.com/banners/hero-banner.webp',
           count: 1,
         });
       }
@@ -40,7 +40,7 @@ export function HomeMarketShelf({ products }: { products: StorefrontProduct[] })
       {
         key: 'all',
         label: 'All Harvests',
-        thumb: products[0]?.imageUrls[0] ?? '/brand/banners/hero-banner.webp',
+        thumb: products[0]?.imageUrls[0] ?? 'https://cdn.firstrainfarms.com/banners/hero-banner.webp',
         count: products.length,
       },
       ...Array.from(byCategory.values()),
@@ -52,7 +52,7 @@ export function HomeMarketShelf({ products }: { products: StorefrontProduct[] })
       list.push({
         key: 'export',
         label: 'Export Ready',
-        thumb: firstExport?.imageUrls[0] ?? '/brand/banners/hero-banner.webp',
+        thumb: firstExport?.imageUrls[0] ?? 'https://cdn.firstrainfarms.com/banners/hero-banner.webp',
         count: exportCount,
       });
     }

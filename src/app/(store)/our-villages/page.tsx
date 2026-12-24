@@ -37,7 +37,7 @@ export const metadata: Metadata = {
     title: 'Our Villages — First Rain Farms',
     description:
       'Every village has a story. Explore traditional Indian food practices, farming communities, and transparent batch traceability.',
-    images: [{ url: '/brand/story/village-monsoon-clouds.webp', width: 1344, height: 756 }],
+    images: [{ url: 'https://cdn.firstrainfarms.com/story/village-monsoon-clouds.webp', width: 1344, height: 756 }],
   },
 };
 
@@ -77,7 +77,7 @@ const PILLAR_EDITORIALS = [
       'From slow-simmered cow ghee and wood-pressed cooking oils to sun-cured pickles and aromatic spice podis, these are the foundational flavours Indian families trust every day — made slowly with time-honoured care.',
     regionConnection:
       'Shaped by regional climates: sunny plains ideal for drying spices and pickles, alongside pastoral households preserving time-honoured dairy craft.',
-    image: '/brand/banners/category-ghee-oils-spices.webp',
+    image: 'https://cdn.firstrainfarms.com/banners/category-ghee-oils-spices.webp',
     imageAlt:
       'Cloth-tied jar of golden cow ghee, cold-pressed oil bottle, and terracotta bowls of turmeric and red chillies',
     categorySlugs: [
@@ -96,7 +96,7 @@ const PILLAR_EDITORIALS = [
       'Hardy dryland millets, stone-milled flours, native pulses, and fresh seasonal farm produce belong to specific months of the Indian agricultural calendar. We celebrate harvests when they are naturally abundant.',
     regionConnection:
       'Rain-fed red and black soils across South and Central India sustain resilient millets, grains, and seasonal orchards with rich natural character.',
-    image: '/brand/banners/category-millets-produce-pickles.webp',
+    image: 'https://cdn.firstrainfarms.com/banners/category-millets-produce-pickles.webp',
     imageAlt:
       'Terracotta bowls of unpolished millets, woven basket of fresh village vegetables, raw mangoes, and homemade pickle',
     categorySlugs: [
@@ -115,7 +115,7 @@ const PILLAR_EDITORIALS = [
       'Shade-dried moringa and herbal leaf powders, natural sweeteners like palm jaggery and honey, wholesome seeds, and farm-grown infusions bring pure nourishment straight from plant and grove to your pantry.',
     regionConnection:
       'Grown in sunlit homesteads, forest edges, and shaded groves where careful drying preserves natural green pigment, sweetness, and aroma.',
-    image: '/brand/story/nature-goodness-harvest.webp',
+    image: 'https://cdn.firstrainfarms.com/story/nature-goodness-harvest.webp',
     imageAlt:
       'Clay bowl of vibrant green moringa leaf powder with fresh drumstick leaves, glass jar of amber honey, palm jaggery, and sesame seeds on handloom cotton',
     categorySlugs: [
@@ -267,7 +267,7 @@ export default async function OurVillagesPage() {
       <header className="relative overflow-hidden bg-frf-forest-deep text-frf-cream">
         <div className="relative min-h-[76vh] w-full sm:min-h-[82vh] lg:min-h-[86vh]">
           <Image
-            src="/brand/story/village-monsoon-clouds.webp"
+            src="https://cdn.firstrainfarms.com/story/village-monsoon-clouds.webp"
             alt="Layered monsoon rain clouds gathering over sunlit Indian village farmland, wet terracotta soil furrows, coconut palms, and a tiled village home"
             fill
             priority
@@ -331,7 +331,7 @@ export default async function OurVillagesPage() {
               <figure className="overflow-hidden rounded-3xl border border-frf-forest/10 bg-white shadow-xs">
                 <div className="relative aspect-[4/3] w-full">
                   <Image
-                    src="/brand/story/village-bullock-cart-sunrise.webp"
+                    src="https://cdn.firstrainfarms.com/story/village-bullock-cart-sunrise.webp"
                     alt="Misty sunrise along a red-earth Indian village road flanked by green paddy fields, coconut palms, an old banyan tree, and a wooden bullock cart carrying harvest sacks"
                     fill
                     sizes="(max-width: 1024px) 100vw, 48vw"
@@ -525,7 +525,7 @@ export default async function OurVillagesPage() {
                 <figure className="overflow-hidden rounded-3xl border border-frf-forest/10 bg-white shadow-sm">
                   <div className="relative aspect-[4/3] w-full">
                     <Image
-                      src="/brand/story/traditional-craft-preparation.webp"
+                      src="https://cdn.firstrainfarms.com/story/traditional-craft-preparation.webp"
                       alt="Hands spreading boiled whole turmeric rhizomes and sun-dried red chillies on a woven bamboo mat beside a traditional grinding stone and clay pots"
                       fill
                       sizes="(max-width: 1024px) 100vw, 40vw"

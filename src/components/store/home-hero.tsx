@@ -69,7 +69,7 @@ export function HomeHero() {
           <div className="order-1 lg:order-2 lg:col-span-6">
             <div className="relative aspect-[16/10] w-full overflow-hidden rounded-xl border border-frf-forest/10 bg-white shadow-sm">
               <Image
-                src="/brand/banners/hero-banner.webp"
+                src="https://cdn.firstrainfarms.com/banners/hero-banner.webp"
                 alt="First Rain Farms Cow Ghee, Cold-Pressed Groundnut Oil, Turmeric Powder, Millets, and Fresh Mangoes"
                 fill
                 priority

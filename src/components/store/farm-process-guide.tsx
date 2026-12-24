@@ -262,7 +262,7 @@ export function FarmProcessGuide({ liveBatches }: { liveBatches: LiveBatchRow[] 
               <div className="flex items-start gap-4">
                 <div className="relative hidden h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-frf-forest/10 sm:block">
                   <Image
-                    src="/brand/banners/about-us-banner.webp"
+                    src="https://cdn.firstrainfarms.com/banners/about-us-banner.webp"
                     alt="First Rain Farms village farmland"
                     fill
                     sizes="80px"

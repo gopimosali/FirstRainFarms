@@ -4,7 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { Check, Globe, MapPin, QrCode, ShoppingBag, Star } from 'lucide-react';
 import { useState } from 'react';
-import { type StorefrontProduct } from '@/lib/catalog/sample-catalog';
+import { type StorefrontProduct } from '@/lib/catalog/types';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
 import { useDeliveryContextStore } from '@/stores/delivery-context-store';
@@ -58,7 +58,7 @@ export function ProductCard({
           className="relative aspect-square w-full shrink-0 overflow-hidden rounded-lg border border-stone-100 bg-white sm:w-32"
         >
           <Image
-            src={selectedVariant.imageUrl ?? product.imageUrls[0] ?? '/brand/banners/hero-banner.webp'}
+            src={selectedVariant.imageUrl ?? product.imageUrls[0] ?? 'https://cdn.firstrainfarms.com/banners/hero-banner.webp'}
             alt={product.title}
             fill
             quality={90}
@@ -181,7 +181,7 @@ export function ProductCard({
         className="relative block aspect-square overflow-hidden border-b border-stone-100 bg-white"
       >
         <Image
-          src={selectedVariant.imageUrl ?? product.imageUrls[0] ?? '/brand/banners/hero-banner.webp'}
+          src={selectedVariant.imageUrl ?? product.imageUrls[0] ?? 'https://cdn.firstrainfarms.com/banners/hero-banner.webp'}
           alt={product.title}
           fill
           quality={90}

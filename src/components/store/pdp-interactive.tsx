@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { parseAsString, useQueryState } from 'nuqs';
 import { useState } from 'react';
-import { type StorefrontProduct } from '@/lib/catalog/sample-catalog';
+import { type StorefrontProduct } from '@/lib/catalog/types';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
 import { useDeliveryContextStore } from '@/stores/delivery-context-store';

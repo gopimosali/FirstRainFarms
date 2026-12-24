@@ -17,7 +17,7 @@ import {
   useQueryStates,
 } from 'nuqs';
 import { useEffect, useState } from 'react';
-import { type StorefrontProduct } from '@/lib/catalog/sample-catalog';
+import { type StorefrontProduct } from '@/lib/catalog/types';
 import {
   PACKAGING_TYPE_VALUES,
   SHIPPING_TYPE_VALUES,

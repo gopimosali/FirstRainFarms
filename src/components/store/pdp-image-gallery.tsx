@@ -4,7 +4,7 @@ import { Check, ChevronLeft, ChevronRight, Share, X, ZoomIn, ZoomOut } from 'luc
 import Image from 'next/image';
 import { parseAsString, useQueryState } from 'nuqs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { type StorefrontProduct } from '@/lib/catalog/sample-catalog';
+import { type StorefrontProduct } from '@/lib/catalog/types';
 
 interface PdpImageGalleryProps {
   product: StorefrontProduct;
@@ -42,7 +42,7 @@ export function PdpImageGallery({ product }: PdpImageGalleryProps) {
 
     if (list.length === 0) {
       list.push({
-        url: '/brand/banners/category-ghee-oils-spices.webp',
+        url: 'https://cdn.firstrainfarms.com/banners/category-ghee-oils-spices.webp',
         label: product.title,
       });
     }

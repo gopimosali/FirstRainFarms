@@ -1,4 +1,5 @@
 import { getAllApprovedProducts } from '@/lib/catalog/queries';
+import type { StorefrontProduct } from '@/lib/catalog/types';
 import { stripMarkdownToPlainText } from '@/lib/security/safe-json';
 
 function escapeXml(value: string): string {
@@ -10,12 +11,15 @@ function escapeXml(value: string): string {
     .replace(/'/g, '&apos;');
 }
 
-export async function buildCommerceCatalogXml(feedTitle: string): Promise<string> {
+export async function buildCommerceCatalogXml(
+  feedTitle: string,
+  productsOverride?: StorefrontProduct[],
+): Promise<string> {
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL ?? 'https://FirstRainFarms.com').replace(
     /\/$/,
     '',
   );
-  const products = await getAllApprovedProducts();
+  const products = productsOverride ?? (await getAllApprovedProducts());
 
   const itemsXml: string[] = [];
 

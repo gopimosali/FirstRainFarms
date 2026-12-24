@@ -27,7 +27,7 @@ const STAGES: JourneyStage[] = [
       'Every traditional Indian crop belongs to a soil and a season. From monsoon-fed millets to winter turmeric rhizomes and summer raw mangoes, the rhythm of nature sets the harvest.',
     whyItMatters:
       'Crops harvested in their natural season carry deeper aroma, richer colour, and true farm-fresh flavour.',
-    image: '/brand/story/village-monsoon-clouds.webp',
+    image: 'https://cdn.firstrainfarms.com/story/village-monsoon-clouds.webp',
     imageAlt: 'First monsoon rain falling from layered clouds over Indian village farmland and wet terracotta soil',
     caption: 'Natural rain-fed and seasonal growing cycles set the pace of every harvest.',
     icon: Sun,
@@ -41,7 +41,7 @@ const STAGES: JourneyStage[] = [
       'We source directly from verified village farming families and local makers. Every harvest is kept pure and tracked by its exact village and harvest date.',
     whyItMatters:
       'Single-origin harvests preserve natural quality and let every jar carry the true story of where it grew.',
-    image: '/brand/story/village-lane-harvest.webp',
+    image: 'https://cdn.firstrainfarms.com/story/village-lane-harvest.webp',
     imageAlt:
       'Old Indian village veranda houses under neem trees with a wooden cart of woven harvest baskets and villagers walking toward green fields',
     caption: 'Direct village partnerships bring farmers and families closer together.',
@@ -56,7 +56,7 @@ const STAGES: JourneyStage[] = [
       'Good food takes patience. Culturing whole milk into curd before churning ghee, pressing oilseeds slowly at gentle temperatures, sun-curing whole spices on woven mats, and stone-milling grains bring out natural flavour.',
     whyItMatters:
       'Low-heat, small-batch preparation keeps delicate natural oils, rich aroma, and authentic texture alive.',
-    image: '/brand/story/traditional-craft-preparation.webp',
+    image: 'https://cdn.firstrainfarms.com/story/traditional-craft-preparation.webp',
     imageAlt: 'Weathered hands spreading sun-dried turmeric and red chillies on a woven bamboo mat',
     caption: 'Sun-drying, wooden pressing, and slow churning honour generations of food wisdom.',
     icon: Flame,
@@ -70,7 +70,7 @@ const STAGES: JourneyStage[] = [
       'Every batch is inspected for cleanliness, aroma, and active FSSAI compliance before it is packed in glass jars or moisture-safe pouches. Each pack receives a unique batch code recording its origin, harvest window, and best-before date.',
     whyItMatters:
       'Every family receives food from a fresh, recent harvest run — carefully dated and traceable from the moment it is sealed.',
-    image: '/brand/banners/category-ghee-oils-spices.webp',
+    image: 'https://cdn.firstrainfarms.com/banners/category-ghee-oils-spices.webp',
     imageAlt: 'Cloth-tied glass jar of golden ghee, cold-pressed oil bottle, and terracotta bowls of spices',
     caption: 'Every pack records when it was harvested and packed — scannable in seconds.',
     icon: PackageCheck,
@@ -84,7 +84,7 @@ const STAGES: JourneyStage[] = [
       'Glass jars are wrapped in protective eco-cushioning for pan-India shipping, while international orders are freshly packed and consolidated every Friday for families in the US, UK, Canada, UAE, and Singapore.',
     whyItMatters:
       'Village harvests reach your dining table intact and fragrant — backed by our 48-hour replacement or refund promise for complete peace of mind.',
-    image: '/brand/banners/category-millets-produce-pickles.webp',
+    image: 'https://cdn.firstrainfarms.com/banners/category-millets-produce-pickles.webp',
     imageAlt: 'Unpolished millets, fresh produce, mangoes, and a sealed jar of traditional village pickle',
     caption: 'Thoughtful packing bridges Indian village homes with families across the world.',
     icon: HeartHandshake,

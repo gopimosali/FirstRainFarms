@@ -289,7 +289,7 @@ export default function LoginPage() {
 
             <div className="relative mt-6 aspect-[16/9] w-full overflow-hidden rounded-2xl border border-stone-300/60 bg-white shadow-xs">
               <Image
-                src="/brand/banners/about-us-banner.webp"
+                src="https://cdn.firstrainfarms.com/banners/about-us-banner.webp"
                 alt="First Rain Farms village farmland"
                 fill
                 sizes="420px"

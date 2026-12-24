@@ -175,7 +175,8 @@ export async function promoteQuarantineObjectToPublic(input: {
 
   const sha256Hex = crypto.createHash('sha256').update(bytes).digest('hex');
   const ext = MIME_TO_EXT[input.expectedMime.toLowerCase()] ?? 'bin';
-  const publicKey = `${input.purpose}/${crypto.randomUUID()}.${ext}`;
+  const publicPrefix = input.purpose === 'product_photo' ? 'products' : input.purpose;
+  const publicKey = `${publicPrefix}/${crypto.randomUUID()}.${ext}`;
 
   await r2.send(
     new CopyObjectCommand({
@@ -183,6 +184,7 @@ export async function promoteQuarantineObjectToPublic(input: {
       CopySource: `${privateBucket}/${input.quarantineKey}`,
       Key: publicKey,
       ContentType: input.expectedMime,
+      CacheControl: 'public, max-age=31536000, immutable',
       MetadataDirective: 'REPLACE',
     }),
   );

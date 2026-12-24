@@ -7,12 +7,10 @@ import { getPlatformComplianceSettingsUncached } from '@/lib/settings/storefront
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 import { resolveProductFssaiLicenseNo } from '@/lib/vendors/fssai';
 import {
-  CORE_CATEGORIES,
-  SAMPLE_PRODUCTS,
   type StorefrontBatch,
   type StorefrontProduct,
   type StorefrontVariant,
-} from './sample-catalog';
+} from './types';
 
 export interface CatalogFilterInput {
   category_slug?: string | null;
@@ -49,12 +47,6 @@ function expandSearchQuery(raw: string): string {
 
 function hasDatabaseConfigured(): boolean {
   return Boolean(process.env.DATABASE_URL && process.env.DATABASE_URL.startsWith('postgres'));
-}
-
-function isSampleFallbackPermitted(): boolean {
-  if (process.env.CATALOG_SAMPLE_FALLBACK === '1') return true;
-  // S4: NEVER serve sample products silently in production runtime
-  return !isProdRuntime();
 }
 
 async function fetchProductsFromDbRaw(options?: {
@@ -275,46 +267,28 @@ const getCachedAllApprovedProducts = unstable_cache(
 
 export async function getAllApprovedProducts(): Promise<StorefrontProduct[]> {
   if (!hasDatabaseConfigured()) {
-    if (isSampleFallbackPermitted()) return SAMPLE_PRODUCTS;
-    throw new Error('CATALOG_DATABASE_UNCONFIGURED');
+    if (isProdRuntime()) throw new Error('CATALOG_DATABASE_UNCONFIGURED');
+    return [];
   }
   try {
     return await refreshMadeToOrderAvailability(await getCachedAllApprovedProducts());
   } catch (err) {
-    if (isSampleFallbackPermitted()) {
-      return SAMPLE_PRODUCTS;
-    }
-    throw err;
+    if (isProdRuntime()) throw err;
+    return [];
   }
 }
 
-export async function queryCatalogProducts(
+export function filterCatalogProducts(
+  base: StorefrontProduct[],
   filters: CatalogFilterInput,
-): Promise<StorefrontProduct[]> {
-  let base: StorefrontProduct[];
-  if (hasDatabaseConfigured() && (filters.search_query?.trim() || (filters.category_slug && filters.category_slug !== 'all'))) {
-    try {
-      base = await fetchProductsFromDbRaw({
-        searchQuery: filters.search_query,
-        categorySlug: filters.category_slug,
-      });
-    } catch (err) {
-      if (!isSampleFallbackPermitted()) throw err;
-      base = SAMPLE_PRODUCTS;
-    }
-  } else {
-    base = await getAllApprovedProducts();
-  }
-  if (hasDatabaseConfigured() && (filters.search_query?.trim() || (filters.category_slug && filters.category_slug !== 'all'))) {
-    base = await refreshMadeToOrderAvailability(base);
-  }
-
+  options?: { filterSearchInMemory?: boolean },
+): StorefrontProduct[] {
   let list = base.filter((p) => {
     if (p.variants.length === 0) return false;
     if (filters.category_slug && filters.category_slug !== 'all' && p.categorySlug !== filters.category_slug) {
       return false;
     }
-    if (filters.search_query && filters.search_query.trim().length > 0 && !hasDatabaseConfigured()) {
+    if (filters.search_query && filters.search_query.trim().length > 0 && options?.filterSearchInMemory) {
       const q = expandSearchQuery(filters.search_query);
       const hay = `${p.title} ${p.subtitle} ${p.ingredients} ${p.villageOrigin} ${p.categoryName}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -377,6 +351,32 @@ export async function queryCatalogProducts(
   return list;
 }
 
+export async function queryCatalogProducts(
+  filters: CatalogFilterInput,
+): Promise<StorefrontProduct[]> {
+  let base: StorefrontProduct[];
+  if (hasDatabaseConfigured() && (filters.search_query?.trim() || (filters.category_slug && filters.category_slug !== 'all'))) {
+    try {
+      base = await fetchProductsFromDbRaw({
+        searchQuery: filters.search_query,
+        categorySlug: filters.category_slug,
+      });
+    } catch (err) {
+      if (isProdRuntime()) throw err;
+      base = [];
+    }
+  } else {
+    base = await getAllApprovedProducts();
+  }
+  if (hasDatabaseConfigured() && (filters.search_query?.trim() || (filters.category_slug && filters.category_slug !== 'all'))) {
+    base = await refreshMadeToOrderAvailability(base);
+  }
+
+  return filterCatalogProducts(base, filters, {
+    filterSearchInMemory: !hasDatabaseConfigured(),
+  });
+}
+
 export async function getProductBySlug(slug: string): Promise<StorefrontProduct | null> {
   const all = await getAllApprovedProducts();
   return all.find((p) => p.slug === slug) ?? null;
@@ -390,15 +390,6 @@ export async function getBatchTraceabilityByCode(batchCode: string): Promise<{
   const code = batchCode.trim().toUpperCase();
 
   if (!hasDatabaseConfigured()) {
-    if (!isSampleFallbackPermitted()) return null;
-    for (const product of SAMPLE_PRODUCTS) {
-      for (const variant of product.variants) {
-        const batch = variant.batches.find((b) => b.batchCode.toUpperCase() === code);
-        if (batch) {
-          return { product, variant, batch };
-        }
-      }
-    }
     return null;
   }
 
@@ -479,7 +470,7 @@ const getCachedActiveCategories = unstable_cache(
       parentId: row.parentId,
       sortOrder: row.sortOrder,
       description: `Small-batch ${row.name.toLowerCase()} directly from verified Indian village producers.`,
-      banner: '/brand/banners/hero-banner.webp',
+      banner: 'https://cdn.firstrainfarms.com/banners/hero-banner.webp',
     }));
   },
   ['catalog-active-categories'],
@@ -488,17 +479,6 @@ const getCachedActiveCategories = unstable_cache(
 
 export async function getActiveCategories(): Promise<LiveStorefrontCategory[]> {
   if (!hasDatabaseConfigured()) {
-    if (isSampleFallbackPermitted()) {
-      return CORE_CATEGORIES.map((c, idx) => ({
-        id: c.slug,
-        slug: c.slug,
-        name: c.name,
-        parentId: null,
-        sortOrder: idx + 1,
-        description: c.description,
-        banner: c.banner,
-      }));
-    }
     return [];
   }
   try {
@@ -514,14 +494,9 @@ export async function getCategoryBySlug(slug: string) {
       slug: 'all',
       name: 'All Village Harvests',
       description: 'Every verified small-batch staple directly from Indian village producers.',
-      banner: '/brand/banners/hero-banner.webp',
+      banner: 'https://cdn.firstrainfarms.com/banners/hero-banner.webp',
     };
   }
   const categories = await getActiveCategories();
-  const match = categories.find((c) => c.slug === slug);
-  if (match) return match;
-  if (!hasDatabaseConfigured() && isSampleFallbackPermitted()) {
-    return CORE_CATEGORIES.find((c) => c.slug === slug) ?? null;
-  }
-  return null;
+  return categories.find((c) => c.slug === slug) ?? null;
 }

@@ -152,7 +152,7 @@ export function CartDrawer() {
                     <li key={item.variant_id} className="frf-paper-card flex gap-3 rounded-2xl p-3">
                       <div className="relative h-20 w-16 shrink-0 overflow-hidden rounded-xl bg-frf-cream-dark">
                         <Image
-                          src={item.image_url ?? '/brand/banners/category-ghee-oils-spices.webp'}
+                          src={item.image_url ?? 'https://cdn.firstrainfarms.com/banners/category-ghee-oils-spices.webp'}
                           alt={item.title}
                           fill
                           sizes="64px"

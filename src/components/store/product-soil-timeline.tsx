@@ -4,7 +4,7 @@ import { Flame, PackageCheck, Sprout, Sun, Truck } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
-import type { StorefrontProduct } from '@/lib/catalog/sample-catalog';
+import type { StorefrontProduct } from '@/lib/catalog/types';
 
 const PACKAGING_LABELS: Record<string, string> = {
   GLASS_JAR: 'protective glass jars',
@@ -42,23 +42,23 @@ export function buildProductSoilTimelineSteps(product: StorefrontProduct): Produ
   const isMilletOrGrain = cat.includes('millet') || cat.includes('grain');
   const isFreshOrProduce = isMadeToOrder || cat.includes('fresh') || cat.includes('produce');
   const defaultStage1Image = isMilletOrGrain
-    ? '/brand/story/village-bullock-cart-sunrise.webp'
-    : '/brand/story/village-monsoon-clouds.webp';
+    ? 'https://cdn.firstrainfarms.com/story/village-bullock-cart-sunrise.webp'
+    : 'https://cdn.firstrainfarms.com/story/village-monsoon-clouds.webp';
   const defaultStage2Image = isFreshOrProduce
-    ? '/brand/story/village-lane-harvest.webp'
+    ? 'https://cdn.firstrainfarms.com/story/village-lane-harvest.webp'
     : isMilletOrGrain
-      ? '/brand/story/nature-goodness-harvest.webp'
-      : '/brand/story/traditional-craft-preparation.webp';
+      ? 'https://cdn.firstrainfarms.com/story/nature-goodness-harvest.webp'
+      : 'https://cdn.firstrainfarms.com/story/traditional-craft-preparation.webp';
   const defaultStage3Image =
     product.imageUrls[0] ??
     (isFreshOrProduce
-      ? '/brand/banners/category-millets-produce-pickles.webp'
-      : '/brand/banners/category-ghee-oils-spices.webp');
+      ? 'https://cdn.firstrainfarms.com/banners/category-millets-produce-pickles.webp'
+      : 'https://cdn.firstrainfarms.com/banners/category-ghee-oils-spices.webp');
   const defaultStage4Image =
     product.imageUrls[1] ??
     (isFreshOrProduce || isMilletOrGrain || cat.includes('pickle')
-      ? '/brand/banners/category-millets-produce-pickles.webp'
-      : '/brand/banners/category-ghee-oils-spices.webp');
+      ? 'https://cdn.firstrainfarms.com/banners/category-millets-produce-pickles.webp'
+      : 'https://cdn.firstrainfarms.com/banners/category-ghee-oils-spices.webp');
 
   const defaults: ProductTimelineStage[] = isMadeToOrder
     ? [
