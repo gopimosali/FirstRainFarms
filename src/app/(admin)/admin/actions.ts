@@ -18,7 +18,7 @@ import {
 
 const approveProductSchema = z.object({
   product_id: z.string().uuid(),
-  next_status: z.enum(['APPROVED', 'REJECTED', 'ARCHIVED']),
+  next_status: z.enum(['DRAFT', 'APPROVED', 'REJECTED', 'ARCHIVED']),
 });
 
 export async function updateProductApprovalAction(formData: FormData) {
@@ -58,6 +58,9 @@ export async function updateProductApprovalAction(formData: FormData) {
   if (result.ok) {
     revalidateTag('catalog', 'max');
     revalidatePath('/admin/catalog');
+    revalidatePath('/admin/products');
+    revalidatePath(`/admin/products/${result.data.productId}`);
+    revalidatePath('/staff/approvals');
   }
 }
 

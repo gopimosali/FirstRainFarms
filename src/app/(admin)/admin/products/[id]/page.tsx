@@ -1,5 +1,5 @@
 import { asc, desc, eq, inArray } from 'drizzle-orm';
-import { ExternalLink, Pencil, Plus } from 'lucide-react';
+import { CheckCircle2, ExternalLink, Pencil, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import {
@@ -121,32 +121,78 @@ export default async function AdminProductDetailPage({
               Catalog Specifications &amp; Provenance
             </h2>
             {canApprove && (
-              <form action={updateProductApprovalAction} className="inline-flex gap-1.5">
+              <form action={updateProductApprovalAction} className="inline-flex flex-wrap items-center gap-1.5">
                 <input type="hidden" name="product_id" value={row.product.id} />
-                <button
-                  type="submit"
-                  name="next_status"
-                  value="APPROVED"
-                  className="rounded-md bg-frf-forest px-3 py-1 text-[11px] font-semibold text-frf-cream hover:bg-frf-terracotta"
-                >
-                  Approve &amp; Publish
-                </button>
-                <button
-                  type="submit"
-                  name="next_status"
-                  value="REJECTED"
-                  className="rounded-md border border-rose-300 bg-rose-50 px-3 py-1 text-[11px] font-semibold text-rose-800 hover:bg-rose-100"
-                >
-                  Reject
-                </button>
-                <button
-                  type="submit"
-                  name="next_status"
-                  value="ARCHIVED"
-                  className="rounded-md border border-frf-forest/20 px-3 py-1 text-[11px] font-semibold text-frf-forest hover:bg-frf-cream"
-                >
-                  Archive
-                </button>
+                {row.product.approvalStatus === 'APPROVED' ? (
+                  <>
+                    <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      Published &amp; Live
+                    </span>
+                    <button
+                      type="submit"
+                      name="next_status"
+                      value="DRAFT"
+                      className="rounded-md border border-frf-forest/20 bg-white px-3 py-1 text-[11px] font-semibold text-frf-forest hover:bg-frf-cream"
+                    >
+                      Unpublish to Draft
+                    </button>
+                    <button
+                      type="submit"
+                      name="next_status"
+                      value="ARCHIVED"
+                      className="rounded-md border border-frf-forest/20 bg-white px-3 py-1 text-[11px] font-semibold text-frf-forest/75 hover:bg-frf-cream"
+                    >
+                      Archive
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <button
+                      type="submit"
+                      name="next_status"
+                      value="APPROVED"
+                      className="rounded-md bg-frf-forest px-3 py-1 text-[11px] font-semibold text-frf-cream hover:bg-frf-terracotta"
+                    >
+                      {row.product.approvalStatus === 'ARCHIVED'
+                        ? 'Restore & Publish'
+                        : 'Approve & Publish'}
+                    </button>
+                    {row.product.approvalStatus === 'PENDING_REVIEW' && (
+                      <button
+                        type="submit"
+                        name="next_status"
+                        value="REJECTED"
+                        className="rounded-md border border-rose-300 bg-rose-50 px-3 py-1 text-[11px] font-semibold text-rose-800 hover:bg-rose-100"
+                      >
+                        Reject
+                      </button>
+                    )}
+                    {(row.product.approvalStatus === 'REJECTED' ||
+                      row.product.approvalStatus === 'ARCHIVED') && (
+                      <button
+                        type="submit"
+                        name="next_status"
+                        value="DRAFT"
+                        className="rounded-md border border-frf-forest/20 bg-white px-3 py-1 text-[11px] font-semibold text-frf-forest hover:bg-frf-cream"
+                      >
+                        {row.product.approvalStatus === 'ARCHIVED'
+                          ? 'Restore to Draft'
+                          : 'Move to Draft'}
+                      </button>
+                    )}
+                    {row.product.approvalStatus !== 'ARCHIVED' && (
+                      <button
+                        type="submit"
+                        name="next_status"
+                        value="ARCHIVED"
+                        className="rounded-md border border-frf-forest/20 px-3 py-1 text-[11px] font-semibold text-frf-forest hover:bg-frf-cream"
+                      >
+                        Archive
+                      </button>
+                    )}
+                  </>
+                )}
               </form>
             )}
           </div>
@@ -166,8 +212,8 @@ export default async function AdminProductDetailPage({
             <div>
               <dt className="text-[11px] text-frf-forest/55">Shelf Life &amp; Shipping Window</dt>
               <dd className="font-mono text-frf-forest">
-                {row.product.shelfLifeDays}d · Min Dom {row.product.minShippableDays}d · Intl{' '}
-                {row.product.minShippableDaysIntl}d
+                {row.product.shelfLifeDays}d · Min Dom {row.product.minShippableDays}d
+                {row.product.isExportEligible ? ` · Intl ${row.product.minShippableDaysIntl}d` : ''}
               </dd>
             </div>
             <div className="sm:col-span-2 lg:col-span-3">
