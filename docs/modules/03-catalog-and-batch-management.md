@@ -138,3 +138,15 @@ All catalog, variant, category, and media workflows use full-width dedicated pag
 - **Scheduled Harvest Drops:** When `preorder_opens_at` is set (evaluated in `Asia/Kolkata` IST), PDP displays a pre-order badge and `estimated_dispatch_date` so seasonal village harvests can be booked ahead of arrival.
 - **Vendor Status & Platform FSSAI Display:** Storefront queries and checkout validation filter out products belonging to vendors whose `status != 'ACTIVE'`. FSSAI is owned at the platform level by **First Rain Farms** (`storefront_settings.key = 'platform_compliance'` via `/admin/settings`), resolved in priority order via `resolveProductFssaiLicenseNo()` in `src/lib/vendors/fssai.ts`: `product.fssai_license_no` override → First Rain Farms platform FSSAI → optional `vendor.fssai_license_no` → hidden cleanly when not yet configured. Village farmers/groups are never blocked at checkout for lacking an individual FSSAI license.
 - **Batch Recall:** Flipping a batch to `RECALLED` immediately removes it from checkout allocation and lets Admin query all `order_items` matching `batch_code_snapshot` to notify affected customers via WhatsApp/email.
+
+---
+
+## 5. Product "From Soil to Kitchen" Timeline & Village Sourcing Model
+
+- **Product-Specific Timeline (`ProductSoilTimeline`):** Rendered on `/products/[slug]` (`src/components/store/product-soil-timeline.tsx`) with zero extra DB columns or client JS overhead, tailoring 4 steps automatically to each product:
+  - **Freshly picked to order (`is_made_to_order = true`):** `01 Village Farm` → `02 Picked to Order` (*"Freshly picked after you order"* — never kept in warehouse storage) → `03 Sorted & Packed` → `04 Fast Dispatch` (within `made_to_order_dispatch_days`).
+  - **Small-batch pantry (`is_made_to_order = false`):** `01 Village Origin` → `02 Village Craft` → `03 Batch-Dated` (live batch code, harvest date, and direct `/batch/[batchCode]` link) → `04 Safe Delivery`.
+- **Single-Origin Default (1 Product → 1 Village) & Future Multi-Village Path:**
+  - **Launch default:** Keep **1 product → 1 village/vendor** (`products.vendor_id`, `products.village_origin`, `products.state_origin`). Single-origin storytelling is clearer for shoppers and keeps per-vendor `vendor_orders` and payout ledgers unambiguous.
+  - **Distinct regional varieties:** When two villages produce different regional varieties or taste profiles, list them as separate single-origin products (supported today with zero schema changes).
+  - **Future multi-village staple failover (1 Product → Many Villages):** When scaling a shared staple that needs automatic failover between villages across seasons, move `vendor_id` and `village_origin` down to `product_batches` and `made_to_order_windows` (batch-level origin). FEFO will then fulfill automatically from whichever village has the freshest open lot, and `ProductSoilTimeline` + `/batch/[batchCode]` can display the active batch's exact village with no UI redesign.
