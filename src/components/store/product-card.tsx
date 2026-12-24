@@ -309,7 +309,7 @@ export function ProductCard({
             {isBlockedInCountry ? (
               `Not available in ${destinationCountry}`
             ) : availableQty <= 0 ? (
-            selectedVariant.isMadeToOrder ? 'Harvest Window Full' : 'Out of Stock'
+              selectedVariant.isMadeToOrder ? 'Currently Sold Out' : 'Out of Stock'
             ) : justAdded ? (
               <>
                 <Check className="h-4 w-4" /> Added to Cart
@@ -317,7 +317,7 @@ export function ProductCard({
             ) : (
               <>
                 <ShoppingBag className="h-4 w-4" />
-                {selectedVariant.isMadeToOrder ? 'Order to Harvest' : 'Add to Cart'}
+                {selectedVariant.isMadeToOrder ? 'Order Fresh' : 'Add to Cart'}
               </>
             )}
           </button>

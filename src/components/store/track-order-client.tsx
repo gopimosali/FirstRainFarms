@@ -303,7 +303,7 @@ export function TrackOrderClient() {
                 ) : (
                   <span className="text-right text-[11px] font-medium text-frf-terracotta">
                     {item.isMadeToOrder
-                      ? `Awaiting harvest${item.madeToOrderDispatchBy ? ` · dispatch by ${item.madeToOrderDispatchBy}` : ''}`
+                      ? `Freshly picked to order${item.madeToOrderDispatchBy ? ` · dispatches by ${item.madeToOrderDispatchBy}` : ''}`
                       : 'Batch not available'}
                   </span>
                 )}

@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import { MapPin, ShieldCheck } from 'lucide-react';
 import { PdpImageGallery } from '@/components/store/pdp-image-gallery';
 import { PdpInteractive } from '@/components/store/pdp-interactive';
+import { ProductSoilTimeline } from '@/components/store/product-soil-timeline';
 import { getProductBySlug } from '@/lib/catalog/queries';
 import { serializeJsonLd } from '@/lib/security/safe-json';
 
@@ -149,6 +150,8 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
           </div>
         </div>
       </div>
+
+      <ProductSoilTimeline product={product} />
     </div>
   );
 }

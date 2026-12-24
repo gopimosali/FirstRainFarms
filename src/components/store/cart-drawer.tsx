@@ -213,7 +213,7 @@ export function CartDrawer() {
                         </div>
                         {item.is_made_to_order && (
                           <p className="mt-2 text-[11px] font-medium text-frf-terracotta">
-                            Harvested after payment · dispatch within{' '}
+                            Freshly picked after you order · dispatches in{' '}
                             {item.made_to_order_dispatch_days ?? 2} days
                           </p>
                         )}

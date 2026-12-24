@@ -164,20 +164,6 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
                 Delivering in India {delivery_pincode ? `(${delivery_pincode})` : ''}
               </>
             )}
-            {selectedVariant.isMadeToOrder && (
-              <div className="mt-3 rounded-xl border border-frf-terracotta/20 bg-frf-cream/70 p-3 text-xs leading-relaxed text-frf-forest">
-                <p className="font-bold text-frf-terracotta">
-                  Harvested after your prepaid order
-                </p>
-                <p className="mt-1">
-                  Dispatch within {selectedVariant.madeToOrderDispatchDays ?? 2} days.{' '}
-                  {availableQty > 0
-                    ? `${availableQty} pack${availableQty === 1 ? '' : 's'} remain in this harvest window.`
-                    : 'The current harvest window is full.'}
-                  {' '}Capacity is held only after checkout payment succeeds.
-                </p>
-              </div>
-            )}
           </span>
 
           <select
@@ -199,6 +185,21 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
             <option value="AU">Australia (AUD)</option>
           </select>
         </div>
+
+        {selectedVariant.isMadeToOrder && (
+          <div className="mt-3 rounded-xl border border-frf-terracotta/20 bg-frf-cream/70 p-3 text-xs leading-relaxed text-frf-forest">
+            <p className="font-bold text-frf-terracotta">
+              Freshly picked after you order
+            </p>
+            <p className="mt-1">
+              Not kept in storage — picked fresh from the farm once your order is confirmed and
+              dispatched within {selectedVariant.madeToOrderDispatchDays ?? 2} days.{' '}
+              {availableQty > 0
+                ? `${availableQty} pack${availableQty === 1 ? '' : 's'} available right now.`
+                : 'Currently sold out for this round.'}
+            </p>
+          </div>
+        )}
 
         {isExport ? (
           isBlockedInCountry ? (
@@ -266,7 +267,7 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
             ? `Unavailable in ${destination_country_code}`
             : availableQty <= 0
               ? selectedVariant.isMadeToOrder
-                ? 'Harvest Window Full'
+                ? 'Currently Sold Out'
                 : 'Out of Stock'
               : `Add to Farm Basket · ${formatInrFromPaise(selectedVariant.salePricePaise)}`}
         </button>
@@ -336,7 +337,7 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
           {isBlockedInCountry
             ? 'Restricted'
             : selectedVariant.isMadeToOrder
-              ? 'Order to Harvest'
+              ? 'Order Fresh'
               : 'Add to Basket'}
         </button>
       </div>
