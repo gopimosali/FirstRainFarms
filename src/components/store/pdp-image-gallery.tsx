@@ -172,7 +172,7 @@ export function PdpImageGallery({ product }: PdpImageGalleryProps) {
                   aria-label={`View image ${idx + 1} of ${images.length}`}
                   onClick={() => selectByIndex(idx)}
                   onMouseEnter={() => selectByIndex(idx)}
-                  className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border bg-white p-1 transition-all ${
+                  className={`relative h-16 w-16 shrink-0 overflow-hidden rounded-xl border bg-frf-cream/40 transition-all ${
                     isSelected
                       ? 'border-frf-forest ring-2 ring-frf-forest/20'
                       : 'border-stone-200 hover:border-frf-terracotta/70'
@@ -183,7 +183,7 @@ export function PdpImageGallery({ product }: PdpImageGalleryProps) {
                     alt={img.label}
                     fill
                     sizes="64px"
-                    className="object-contain p-1"
+                    className="object-cover"
                   />
                 </button>
               );
@@ -236,7 +236,7 @@ export function PdpImageGallery({ product }: PdpImageGalleryProps) {
                   setLightboxOpen(true);
                 }
               }}
-              className="relative aspect-square w-full cursor-zoom-in overflow-hidden bg-white"
+              className="relative aspect-[5/4] w-full cursor-zoom-in overflow-hidden bg-frf-cream/30"
             >
               <Image
                 src={activeImage.url}
@@ -253,7 +253,7 @@ export function PdpImageGallery({ product }: PdpImageGalleryProps) {
                       }
                     : undefined
                 }
-                className="object-contain p-4 transition-transform duration-200 ease-out sm:p-6 motion-reduce:transform-none"
+                className="object-cover transition-transform duration-200 ease-out motion-reduce:transform-none"
               />
             </div>
 
