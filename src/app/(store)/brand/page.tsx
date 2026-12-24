@@ -18,6 +18,12 @@ import {
   CopySnippetButton,
   type BrandColorToken,
 } from '@/components/store/brand-kit-interactive';
+import { BrandQrKit, type BrandQrItem } from '@/components/store/brand-qr-kit';
+import {
+  buildWhatsAppLink,
+  DEFAULT_PAYMENT_SUPPORT_SETTINGS,
+  getPaymentSupportSettings,
+} from '@/lib/settings/storefront-settings';
 
 export const metadata: Metadata = {
   title: 'Brand Guidelines & Press Kit',
@@ -259,10 +265,56 @@ const SECTION_LINKS = [
   { href: '#colors', label: 'Color Palette' },
   { href: '#typography', label: 'Typography' },
   { href: '#gallery', label: 'Editorial Gallery' },
+  { href: '#qr-codes', label: 'QR Kit' },
   { href: '#voice', label: 'Voice & Rules' },
 ];
 
-export default function BrandPage() {
+export default async function BrandPage() {
+  const paymentSupport = await getPaymentSupportSettings();
+  const isDefaultWhatsApp =
+    paymentSupport.whatsapp_number.replace(/[^\d]/g, '') ===
+    DEFAULT_PAYMENT_SUPPORT_SETTINGS.whatsapp_number.replace(/[^\d]/g, '');
+  const whatsAppUrl = buildWhatsAppLink(
+    paymentSupport.whatsapp_number,
+    'Namaste First Rain Farms! I would like to explore your village harvests.',
+  );
+
+  const qrItems: BrandQrItem[] = [
+    {
+      id: 'website',
+      eyebrow: 'Primary Packaging QR',
+      name: 'FirstRainFarms.com',
+      url: 'https://firstrainfarms.com',
+      displayUrl: 'firstrainfarms.com',
+      filenameBase: 'firstrainfarms-website-qr',
+      usage:
+        'Best for jar labels, kraft pouches, visiting cards, farm standees, and offline signage introducing First Rain Farms.',
+    },
+    {
+      id: 'shop',
+      eyebrow: 'Reorder & Catalog QR',
+      name: 'Village Shop Catalog',
+      url: 'https://firstrainfarms.com/shop',
+      displayUrl: 'firstrainfarms.com/shop',
+      filenameBase: 'firstrainfarms-shop-qr',
+      usage:
+        'Ideal for parcel thank-you inserts, fridge magnets, and seasonal harvest flyers so families can reorder in one scan.',
+    },
+    {
+      id: 'whatsapp',
+      eyebrow: 'Customer Desk QR',
+      name: 'WhatsApp Farm Desk',
+      url: whatsAppUrl,
+      displayUrl: paymentSupport.whatsapp_number,
+      filenameBase: 'firstrainfarms-whatsapp-qr',
+      usage:
+        'Great for delivery box cards, bulk gifting brochures, and quick photo support directly on WhatsApp.',
+      note: isDefaultWhatsApp
+        ? 'Currently using the placeholder WhatsApp number. Update it in /admin/settings and this QR refreshes automatically.'
+        : undefined,
+    },
+  ];
+
   return (
     <div className="bg-frf-ivory text-frf-forest">
       {/* Editorial Hero */}
@@ -676,11 +728,33 @@ export default function BrandPage() {
           </div>
         </section>
 
-        {/* 6. Brand Voice, Visual Do's & Don'ts & Honest Claims */}
+        {/* 6. Print & Packaging QR Codes */}
+        <section
+          id="qr-codes"
+          className="scroll-mt-24 space-y-8 border-t border-frf-forest/10 pt-14"
+        >
+          <div className="max-w-2xl">
+            <p className="text-xs font-bold uppercase tracking-[0.22em] text-frf-terracotta">
+              06 · Print &amp; Packaging QR Codes
+            </p>
+            <h2 className="mt-2 font-heading text-2xl font-bold text-frf-forest sm:text-3xl">
+              Scannable Brand QR Kit
+            </h2>
+            <p className="mt-2 text-sm text-frf-forest/75">
+              Ready-to-print Deep Forest Green QR codes for kraft pouches, glass jar labels, parcel
+              thank-you cards, and village stall signage. Download high-res PNGs (with centered
+              emblem) or clean vector SVGs for printers.
+            </p>
+          </div>
+
+          <BrandQrKit items={qrItems} />
+        </section>
+
+        {/* 7. Brand Voice, Visual Do's & Don'ts & Honest Claims */}
         <section id="voice" className="scroll-mt-24 space-y-8 border-t border-frf-forest/10 pt-14">
           <div className="max-w-2xl">
             <p className="text-xs font-bold uppercase tracking-[0.22em] text-frf-terracotta">
-              06 · Voice, Copy &amp; Visual Guardrails
+              07 · Voice, Copy &amp; Visual Guardrails
             </p>
             <h2 className="mt-2 font-heading text-2xl font-bold text-frf-forest sm:text-3xl">
               How First Rain Farms Speaks &amp; Appears

@@ -1,6 +1,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { ShieldCheck, Sprout, Truck } from 'lucide-react';
+import { ArrowRight, ShieldCheck, Sprout, Truck } from 'lucide-react';
+import { BrandedQrGraphic } from '@/components/store/branded-qr';
 import { CartDrawer } from '@/components/store/cart-drawer';
 import { MobileBottomNav } from '@/components/store/mobile-bottom-nav';
 import { StoreHeader } from '@/components/store/store-header';
@@ -175,6 +176,31 @@ export default async function StoreLayout({ children }: { children: React.ReactN
                 </Link>
               </li>
             </ul>
+
+            <div className="mt-5 flex items-center gap-3.5 rounded-xl border border-frf-forest/12 bg-white/85 p-3 shadow-2xs">
+              <BrandedQrGraphic
+                value="https://firstrainfarms.com"
+                title="Scan to open FirstRainFarms.com"
+                background="white"
+                sizeClass="h-[74px] w-[74px]"
+                margin={2}
+              />
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-frf-forest">
+                  Scan &amp; Share
+                </p>
+                <p className="mt-0.5 text-[11px] leading-snug text-frf-forest/70">
+                  Open FirstRainFarms.com on your phone or share with family.
+                </p>
+                <Link
+                  href="/brand#qr-codes"
+                  className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-frf-terracotta hover:underline"
+                >
+                  Print QR Kit
+                  <ArrowRight className="h-3 w-3" />
+                </Link>
+              </div>
+            </div>
           </div>
         </div>
         <div className="border-t border-frf-forest/10 px-4 py-4">
