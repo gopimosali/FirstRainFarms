@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { Check, Globe, MapPin, QrCode, ShoppingBag, Star } from 'lucide-react';
+import { Check, Globe, MapPin, QrCode, ShoppingBag, Sprout, Star } from 'lucide-react';
 import { useState } from 'react';
 import { type StorefrontProduct } from '@/lib/catalog/types';
 import { formatInrFromPaise } from '@/lib/tax/gst';
@@ -55,21 +55,26 @@ export function ProductCard({
       <article className="group flex flex-col gap-4 overflow-hidden rounded-xl border border-frf-forest/10 bg-white p-3.5 shadow-[0_2px_8px_rgba(30,63,50,0.04)] transition-all hover:border-frf-forest/25 hover:shadow-md sm:flex-row sm:items-center sm:p-4">
         <Link
           href={`/products/${product.slug}?variant_sku=${encodeURIComponent(selectedVariant.sku)}`}
-          className="relative aspect-square w-full shrink-0 overflow-hidden rounded-lg border border-stone-100 bg-white sm:w-32"
+          className="relative aspect-[4/3] w-full shrink-0 overflow-hidden rounded-lg border border-frf-forest/10 bg-frf-cream/50 sm:w-40"
         >
           <Image
             src={selectedVariant.imageUrl ?? product.imageUrls[0] ?? 'https://cdn.firstrainfarms.com/banners/hero-banner.webp'}
             alt={product.title}
             fill
             quality={90}
-            sizes="140px"
-            className="object-contain p-2 transition-transform duration-500 group-hover:scale-[1.03]"
+            sizes="(max-width: 640px) 92vw, 180px"
+            className="object-cover object-center transition-transform duration-500 group-hover:scale-[1.03]"
           />
-          {savingsPct > 0 && (
-            <span className="absolute left-2 top-2 rounded-md bg-frf-terracotta px-1.5 py-0.5 text-[10px] font-bold text-white">
+          {savingsPct > 0 ? (
+            <span className="absolute left-2 top-2 rounded-md bg-frf-terracotta px-1.5 py-0.5 text-[10px] font-bold text-white shadow-xs">
               {savingsPct}% OFF
             </span>
-          )}
+          ) : selectedVariant.isMadeToOrder ? (
+            <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-md bg-frf-forest/90 px-2 py-0.5 text-[10px] font-semibold text-frf-cream shadow-xs backdrop-blur-xs">
+              <Sprout className="h-2.5 w-2.5 text-frf-ochre" />
+              Freshly Picked
+            </span>
+          ) : null}
         </Link>
 
         <div className="min-w-0 flex-1">
@@ -164,7 +169,8 @@ export function ProductCard({
               </>
             ) : (
               <>
-                <ShoppingBag className="h-3.5 w-3.5" /> Add to Cart
+                <ShoppingBag className="h-3.5 w-3.5" />{' '}
+                {selectedVariant.isMadeToOrder ? 'Order Fresh' : 'Add to Cart'}
               </>
             )}
           </button>
@@ -175,10 +181,10 @@ export function ProductCard({
 
   return (
     <article className="group flex flex-col overflow-hidden rounded-xl border border-frf-forest/10 bg-white shadow-[0_2px_8px_rgba(30,63,50,0.04)] transition-all duration-200 hover:border-frf-forest/25 hover:shadow-[0_10px_24px_rgba(30,63,50,0.09)]">
-      {/* Bright Clean Studio Product Image */}
+      {/* Full-Bleed Editorial 4:3 Product Image */}
       <Link
         href={`/products/${product.slug}?variant_sku=${encodeURIComponent(selectedVariant.sku)}`}
-        className="relative block aspect-square overflow-hidden border-b border-stone-100 bg-white"
+        className="relative block aspect-[4/3] overflow-hidden border-b border-frf-forest/8 bg-frf-cream/50"
       >
         <Image
           src={selectedVariant.imageUrl ?? product.imageUrls[0] ?? 'https://cdn.firstrainfarms.com/banners/hero-banner.webp'}
@@ -186,7 +192,7 @@ export function ProductCard({
           fill
           quality={90}
           sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 24vw"
-          className="object-contain p-3 transition-transform duration-500 ease-out group-hover:scale-[1.04]"
+          className="object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.04]"
         />
 
         {/* Top E-Commerce Conversion Badges */}
@@ -198,6 +204,11 @@ export function ProductCard({
           ) : savingsPct > 0 ? (
             <span className="rounded-md bg-frf-terracotta px-2 py-1 text-[11px] font-bold text-white shadow-xs">
               {savingsPct}% OFF
+            </span>
+          ) : selectedVariant.isMadeToOrder ? (
+            <span className="inline-flex items-center gap-1 rounded-md bg-frf-forest/90 px-2 py-1 text-[10px] font-semibold text-frf-cream shadow-xs backdrop-blur-xs">
+              <Sprout className="h-3 w-3 text-frf-ochre" />
+              Freshly Picked
             </span>
           ) : (
             <span />
