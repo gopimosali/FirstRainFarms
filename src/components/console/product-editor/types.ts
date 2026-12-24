@@ -125,16 +125,28 @@ export function slugifyProductName(title: string): string {
     .slice(0, 120);
 }
 
-export function generateSkuFromParts(title: string, label: string): string {
-  const prefix = title
+export function generateSkuFromParts(
+  title: string,
+  label: string,
+  originOrVendor?: string,
+): string {
+  const prefix =
+    title
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '')
+      .slice(0, 6) || 'PROD';
+  const suffix =
+    label
+      .toUpperCase()
+      .replace(/[^A-Z0-9]+/g, '')
+      .slice(0, 6) || 'STD';
+  const originSegment = (originOrVendor ?? '').split(',')[0] ?? '';
+  const originCode = originSegment
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, '')
-    .slice(0, 6) || 'PROD';
-  const suffix = label
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, '')
-    .slice(0, 6) || 'STD';
-  return `FRF-${prefix}-${suffix}`;
+    .slice(0, 4);
+
+  return originCode ? `FRF-${originCode}-${prefix}-${suffix}` : `FRF-${prefix}-${suffix}`;
 }
 
 /**

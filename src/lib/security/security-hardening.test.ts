@@ -276,6 +276,12 @@ describe('Principal Security Review Regression Suite', () => {
     it('generates clean product slugs, SKUs, and Cartesian variation combinations', () => {
       expect(slugifyProductName('A2 Bilona Cow Ghee (500 ml)')).toBe('a2-bilona-cow-ghee-500-ml');
       expect(generateSkuFromParts('Salem Turmeric', '250g Pouch')).toBe('FRF-SALEMT-250GPO');
+      expect(generateSkuFromParts('Drumsticks', '500g Kraft Pack', 'Ambaripet')).toBe(
+        'FRF-AMBA-DRUMST-500GKR',
+      );
+      expect(generateSkuFromParts('Drumsticks', '500g Kraft Pack', 'Tenali, Guntur')).toBe(
+        'FRF-TENA-DRUMST-500GKR',
+      );
       expect(
         generateVariationCombinations([
           { name: 'Size', values: ['250g', '500g'] },

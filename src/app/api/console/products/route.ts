@@ -212,22 +212,47 @@ export async function POST(request: Request) {
 
       if (!vendor) throw new Error('VENDOR_NOT_FOUND: Selected village producer does not exist.');
 
+      const effectiveVillage = isVendor ? vendor.village : input.village_origin;
+      const effectiveState = isVendor ? vendor.state : input.state_origin;
+
       const rawSlug = (input.slug || input.title)
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '')
         .slice(0, 120);
 
-      // Ensure unique slug gracefully
+      // Ensure unique slug gracefully — prefer village-qualified slug (e.g. drumsticks-tenali) on collision
       const [existingSlug] = await tx
         .select({ id: schema.products.id })
         .from(schema.products)
         .where(eq(schema.products.slug, rawSlug))
         .limit(1);
 
-      const finalSlug = existingSlug
-        ? `${rawSlug}-${Date.now().toString(36).slice(-4)}`
-        : rawSlug;
+      let finalSlug = rawSlug;
+      if (existingSlug) {
+        const villageSlug = (effectiveVillage.split(',')[0] ?? '')
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, '-')
+          .replace(/^-|-$/g, '')
+          .slice(0, 40);
+        const villageCandidate =
+          villageSlug && !rawSlug.endsWith(`-${villageSlug}`)
+            ? `${rawSlug}-${villageSlug}`.slice(0, 140)
+            : '';
+
+        if (villageCandidate) {
+          const [existingVillageSlug] = await tx
+            .select({ id: schema.products.id })
+            .from(schema.products)
+            .where(eq(schema.products.slug, villageCandidate))
+            .limit(1);
+          finalSlug = existingVillageSlug
+            ? `${villageCandidate}-${Date.now().toString(36).slice(-4)}`.slice(0, 150)
+            : villageCandidate;
+        } else {
+          finalSlug = `${rawSlug}-${Date.now().toString(36).slice(-4)}`.slice(0, 150);
+        }
+      }
 
       const [product] = await tx
         .insert(schema.products)
@@ -246,8 +271,8 @@ export async function POST(request: Request) {
           isExportEligible: input.is_export_eligible,
           restrictedCountryCodes: input.restricted_country_codes.map((c) => c.toUpperCase()),
           exportHsCode: input.export_hs_code || null,
-          villageOrigin: isVendor ? vendor.village : input.village_origin,
-          stateOrigin: isVendor ? vendor.state : input.state_origin,
+          villageOrigin: effectiveVillage,
+          stateOrigin: effectiveState,
           fssaiLicenseNo: vendor.fssaiLicenseNo,
           imageUrlsJson: input.image_urls,
           journeyStepsJson: normalizeJourneySteps(input.journey_steps),

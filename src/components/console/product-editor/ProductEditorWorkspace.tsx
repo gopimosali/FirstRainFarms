@@ -187,6 +187,12 @@ export function ProductEditorWorkspace({
     if (successBanner) setSuccessBanner(null);
   }
 
+  const skuOriginHint =
+    villageOrigin.trim() ||
+    vendors.find((v) => v.id === vendorId)?.name ||
+    vendorDisplayName ||
+    '';
+
   function handleTitleChange(nextTitle: string) {
     setTitle(nextTitle);
     markDirty();
@@ -194,7 +200,9 @@ export function ProductEditorWorkspace({
       setSlug(slugifyProductName(nextTitle));
     }
     if (mode === 'create' && !hasVariations && variants[0] && !variants[0].sku) {
-      updatePrimaryVariant({ sku: generateSkuFromParts(nextTitle, variants[0].label) });
+      updatePrimaryVariant({
+        sku: generateSkuFromParts(nextTitle, variants[0].label, skuOriginHint),
+      });
     }
   }
 
@@ -239,7 +247,7 @@ export function ProductEditorWorkspace({
         ...base,
         id: undefined,
         label: `Pack ${prev.length + 1}`,
-        sku: generateSkuFromParts(title || 'ITEM', `P${prev.length + 1}`),
+        sku: generateSkuFromParts(title || 'ITEM', `P${prev.length + 1}`, skuOriginHint),
         isMadeToOrder: base.isMadeToOrder,
         madeToOrderDispatchDays: base.madeToOrderDispatchDays,
         harvestWindowCapacity: base.isMadeToOrder ? '10' : '0',
@@ -270,7 +278,7 @@ export function ProductEditorWorkspace({
         ...base,
         id: undefined,
         label: combo,
-        sku: generateSkuFromParts(title || 'ITEM', combo),
+        sku: generateSkuFromParts(title || 'ITEM', combo, skuOriginHint),
         isMadeToOrder: base.isMadeToOrder,
         madeToOrderDispatchDays: base.madeToOrderDispatchDays,
         harvestWindowCapacity: base.isMadeToOrder ? '10' : '0',
@@ -1701,12 +1709,30 @@ export function ProductEditorWorkspace({
                             <label className="mb-0.5 block text-[10px] font-semibold text-frf-forest/70">
                               Product Code (SKU) *
                             </label>
-                            <input
-                              type="text"
-                              value={v.sku}
-                              onChange={(e) => updateVariant(idx, { sku: e.target.value })}
-                              className="h-9 w-full rounded-lg border border-frf-forest/20 px-2 font-mono uppercase"
-                            />
+                            <div className="flex gap-1">
+                              <input
+                                type="text"
+                                value={v.sku}
+                                onChange={(e) => updateVariant(idx, { sku: e.target.value })}
+                                className="h-9 min-w-0 flex-1 rounded-lg border border-frf-forest/20 px-2 font-mono uppercase"
+                              />
+                              <button
+                                type="button"
+                                title="Auto-generate village-scoped SKU"
+                                onClick={() =>
+                                  updateVariant(idx, {
+                                    sku: generateSkuFromParts(
+                                      title || 'ITEM',
+                                      v.label || `P${idx + 1}`,
+                                      skuOriginHint,
+                                    ),
+                                  })
+                                }
+                                className="h-9 shrink-0 rounded-lg border border-frf-forest/20 bg-frf-cream/60 px-2 text-[10px] font-semibold text-frf-forest hover:bg-frf-cream"
+                              >
+                                Auto
+                              </button>
+                            </div>
                           </div>
                           <div>
                             <label className="mb-0.5 block text-[10px] font-semibold text-frf-forest/70">
@@ -1864,55 +1890,112 @@ export function ProductEditorWorkspace({
                   )}
                 </div>
 
-                <div>
-                  <label className="mb-1 block font-semibold text-frf-forest">
-                    Product Code (SKU) *
-                  </label>
-                  <div className="flex gap-1.5">
-                    <input
-                      type="text"
-                      value={primaryVariant.sku}
-                      onChange={(e) => updatePrimaryVariant({ sku: e.target.value })}
-                      placeholder="e.g. FRF-GHEE-500ML"
-                      className={`h-10 flex-1 rounded-lg border px-3 font-mono uppercase ${
-                        fieldErrors['variants.0.sku']
-                          ? 'border-rose-500 bg-rose-50/40'
-                          : 'border-frf-forest/20'
-                      }`}
-                    />
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updatePrimaryVariant({
-                          sku: generateSkuFromParts(title || 'PROD', primaryVariant.label),
-                        })
-                      }
-                      className="h-10 rounded-lg border border-frf-forest/20 bg-frf-cream/60 px-3 font-semibold text-frf-forest hover:bg-frf-cream"
-                    >
-                      Auto
-                    </button>
+                {hasVariations ? (
+                  <div className="rounded-xl border border-frf-forest/15 bg-white p-4 sm:col-span-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-frf-forest">
+                          Pack Codes (SKUs) &amp; Stock Managed per Variation ({variants.length})
+                        </p>
+                        <p className="mt-0.5 text-frf-forest/65">
+                          Each pack size has its own unique village-scoped SKU (
+                          <code className="font-mono">FRF-VILLAGE-ITEM-PACK</code>) so codes never
+                          clash across producers.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveSection('variations')}
+                        className="inline-flex h-9 items-center gap-1 rounded-lg border border-frf-forest/20 bg-frf-cream/60 px-3 text-xs font-semibold text-frf-forest hover:border-frf-terracotta hover:text-frf-terracotta"
+                      >
+                        Edit SKUs in Options &amp; Variations →
+                      </button>
+                    </div>
+                    <div className="mt-3 divide-y divide-frf-forest/8 rounded-lg border border-frf-forest/10 bg-frf-cream/25">
+                      {variants.map((v, idx) => (
+                        <div
+                          key={v.id ?? `summary-${idx}`}
+                          className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                        >
+                          <span className="font-semibold text-frf-forest">
+                            {v.label || `Variation #${idx + 1}`}
+                          </span>
+                          <div className="flex items-center gap-3">
+                            <code className="rounded bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-frf-forest">
+                              {v.sku || 'SKU missing'}
+                            </code>
+                            <span className="text-[11px] text-frf-forest/65">
+                              {v.isMadeToOrder
+                                ? 'Made to order'
+                                : mode === 'create'
+                                  ? `Opening stock: ${v.openingStock || '0'}`
+                                  : v.isActive
+                                    ? 'Active'
+                                    : 'Paused'}
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                  <p className="mt-1 text-frf-forest/55">
-                    A unique short code used on packing slips and invoices.
-                  </p>
-                </div>
+                ) : (
+                  <>
+                    <div>
+                      <label className="mb-1 block font-semibold text-frf-forest">
+                        Product Code (SKU) *
+                      </label>
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          value={primaryVariant.sku}
+                          onChange={(e) => updatePrimaryVariant({ sku: e.target.value })}
+                          placeholder="e.g. FRF-AMBA-DRUMST-500G"
+                          className={`h-10 flex-1 rounded-lg border px-3 font-mono uppercase ${
+                            fieldErrors['variants.0.sku']
+                              ? 'border-rose-500 bg-rose-50/40'
+                              : 'border-frf-forest/20'
+                          }`}
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updatePrimaryVariant({
+                              sku: generateSkuFromParts(
+                                title || 'PROD',
+                                primaryVariant.label,
+                                skuOriginHint,
+                              ),
+                            })
+                          }
+                          className="h-10 rounded-lg border border-frf-forest/20 bg-frf-cream/60 px-3 font-semibold text-frf-forest hover:bg-frf-cream"
+                        >
+                          Auto
+                        </button>
+                      </div>
+                      <p className="mt-1 text-frf-forest/55">
+                        Unique code per village pack (e.g. <code>FRF-VILLAGE-ITEM-PACK</code>) for
+                        packing slips and invoices.
+                      </p>
+                    </div>
 
-                {trackStock && mode === 'create' && !primaryVariant.isMadeToOrder && (
-                  <div>
-                    <label className="mb-1 block font-semibold text-frf-forest">
-                      Starting Stock Quantity *
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={primaryVariant.openingStock}
-                      onChange={(e) => updatePrimaryVariant({ openingStock: e.target.value })}
-                      className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 font-mono"
-                    />
-                    <p className="mt-1 text-frf-forest/55">
-                      How many jars/packs are ready to sell right now.
-                    </p>
-                  </div>
+                    {trackStock && mode === 'create' && !primaryVariant.isMadeToOrder && (
+                      <div>
+                        <label className="mb-1 block font-semibold text-frf-forest">
+                          Starting Stock Quantity *
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={primaryVariant.openingStock}
+                          onChange={(e) => updatePrimaryVariant({ openingStock: e.target.value })}
+                          className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 font-mono"
+                        />
+                        <p className="mt-1 text-frf-forest/55">
+                          How many jars/packs are ready to sell right now.
+                        </p>
+                      </div>
+                    )}
+                  </>
                 )}
 
                 {trackStock && mode === 'create' && !primaryVariant.isMadeToOrder && (
