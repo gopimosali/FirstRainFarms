@@ -51,7 +51,7 @@ export type AnnouncementBarSettings = z.infer<typeof announcementBarSettingsSche
 
 export const DEFAULT_ANNOUNCEMENT_BAR_SETTINGS: AnnouncementBarSettings = {
   enabled: true,
-  text: 'Free India delivery above ₹999 · QR-traced fresh batches · Worldwide dispatch every Friday',
+  text: 'Direct from Indian village farms · Freshly harvested batches · Free India delivery above ₹999',
   link_url: '',
 };
 

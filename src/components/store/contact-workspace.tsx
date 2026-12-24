@@ -600,7 +600,7 @@ export function ContactWorkspace({ whatsappNumber, supportEmail }: ContactWorksp
               <p className="mt-1 text-xs leading-relaxed text-frf-forest/75">
                 First Rain Farms · Andhra Pradesh, India
                 <br />
-                Small-batch packing for India &amp; weekly Friday worldwide dispatch.
+                Small-batch village packing and fresh pan-India dispatch.
               </p>
             </div>
           </div>

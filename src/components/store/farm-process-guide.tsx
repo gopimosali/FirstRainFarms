@@ -8,7 +8,6 @@ import {
   ChevronDown,
   Flame,
   Gift,
-  Globe,
   PackageCheck,
   QrCode,
   ShieldCheck,
@@ -51,7 +50,7 @@ const CRAFT_STEPS = [
     icon: ShieldCheck,
     title: 'Safe Delivery Promise',
     detail:
-      'Cushioned eco-packing with a 24-hour replacement promise (depending on product) across India, plus consolidated Friday air dispatch worldwide.',
+      'Cushioned eco-packing with a 24-hour replacement promise (depending on product) delivered fresh across India.',
   },
 ];
 
@@ -93,8 +92,8 @@ const BUYER_FAQS = [
     a: 'We pack fragile jars and fresh produce in protective eco-sleeves. If anything arrives damaged or compromised, share a quick photo within 24 hours of delivery — depending on the product, we arrange a replacement, wallet credit, or refund.',
   },
   {
-    q: 'How does Weekly Friday International Shipping work?',
-    a: 'Place your international order by Wednesday 11:59 PM IST. We consolidate all weekly export orders at our hub, pack export-grade tins & pouches (60–90+ days freshness), and dispatch every Friday to the US, UK, Canada, UAE & Singapore with 0% Indian GST under LUT.',
+    q: 'How does freshly picked / made-to-order dispatch work?',
+    a: 'For farm-fresh produce and made-to-order harvests, we never keep stock sitting in cold storage. Your pack is harvested directly from the partner village after order confirmation and dispatched within 24 hours.',
   },
   {
     q: 'Why is First Rain Farms prepaid-only?',
@@ -257,7 +256,7 @@ export function FarmProcessGuide({ liveBatches }: { liveBatches: LiveBatchRow[] 
               </Link>
             </div>
 
-            {/* Friday Global Export Card */}
+            {/* Partner Villages Storytelling Card */}
             <div className="flex flex-1 flex-col justify-between rounded-2xl border border-frf-forest/10 bg-white p-5 shadow-2xs sm:p-6">
               <div className="flex items-start gap-4">
                 <div className="relative hidden h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-frf-forest/10 sm:block">
@@ -271,23 +270,24 @@ export function FarmProcessGuide({ liveBatches }: { liveBatches: LiveBatchRow[] 
                 </div>
                 <div>
                   <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-frf-terracotta">
-                    <Globe className="h-3.5 w-3.5" />
-                    Weekly Export · Batch INTL-2026-W52
+                    <Sprout className="h-3.5 w-3.5" />
+                    Single-Origin Village Network
                   </span>
                   <h3 className="mt-1 font-heading text-lg font-bold text-frf-forest">
-                    Shipped Abroad Every Friday
+                    Direct from Partner Villages
                   </h3>
                   <p className="mt-1 text-xs leading-relaxed text-frf-forest/75">
-                    Order by <strong>Wed 11:59 PM IST</strong> for consolidated Friday air shipping
-                    to USA, UK, Canada, UAE &amp; Singapore.
+                    Every harvest comes from named village farming families using traditional
+                    methods — freshly packed and dispatched within <strong>24 hours</strong> for
+                    made-to-order produce.
                   </p>
                 </div>
               </div>
               <Link
-                href="/global-shipping"
+                href="/our-villages"
                 className="mt-4 inline-flex items-center gap-1.5 text-xs font-bold text-frf-terracotta hover:text-frf-forest"
               >
-                Check Export Rates &amp; Cutoff Schedule
+                Explore Our Partner Villages
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             </div>

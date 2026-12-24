@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { ShieldCheck, Truck, Globe } from 'lucide-react';
+import { ShieldCheck, Sprout, Truck } from 'lucide-react';
 import { CartDrawer } from '@/components/store/cart-drawer';
 import { MobileBottomNav } from '@/components/store/mobile-bottom-nav';
 import { StoreHeader } from '@/components/store/store-header';
@@ -45,11 +45,11 @@ export default async function StoreLayout({ children }: { children: React.ReactN
             </div>
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-frf-cream text-frf-terracotta">
-                <Globe className="h-5 w-5" />
+                <Sprout className="h-5 w-5" />
               </div>
               <div>
-                <p className="text-xs font-bold text-frf-forest">Weekly Friday Global Dispatch</p>
-                <p className="text-[11px] text-frf-forest/65">US, UK, Canada, UAE &amp; Singapore (0% GST)</p>
+                <p className="text-xs font-bold text-frf-forest">Direct from Village Farms</p>
+                <p className="text-[11px] text-frf-forest/65">Fresh small-batch harvests · Zero middlemen</p>
               </div>
             </div>
           </div>
