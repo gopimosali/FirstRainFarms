@@ -128,6 +128,12 @@ export async function PATCH(
         })
         .where(eq(schema.products.id, existing.id));
 
+      if (!input.variants.some((v) => v.is_active)) {
+        throw new Error(
+          'AT_LEAST_ONE_ACTIVE_VARIANT: Keep at least one active variation on this product.',
+        );
+      }
+
       // Upsert variants cleanly: update existing variant rows, insert newly generated variations
       for (let i = 0; i < input.variants.length; i++) {
         const v = input.variants[i]!;
@@ -163,7 +169,7 @@ export async function PATCH(
             }
           }
 
-          if (!v.is_made_to_order && existingVariant.isMadeToOrder) {
+          if ((!v.is_made_to_order || !v.is_active) && existingVariant.isMadeToOrder) {
             await tx
               .update(schema.madeToOrderWindows)
               .set({ status: 'CLOSED', closedAt: new Date() })
@@ -204,7 +210,7 @@ export async function PATCH(
               ),
             );
 
-          if (v.is_made_to_order && v.harvest_window_capacity > 0) {
+          if (v.is_active && v.is_made_to_order && v.harvest_window_capacity > 0) {
             const [openWindow] = await tx
               .select({ id: schema.madeToOrderWindows.id })
               .from(schema.madeToOrderWindows)

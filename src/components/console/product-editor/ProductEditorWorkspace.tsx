@@ -169,7 +169,14 @@ export function ProductEditorWorkspace({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [successBanner, setSuccessBanner] = useState<string | null>(null);
 
-  const primaryVariant = variants[0]!;
+  const activeVariantEntries = variants
+    .map((variant, index) => ({ variant, index }))
+    .filter(({ variant }) => variant.isActive);
+  const archivedVariantEntries = variants
+    .map((variant, index) => ({ variant, index }))
+    .filter(({ variant }) => !variant.isActive);
+  const primaryVariantIndex = activeVariantEntries[0]?.index ?? 0;
+  const primaryVariant = variants[primaryVariantIndex]!;
 
   // Warn user before accidentally closing tab with unsaved changes
   useEffect(() => {
@@ -212,7 +219,7 @@ export function ProductEditorWorkspace({
   }
 
   function updatePrimaryVariant(patch: Partial<VariantDraft>) {
-    updateVariant(0, patch);
+    updateVariant(primaryVariantIndex, patch);
   }
 
   function setMadeToOrderForProduct(enabled: boolean) {
@@ -239,15 +246,20 @@ export function ProductEditorWorkspace({
 
   function addBlankVariation() {
     markDirty();
-    const base = variants[0]!;
+    const base = primaryVariant;
     setHasVariations(true);
     setVariants((prev) => [
       ...prev,
       {
         ...base,
         id: undefined,
-        label: `Pack ${prev.length + 1}`,
-        sku: generateSkuFromParts(title || 'ITEM', `P${prev.length + 1}`, skuOriginHint),
+        isActive: true,
+        label: `Pack ${activeVariantEntries.length + 1}`,
+        sku: generateSkuFromParts(
+          title || 'ITEM',
+          `P${activeVariantEntries.length + 1}`,
+          skuOriginHint,
+        ),
         isMadeToOrder: base.isMadeToOrder,
         madeToOrderDispatchDays: base.madeToOrderDispatchDays,
         harvestWindowCapacity: base.isMadeToOrder ? '10' : '0',
@@ -258,9 +270,22 @@ export function ProductEditorWorkspace({
   }
 
   function removeVariation(index: number) {
-    if (variants.length <= 1) return;
+    const target = variants[index];
+    if (!target) return;
+    if (target.isActive && activeVariantEntries.length <= 1) return;
     markDirty();
-    setVariants((prev) => prev.filter((_, i) => i !== index));
+    if (!target.id) {
+      setVariants((prev) => prev.filter((_, i) => i !== index));
+    } else {
+      setVariants((prev) =>
+        prev.map((v, i) => (i === index ? { ...v, isActive: false } : v)),
+      );
+    }
+  }
+
+  function restoreVariation(index: number) {
+    markDirty();
+    setVariants((prev) => prev.map((v, i) => (i === index ? { ...v, isActive: true } : v)));
   }
 
   function handleGenerateCombinations() {
@@ -269,14 +294,19 @@ export function ProductEditorWorkspace({
     );
     if (combos.length === 0) return;
     markDirty();
-    const base = variants[0]!;
+    const base = primaryVariant;
     const existingByLabel = new Map(variants.map((v) => [v.label.toLowerCase(), v]));
-    const nextVariants: VariantDraft[] = combos.map((combo) => {
+    const matchedIds = new Set<string>();
+    const generatedVariants: VariantDraft[] = combos.map((combo) => {
       const found = existingByLabel.get(combo.toLowerCase());
-      if (found) return found;
+      if (found) {
+        if (found.id) matchedIds.add(found.id);
+        return { ...found, isActive: true };
+      }
       return {
         ...base,
         id: undefined,
+        isActive: true,
         label: combo,
         sku: generateSkuFromParts(title || 'ITEM', combo, skuOriginHint),
         isMadeToOrder: base.isMadeToOrder,
@@ -286,8 +316,11 @@ export function ProductEditorWorkspace({
         batchCode: '',
       };
     });
+    const unmatchedSavedArchived: VariantDraft[] = variants
+      .filter((v) => v.id && !matchedIds.has(v.id))
+      .map((v) => ({ ...v, isActive: false }));
     setHasVariations(true);
-    setVariants(nextVariants);
+    setVariants([...generatedVariants, ...unmatchedSavedArchived]);
   }
 
   // Media gallery helpers
@@ -1672,24 +1705,30 @@ export function ProductEditorWorkspace({
                     </div>
                   </div>
 
-                  {/* Editable Variations Table */}
+                  {/* Editable Active Variations Table */}
                   <div className="space-y-3">
-                    {variants.map((v, idx) => (
+                    {activeVariantEntries.map(({ variant: v, index: idx }, visibleIdx) => (
                       <div
                         key={v.id ?? `new-${idx}`}
                         className="rounded-xl border border-frf-forest/15 bg-white p-3.5 text-xs"
                       >
                         <div className="mb-2.5 flex items-center justify-between gap-2">
                           <span className="font-bold text-frf-forest">
-                            Variation #{idx + 1} {v.id ? '(Saved)' : '(New)'}
+                            Variation #{visibleIdx + 1} {v.id ? '(Saved)' : '(New)'}
                           </span>
-                          {variants.length > 1 && !v.id && (
+                          {activeVariantEntries.length > 1 && (
                             <button
                               type="button"
                               onClick={() => removeVariation(idx)}
+                              title={
+                                v.id
+                                  ? 'Hide from storefront and move to Archived Variations (click Save to apply)'
+                                  : 'Remove this unsaved variation'
+                              }
                               className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 hover:underline"
                             >
-                              <Trash2 className="h-3 w-3" /> Remove
+                              <Trash2 className="h-3 w-3" />
+                              {v.id ? 'Archive & Hide' : 'Remove'}
                             </button>
                           )}
                         </div>
@@ -1803,6 +1842,43 @@ export function ProductEditorWorkspace({
                     <Plus className="h-3.5 w-3.5" />
                     Add Another Variation
                   </button>
+
+                  {archivedVariantEntries.length > 0 && (
+                    <details className="rounded-xl border border-frf-forest/12 bg-frf-cream/35 p-3.5 text-xs">
+                      <summary className="cursor-pointer font-semibold text-frf-forest/80 hover:text-frf-forest">
+                        Archived / Hidden Variations ({archivedVariantEntries.length}) — hidden from
+                        storefront
+                      </summary>
+                      <p className="mt-1.5 text-[11px] text-frf-forest/65">
+                        Saved variations are archived instead of permanently deleted so past orders,
+                        batches, and GST invoices stay intact. Click Save to persist changes.
+                      </p>
+                      <div className="mt-3 space-y-2">
+                        {archivedVariantEntries.map(({ variant: v, index: idx }) => (
+                          <div
+                            key={v.id ?? `archived-${idx}`}
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-frf-forest/10 bg-white px-3 py-2"
+                          >
+                            <div>
+                              <p className="font-semibold text-frf-forest/80 line-through">
+                                {v.label}
+                              </p>
+                              <p className="font-mono text-[11px] text-frf-forest/55">
+                                {v.sku} · ₹{v.salePriceRupees}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => restoreVariation(idx)}
+                              className="rounded-lg border border-frf-forest/20 bg-frf-cream/60 px-3 py-1 text-[11px] font-semibold text-frf-forest hover:border-frf-terracotta hover:text-frf-terracotta"
+                            >
+                              Restore
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </details>
+                  )}
                 </div>
               )}
             </div>
@@ -1895,7 +1971,12 @@ export function ProductEditorWorkspace({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <p className="font-semibold text-frf-forest">
-                          Pack Codes (SKUs) &amp; Stock Managed per Variation ({variants.length})
+                          Pack Codes (SKUs) &amp; Stock Managed per Variation (
+                          {activeVariantEntries.length} active
+                          {archivedVariantEntries.length > 0
+                            ? `, ${archivedVariantEntries.length} archived`
+                            : ''}
+                          )
                         </p>
                         <p className="mt-0.5 text-frf-forest/65">
                           Each pack size has its own unique village-scoped SKU (
@@ -1912,13 +1993,13 @@ export function ProductEditorWorkspace({
                       </button>
                     </div>
                     <div className="mt-3 divide-y divide-frf-forest/8 rounded-lg border border-frf-forest/10 bg-frf-cream/25">
-                      {variants.map((v, idx) => (
+                      {activeVariantEntries.map(({ variant: v, index: idx }, visibleIdx) => (
                         <div
                           key={v.id ?? `summary-${idx}`}
                           className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
                         >
                           <span className="font-semibold text-frf-forest">
-                            {v.label || `Variation #${idx + 1}`}
+                            {v.label || `Variation #${visibleIdx + 1}`}
                           </span>
                           <div className="flex items-center gap-3">
                             <code className="rounded bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-frf-forest">
