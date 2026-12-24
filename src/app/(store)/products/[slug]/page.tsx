@@ -72,6 +72,17 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
         <Link href="/" className="hover:text-frf-terracotta">
           Home
         </Link>
+        {product.parentCategorySlug && product.parentCategoryName && (
+          <>
+            <span>/</span>
+            <Link
+              href={`/collections/${product.parentCategorySlug}`}
+              className="hover:text-frf-terracotta"
+            >
+              {product.parentCategoryName}
+            </Link>
+          </>
+        )}
         <span>/</span>
         <Link href={`/collections/${product.categorySlug}`} className="hover:text-frf-terracotta">
           {product.categoryName}

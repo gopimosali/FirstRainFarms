@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { ProductEditorWorkspace } from '@/components/console/product-editor/ProductEditorWorkspace';
 import { type PackagingType } from '@/components/console/product-editor/types';
 import { requireVendorScope } from '@/lib/auth/guards';
+import { formatHierarchicalCategoryOptions } from '@/lib/catalog/categories';
 import { getDb, schema } from '@/lib/db';
 import { getCentralMediaLibrary } from '@/lib/media/library';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
@@ -50,7 +51,10 @@ export default async function VendorEditProductPage({
       backHref="/vendor/products"
       backLabel="Back to My Products"
       vendorDisplayName={vendor?.businessName}
-      categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+      categories={formatHierarchicalCategoryOptions(categories, {
+        activeOnly: true,
+        preserveId: product.categoryId,
+      })}
       vendors={[]}
       shippingProfiles={profiles.map((p) => ({ id: p.id, name: p.name }))}
       mediaLibrary={vendorMedia.map((m) => ({

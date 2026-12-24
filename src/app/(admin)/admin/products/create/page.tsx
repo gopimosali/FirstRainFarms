@@ -1,6 +1,7 @@
 import { asc } from 'drizzle-orm';
 import { ProductEditorWorkspace } from '@/components/console/product-editor/ProductEditorWorkspace';
 import { requirePermission } from '@/lib/auth/guards';
+import { formatHierarchicalCategoryOptions } from '@/lib/catalog/categories';
 import { getDb, schema } from '@/lib/db';
 import { getCentralMediaLibrary } from '@/lib/media/library';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
@@ -23,6 +24,8 @@ export default async function AdminCreateProductPage() {
   const sixMonthsIso = addDaysIso(todayIso, 180);
   const r2Configured = Boolean(process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY);
 
+  const categoryOptions = formatHierarchicalCategoryOptions(categories, { activeOnly: true });
+
   return (
     <ProductEditorWorkspace
       mode="create"
@@ -30,7 +33,7 @@ export default async function AdminCreateProductPage() {
       canPublishDirectly={canPublishDirectly}
       backHref="/admin/products"
       backLabel="Back to Products"
-      categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+      categories={categoryOptions}
       vendors={vendors.map((v) => ({ id: v.id, name: `${v.businessName} (${v.village})` }))}
       shippingProfiles={profiles.map((p) => ({ id: p.id, name: p.name }))}
       mediaLibrary={mediaLibrary.map((m) => ({
@@ -45,7 +48,7 @@ export default async function AdminCreateProductPage() {
         subtitle: '',
         descriptionMd: '',
         ingredients: '',
-        categoryId: categories[0]?.id ?? '',
+        categoryId: categoryOptions[0]?.id ?? '',
         vendorId: vendors[0]?.id ?? '',
         villageOrigin: vendors[0]?.village ?? 'Guntur Village',
         stateOrigin: vendors[0]?.state ?? 'Andhra Pradesh',

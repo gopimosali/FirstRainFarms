@@ -7,6 +7,10 @@ import { getPlatformComplianceSettingsUncached } from '@/lib/settings/storefront
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 import { resolveProductFssaiLicenseNo } from '@/lib/vendors/fssai';
 import {
+  filterActiveNavigableCategories,
+  resolveCategoryTreeIds,
+} from './categories';
+import {
   type StorefrontBatch,
   type StorefrontProduct,
   type StorefrontVariant,
@@ -63,8 +67,27 @@ async function fetchProductsFromDbRaw(options?: {
     eq(schema.vendors.status, 'ACTIVE'),
   ];
 
+  const allCategories = await db
+    .select({
+      id: schema.categories.id,
+      slug: schema.categories.slug,
+      name: schema.categories.name,
+      parentId: schema.categories.parentId,
+      sortOrder: schema.categories.sortOrder,
+      isActive: schema.categories.isActive,
+    })
+    .from(schema.categories);
+  const categoryById = new Map(allCategories.map((c) => [c.id, c]));
+
   if (options?.categorySlug && options.categorySlug !== 'all') {
-    whereClauses.push(eq(schema.categories.slug, options.categorySlug));
+    const matchingCategoryIds = resolveCategoryTreeIds(
+      allCategories,
+      options.categorySlug,
+      'slug',
+      { activeOnly: true },
+    );
+    if (matchingCategoryIds.length === 0) return [];
+    whereClauses.push(inArray(schema.products.categoryId, matchingCategoryIds));
   }
 
   if (options?.searchQuery && options.searchQuery.trim().length > 0) {
@@ -188,35 +211,40 @@ async function fetchProductsFromDbRaw(options?: {
 
   // F6: Exclude products with zero active variants so price math never produces Infinity
   return rows
-    .map(({ product, category, vendor }) => ({
-      id: product.id,
-      slug: product.slug,
-      title: product.title,
-      subtitle: product.subtitle ?? '',
-      descriptionMd: product.descriptionMd,
-      ingredients: product.ingredients,
-      shelfLifeDays: product.shelfLifeDays,
-      minShippableDays: product.minShippableDays,
-      minShippableDaysIntl: product.minShippableDaysIntl,
-      isExportEligible: product.isExportEligible,
-      restrictedCountryCodes: product.restrictedCountryCodes ?? [],
-      exportHsCode: product.exportHsCode,
-      storageInstructions: product.storageInstructions ?? '',
-      villageOrigin: product.villageOrigin,
-      stateOrigin: product.stateOrigin,
-      fssaiLicenseNo: resolveProductFssaiLicenseNo({
-        productFssaiLicenseNo: product.fssaiLicenseNo,
-        platformFssaiLicenseNo: platformCompliance.fssai_license_no,
-        vendorFssaiLicenseNo: vendor.fssaiLicenseNo,
-      }),
-      imageUrls: product.imageUrlsJson ?? [],
-      journeySteps: product.journeyStepsJson ?? null,
-      categorySlug: category.slug,
-      categoryName: category.name,
-      vendorName: vendor.businessName,
-      vendorVillageStory: vendor.originStoryMd ?? '',
-      variants: variantsByProduct.get(product.id) ?? [],
-    }))
+    .map(({ product, category, vendor }) => {
+      const parentCat = category.parentId ? categoryById.get(category.parentId) : undefined;
+      return {
+        id: product.id,
+        slug: product.slug,
+        title: product.title,
+        subtitle: product.subtitle ?? '',
+        descriptionMd: product.descriptionMd,
+        ingredients: product.ingredients,
+        shelfLifeDays: product.shelfLifeDays,
+        minShippableDays: product.minShippableDays,
+        minShippableDaysIntl: product.minShippableDaysIntl,
+        isExportEligible: product.isExportEligible,
+        restrictedCountryCodes: product.restrictedCountryCodes ?? [],
+        exportHsCode: product.exportHsCode,
+        storageInstructions: product.storageInstructions ?? '',
+        villageOrigin: product.villageOrigin,
+        stateOrigin: product.stateOrigin,
+        fssaiLicenseNo: resolveProductFssaiLicenseNo({
+          productFssaiLicenseNo: product.fssaiLicenseNo,
+          platformFssaiLicenseNo: platformCompliance.fssai_license_no,
+          vendorFssaiLicenseNo: vendor.fssaiLicenseNo,
+        }),
+        imageUrls: product.imageUrlsJson ?? [],
+        journeySteps: product.journeyStepsJson ?? null,
+        categorySlug: category.slug,
+        categoryName: category.name,
+        parentCategorySlug: parentCat?.slug ?? null,
+        parentCategoryName: parentCat?.name ?? null,
+        vendorName: vendor.businessName,
+        vendorVillageStory: vendor.originStoryMd ?? '',
+        variants: variantsByProduct.get(product.id) ?? [],
+      };
+    })
     .filter((p) => p.variants.length > 0);
 }
 
@@ -285,7 +313,12 @@ export function filterCatalogProducts(
 ): StorefrontProduct[] {
   let list = base.filter((p) => {
     if (p.variants.length === 0) return false;
-    if (filters.category_slug && filters.category_slug !== 'all' && p.categorySlug !== filters.category_slug) {
+    if (
+      filters.category_slug &&
+      filters.category_slug !== 'all' &&
+      p.categorySlug !== filters.category_slug &&
+      p.parentCategorySlug !== filters.category_slug
+    ) {
       return false;
     }
     if (filters.search_query && filters.search_query.trim().length > 0 && options?.filterSearchInMemory) {
@@ -443,6 +476,8 @@ export interface LiveStorefrontCategory {
   slug: string;
   name: string;
   parentId: string | null;
+  parentSlug: string | null;
+  parentName: string | null;
   sortOrder: number;
   description: string;
   banner: string;
@@ -451,27 +486,35 @@ export interface LiveStorefrontCategory {
 const getCachedActiveCategories = unstable_cache(
   async (): Promise<LiveStorefrontCategory[]> => {
     const db = getDb();
-    const rows = await db
+    const allRows = await db
       .select({
         id: schema.categories.id,
         slug: schema.categories.slug,
         name: schema.categories.name,
         parentId: schema.categories.parentId,
         sortOrder: schema.categories.sortOrder,
+        isActive: schema.categories.isActive,
       })
       .from(schema.categories)
-      .where(eq(schema.categories.isActive, true))
       .orderBy(asc(schema.categories.sortOrder), asc(schema.categories.name));
 
-    return rows.map((row) => ({
-      id: row.id,
-      slug: row.slug,
-      name: row.name,
-      parentId: row.parentId,
-      sortOrder: row.sortOrder,
-      description: `Small-batch ${row.name.toLowerCase()} directly from verified Indian village producers.`,
-      banner: 'https://cdn.firstrainfarms.com/banners/hero-banner.webp',
-    }));
+    const navigable = filterActiveNavigableCategories(allRows);
+    const byId = new Map(navigable.map((r) => [r.id, r]));
+
+    return navigable.map((row) => {
+      const parent = row.parentId ? byId.get(row.parentId) : undefined;
+      return {
+        id: row.id,
+        slug: row.slug,
+        name: row.name,
+        parentId: row.parentId,
+        parentSlug: parent?.slug ?? null,
+        parentName: parent?.name ?? null,
+        sortOrder: row.sortOrder,
+        description: `Small-batch ${row.name.toLowerCase()} directly from verified Indian village producers.`,
+        banner: 'https://cdn.firstrainfarms.com/banners/hero-banner.webp',
+      };
+    });
   },
   ['catalog-active-categories'],
   { revalidate: 120, tags: ['catalog'] },

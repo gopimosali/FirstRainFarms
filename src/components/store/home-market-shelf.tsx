@@ -23,13 +23,15 @@ export function HomeMarketShelf({ products }: { products: StorefrontProduct[] })
   const tiles = useMemo<DynamicTile[]>(() => {
     const byCategory = new Map<string, DynamicTile>();
     for (const p of products) {
-      const existing = byCategory.get(p.categorySlug);
+      const groupKey = p.parentCategorySlug ?? p.categorySlug;
+      const groupLabel = p.parentCategoryName ?? p.categoryName;
+      const existing = byCategory.get(groupKey);
       if (existing) {
         existing.count += 1;
       } else {
-        byCategory.set(p.categorySlug, {
-          key: p.categorySlug,
-          label: p.categoryName,
+        byCategory.set(groupKey, {
+          key: groupKey,
+          label: groupLabel,
           thumb: p.imageUrls[0] ?? 'https://cdn.firstrainfarms.com/banners/hero-banner.webp',
           count: 1,
         });
@@ -66,7 +68,9 @@ export function HomeMarketShelf({ products }: { products: StorefrontProduct[] })
         ? [...products]
         : activeTab === 'export'
           ? products.filter((p) => p.isExportEligible)
-          : products.filter((p) => p.categorySlug === activeTab);
+          : products.filter(
+              (p) => p.categorySlug === activeTab || p.parentCategorySlug === activeTab,
+            );
 
     if (sortBy === 'price_asc') {
       list.sort(

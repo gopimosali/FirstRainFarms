@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { createLoader, type SearchParams } from 'nuqs/server';
 import { ShopCatalogShell } from '@/components/store/shop-catalog-shell';
+import { computeCategoryProductCounts } from '@/lib/catalog/categories';
 import {
   getActiveCategories,
   getAllApprovedProducts,
@@ -55,17 +56,18 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
     }),
   ]);
 
-  const categoryCounts: Record<string, number> = {};
-  for (const p of allApproved) {
-    categoryCounts[p.categorySlug] = (categoryCounts[p.categorySlug] ?? 0) + 1;
-  }
+  const categoryCounts = computeCategoryProductCounts(allApproved);
 
   return (
     <ShopCatalogShell
       title="Shop All Village Harvests"
       description="Small-batch ghee, cold-pressed oils, heirloom spices, pickles, and unpolished millets — direct from partner Indian villages with QR harvest traceability."
       activeCategorySlug={filters.category_slug ?? 'all'}
-      categories={categories.map((c) => ({ slug: c.slug, name: c.name }))}
+      categories={categories.map((c) => ({
+        slug: c.slug,
+        name: c.name,
+        parentSlug: c.parentSlug,
+      }))}
       products={products}
       categoryCounts={categoryCounts}
       totalCatalogCount={allApproved.length}

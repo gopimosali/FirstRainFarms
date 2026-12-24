@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { ProductEditorWorkspace } from '@/components/console/product-editor/ProductEditorWorkspace';
 import { type PackagingType } from '@/components/console/product-editor/types';
 import { requirePermission } from '@/lib/auth/guards';
+import { formatHierarchicalCategoryOptions } from '@/lib/catalog/categories';
 import { getDb, schema } from '@/lib/db';
 import { getCentralMediaLibrary } from '@/lib/media/library';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
@@ -103,7 +104,10 @@ export default async function AdminEditProductPage({
       canPublishDirectly={canPublishDirectly}
       backHref={`/admin/products/${product.id}`}
       backLabel="Back to Product Overview"
-      categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+      categories={formatHierarchicalCategoryOptions(categories, {
+        activeOnly: true,
+        preserveId: product.categoryId,
+      })}
       vendors={vendors.map((v) => ({ id: v.id, name: `${v.businessName} (${v.village})` }))}
       shippingProfiles={profiles.map((p) => ({ id: p.id, name: p.name }))}
       mediaLibrary={mediaLibrary.map((m) => ({

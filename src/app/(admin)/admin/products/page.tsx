@@ -11,6 +11,10 @@ import {
   PaginationBar,
 } from '@/components/console/ConsolePrimitives';
 import { requirePermission } from '@/lib/auth/guards';
+import {
+  formatHierarchicalCategoryOptions,
+  resolveCategoryTreeIds,
+} from '@/lib/catalog/categories';
 import { getDb, schema } from '@/lib/db';
 
 export const dynamic = 'force-dynamic';
@@ -47,7 +51,11 @@ export default async function AdminProductsPage({
     db.select().from(schema.vendors).orderBy(asc(schema.vendors.businessName)),
   ]);
 
-  const catMap = new Map(categories.map((c) => [c.id, c.name]));
+  const hierarchicalCategoryOptions = formatHierarchicalCategoryOptions(categories);
+  const catMap = new Map(hierarchicalCategoryOptions.map((c) => [c.id, c.name]));
+  const matchingCategoryIds = categoryFilter
+    ? new Set(resolveCategoryTreeIds(categories, categoryFilter, 'id'))
+    : null;
   const vendorMap = new Map(vendors.map((v) => [v.id, v.businessName]));
 
   const stockByVariant = new Map<string, number>();
@@ -69,7 +77,7 @@ export default async function AdminProductsPage({
   const allRows: ProductListRow[] = products
     .filter((p) => {
       if (statusFilter && p.approvalStatus !== statusFilter) return false;
-      if (categoryFilter && p.categoryId !== categoryFilter) return false;
+      if (matchingCategoryIds && !matchingCategoryIds.has(p.categoryId)) return false;
       if (vendorFilter && p.vendorId !== vendorFilter) return false;
       if (q) {
         const pVars = variantsByProduct.get(p.id) ?? [];
@@ -189,7 +197,7 @@ export default async function AdminProductsPage({
           className="h-9 rounded-lg border border-frf-forest/18 bg-white px-2.5 text-xs"
         >
           <option value="">All Categories</option>
-          {categories.map((c) => (
+          {hierarchicalCategoryOptions.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>

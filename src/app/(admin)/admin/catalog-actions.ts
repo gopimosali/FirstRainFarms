@@ -4,6 +4,7 @@ import { eq, inArray } from 'drizzle-orm';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
+import { validateCategoryParentAssignment } from '@/lib/catalog/categories';
 import { schema } from '@/lib/db';
 import { MEDIA_META_SETTINGS_KEY } from '@/lib/media/library';
 import { executeGuardedMutation } from '@/lib/server/action-wrapper';
@@ -495,6 +496,23 @@ export async function createCategoryAction(formData: FormData) {
       is_active: formData.get('is_active') === 'on',
     },
     handler: async ({ tx, input }) => {
+      const existingAll = await tx
+        .select({
+          id: schema.categories.id,
+          slug: schema.categories.slug,
+          parentId: schema.categories.parentId,
+        })
+        .from(schema.categories);
+
+      const check = validateCategoryParentAssignment({
+        parentId: input.parent_id ?? null,
+        slug: input.slug,
+        allCategories: existingAll,
+      });
+      if (!check.ok) {
+        throw new Error(`${check.code}: ${check.message}`);
+      }
+
       const [created] = await tx
         .insert(schema.categories)
         .values({
@@ -523,15 +541,17 @@ export async function createCategoryAction(formData: FormData) {
     revalidatePath('/admin/categories');
     redirect('/admin/categories');
   }
+  redirect(`/admin/categories/create?error=${encodeURIComponent(result.error)}`);
 }
 
 export async function updateCategoryAction(formData: FormData) {
+  const idRaw = String(formData.get('id') ?? '').trim();
   const parentRaw = String(formData.get('parent_id') ?? '').trim();
   const result = await executeGuardedMutation({
     permission: 'categories:manage',
     schema: categorySchema.extend({ id: z.string().uuid() }),
     rawInput: {
-      id: formData.get('id'),
+      id: idRaw,
       name: formData.get('name'),
       slug: String(formData.get('slug') ?? '').trim().toLowerCase(),
       parent_id: parentRaw || null,
@@ -539,12 +559,30 @@ export async function updateCategoryAction(formData: FormData) {
       is_active: formData.get('is_active') === 'on',
     },
     handler: async ({ tx, input }) => {
+      const existingAll = await tx
+        .select({
+          id: schema.categories.id,
+          slug: schema.categories.slug,
+          parentId: schema.categories.parentId,
+        })
+        .from(schema.categories);
+
+      const check = validateCategoryParentAssignment({
+        categoryId: input.id,
+        parentId: input.parent_id ?? null,
+        slug: input.slug,
+        allCategories: existingAll,
+      });
+      if (!check.ok) {
+        throw new Error(`${check.code}: ${check.message}`);
+      }
+
       await tx
         .update(schema.categories)
         .set({
           name: input.name,
           slug: input.slug,
-          parentId: input.parent_id === input.id ? null : (input.parent_id ?? null),
+          parentId: input.parent_id ?? null,
           sortOrder: input.sort_order,
           isActive: input.is_active,
         })
@@ -556,7 +594,12 @@ export async function updateCategoryAction(formData: FormData) {
           action: 'CATEGORY_UPDATED',
           entityType: 'CATEGORY',
           entityId: input.id,
-          after: { name: input.name, slug: input.slug, is_active: input.is_active },
+          after: {
+            name: input.name,
+            slug: input.slug,
+            parent_id: input.parent_id ?? null,
+            is_active: input.is_active,
+          },
         },
       };
     },
@@ -567,6 +610,7 @@ export async function updateCategoryAction(formData: FormData) {
     revalidatePath('/admin/categories');
     redirect('/admin/categories');
   }
+  redirect(`/admin/categories/${encodeURIComponent(idRaw)}/edit?error=${encodeURIComponent(result.error)}`);
 }
 
 const updateMediaAltSchema = z.object({

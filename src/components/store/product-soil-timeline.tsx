@@ -82,7 +82,7 @@ export function buildProductSoilTimelineSteps(product: StorefrontProduct): Produ
   const [defaultStage1Image, defaultStage2Image, defaultStage3Image, defaultStage4Image] =
     resolveDefaultTimelineStageImages({
       imageUrls: product.imageUrls,
-      categoryHint: `${product.categorySlug} ${product.categoryName}`,
+      categoryHint: `${product.parentCategorySlug ?? ''} ${product.parentCategoryName ?? ''} ${product.categorySlug} ${product.categoryName}`,
       isMadeToOrder,
     });
 

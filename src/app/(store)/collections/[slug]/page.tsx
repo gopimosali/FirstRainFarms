@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { createLoader, type SearchParams } from 'nuqs/server';
 import { ShopCatalogShell } from '@/components/store/shop-catalog-shell';
+import { computeCategoryProductCounts } from '@/lib/catalog/categories';
 import {
   getActiveCategories,
   getAllApprovedProducts,
@@ -69,17 +70,18 @@ export default async function CollectionPage({ params, searchParams }: Collectio
     }),
   ]);
 
-  const categoryCounts: Record<string, number> = {};
-  for (const p of allApproved) {
-    categoryCounts[p.categorySlug] = (categoryCounts[p.categorySlug] ?? 0) + 1;
-  }
+  const categoryCounts = computeCategoryProductCounts(allApproved);
 
   return (
     <ShopCatalogShell
       title={category.name}
       description={category.description}
       activeCategorySlug={slug}
-      categories={categories.map((c) => ({ slug: c.slug, name: c.name }))}
+      categories={categories.map((c) => ({
+        slug: c.slug,
+        name: c.name,
+        parentSlug: c.parentSlug,
+      }))}
       products={products}
       categoryCounts={categoryCounts}
       totalCatalogCount={allApproved.length}

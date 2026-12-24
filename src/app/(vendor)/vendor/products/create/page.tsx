@@ -1,6 +1,7 @@
 import { asc, eq } from 'drizzle-orm';
 import { ProductEditorWorkspace } from '@/components/console/product-editor/ProductEditorWorkspace';
 import { requireVendorScope } from '@/lib/auth/guards';
+import { formatHierarchicalCategoryOptions } from '@/lib/catalog/categories';
 import { getDb, schema } from '@/lib/db';
 import { getCentralMediaLibrary } from '@/lib/media/library';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
@@ -22,6 +23,8 @@ export default async function VendorCreateProductPage() {
   const sixMonthsIso = addDaysIso(todayIso, 180);
   const r2Configured = Boolean(process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY);
 
+  const categoryOptions = formatHierarchicalCategoryOptions(categories, { activeOnly: true });
+
   return (
     <ProductEditorWorkspace
       mode="create"
@@ -30,7 +33,7 @@ export default async function VendorCreateProductPage() {
       backHref="/vendor/products"
       backLabel="Back to My Products"
       vendorDisplayName={vendor?.businessName}
-      categories={categories.map((c) => ({ id: c.id, name: c.name }))}
+      categories={categoryOptions}
       vendors={[]}
       shippingProfiles={profiles.map((p) => ({ id: p.id, name: p.name }))}
       mediaLibrary={vendorMedia.map((m) => ({
@@ -45,7 +48,7 @@ export default async function VendorCreateProductPage() {
         subtitle: '',
         descriptionMd: '',
         ingredients: '',
-        categoryId: categories[0]?.id ?? '',
+        categoryId: categoryOptions[0]?.id ?? '',
         vendorId,
         villageOrigin: vendor?.village ?? '',
         stateOrigin: vendor?.state ?? '',

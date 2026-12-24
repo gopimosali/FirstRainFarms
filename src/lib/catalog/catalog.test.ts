@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  computeCategoryProductCounts,
+  filterActiveNavigableCategories,
+  formatHierarchicalCategoryOptions,
+  resolveCategoryTreeIds,
+  validateCategoryParentAssignment,
+  type CategoryRecordLike,
+} from './categories';
+import {
   filterCatalogProducts,
   getAllApprovedProducts,
   getBatchTraceabilityByCode,
@@ -148,5 +156,73 @@ describe('Catalog Queries, Filtering & Social Commerce Feeds', () => {
     expect(xml).toContain('variant_sku=FRF-TURM-500G');
     expect(xml).toContain('<g:brand>First Rain Farms</g:brand>');
     expect(xml).toContain('<g:availability>in stock</g:availability>');
+  });
+
+  it('supports 2-level subcategories: parent filtering, count rollup, hidden parents, and depth guards', () => {
+    const categories: CategoryRecordLike[] = [
+      { id: 'cat-fresh', slug: 'fresh-produce', name: 'Fresh Produce', parentId: null, sortOrder: 1, isActive: true },
+      { id: 'cat-drum', slug: 'drumsticks', name: 'Drumsticks', parentId: 'cat-fresh', sortOrder: 2, isActive: true },
+      { id: 'cat-hidden-sub', slug: 'old-greens', name: 'Old Greens', parentId: 'cat-fresh', sortOrder: 3, isActive: false },
+      { id: 'cat-hidden-parent', slug: 'archived-aisle', name: 'Archived Aisle', parentId: null, sortOrder: 4, isActive: false },
+      { id: 'cat-orphan-child', slug: 'orphan-item', name: 'Orphan Item', parentId: 'cat-hidden-parent', sortOrder: 1, isActive: true },
+    ];
+
+    // 1. Hiding a parent hides its active subcategory from storefront navigation
+    const navigable = filterActiveNavigableCategories(categories);
+    expect(navigable.map((c) => c.slug)).toEqual(['fresh-produce', 'drumsticks']);
+
+    // 2. Parent resolution includes active children only
+    expect(resolveCategoryTreeIds(categories, 'fresh-produce', 'slug', { activeOnly: true })).toEqual([
+      'cat-fresh',
+      'cat-drum',
+    ]);
+    expect(resolveCategoryTreeIds(categories, 'drumsticks', 'slug', { activeOnly: true })).toEqual([
+      'cat-drum',
+    ]);
+
+    // 3. Product filtering by parent matches subcategory products & counts roll up cleanly
+    const subProduct: StorefrontProduct = {
+      ...TEST_PRODUCTS[0]!,
+      categorySlug: 'drumsticks',
+      categoryName: 'Drumsticks',
+      parentCategorySlug: 'fresh-produce',
+      parentCategoryName: 'Fresh Produce',
+    };
+    expect(filterCatalogProducts([subProduct, TEST_PRODUCTS[1]!], { category_slug: 'fresh-produce' })).toHaveLength(1);
+    expect(filterCatalogProducts([subProduct, TEST_PRODUCTS[1]!], { category_slug: 'drumsticks' })).toHaveLength(1);
+    expect(computeCategoryProductCounts([subProduct, TEST_PRODUCTS[1]!])).toEqual({
+      drumsticks: 1,
+      'fresh-produce': 1,
+      'spices-and-masalas': 1,
+    });
+
+    // 4. Hierarchical select formatting + preserveId for editing hidden categories
+    expect(
+      formatHierarchicalCategoryOptions(categories, { activeOnly: true, preserveId: 'cat-hidden-sub' }),
+    ).toEqual([
+      { id: 'cat-fresh', name: 'Fresh Produce' },
+      { id: 'cat-drum', name: 'Fresh Produce › Drumsticks' },
+      { id: 'cat-hidden-sub', name: 'Fresh Produce › Old Greens (Hidden)' },
+    ]);
+
+    // 5. Strict 2-level hierarchy & reserved/duplicate slug validation
+    expect(
+      validateCategoryParentAssignment({ parentId: null, slug: 'all', allCategories: categories }),
+    ).toMatchObject({ ok: false, code: 'RESERVED_CATEGORY_SLUG' });
+    expect(
+      validateCategoryParentAssignment({ parentId: null, slug: 'drumsticks', allCategories: categories }),
+    ).toMatchObject({ ok: false, code: 'DUPLICATE_CATEGORY_SLUG' });
+    expect(
+      validateCategoryParentAssignment({ categoryId: 'cat-fresh', parentId: 'cat-fresh', slug: 'fresh-produce', allCategories: categories }),
+    ).toMatchObject({ ok: false, code: 'CATEGORY_SELF_PARENT' });
+    expect(
+      validateCategoryParentAssignment({ parentId: 'cat-drum', slug: 'ambaripet-drumsticks', allCategories: categories }),
+    ).toMatchObject({ ok: false, code: 'SUBCATEGORY_MAX_DEPTH' });
+    expect(
+      validateCategoryParentAssignment({ categoryId: 'cat-fresh', parentId: 'cat-hidden-parent', slug: 'fresh-produce', allCategories: categories }),
+    ).toMatchObject({ ok: false, code: 'CATEGORY_HAS_CHILDREN' });
+    expect(
+      validateCategoryParentAssignment({ parentId: 'cat-fresh', slug: 'leafy-greens', allCategories: categories }),
+    ).toEqual({ ok: true });
   });
 });

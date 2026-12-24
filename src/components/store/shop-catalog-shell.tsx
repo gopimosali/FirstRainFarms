@@ -56,7 +56,7 @@ export interface ShopCatalogShellProps {
   title: string;
   description: string;
   activeCategorySlug: string;
-  categories: Array<{ slug: string; name: string }>;
+  categories: Array<{ slug: string; name: string; parentSlug?: string | null }>;
   products: StorefrontProduct[];
   categoryCounts: Record<string, number>;
   totalCatalogCount: number;
@@ -337,8 +337,48 @@ export function ShopCatalogShell({
     );
   }
 
+  const activeCategoryObj = categories.find((c) => c.slug === activeCategorySlug) ?? null;
+  const activeTopLevelSlug =
+    activeCategorySlug === 'all'
+      ? 'all'
+      : (activeCategoryObj?.parentSlug ?? activeCategorySlug);
+  const topLevelCategories = categories.filter((c) => !c.parentSlug);
+  const activeParentCategory =
+    activeTopLevelSlug !== 'all'
+      ? topLevelCategories.find((c) => c.slug === activeTopLevelSlug) ?? null
+      : null;
+  const visibleSubcategories =
+    activeTopLevelSlug !== 'all'
+      ? categories.filter(
+          (c) =>
+            c.parentSlug === activeTopLevelSlug &&
+            ((categoryCounts[c.slug] ?? 0) > 0 || activeCategorySlug === c.slug),
+        )
+      : [];
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+      {/* Breadcrumb when viewing a subcategory */}
+      {activeCategoryObj?.parentSlug && activeParentCategory && (
+        <nav
+          aria-label="Category breadcrumb"
+          className="mb-2 flex flex-wrap items-center gap-1.5 text-xs text-frf-forest/65"
+        >
+          <Link href="/shop" className="hover:text-frf-terracotta">
+            Shop
+          </Link>
+          <span>/</span>
+          <Link
+            href={`/collections/${activeParentCategory.slug}`}
+            className="hover:text-frf-terracotta"
+          >
+            {activeParentCategory.name}
+          </Link>
+          <span>/</span>
+          <span className="font-semibold text-frf-forest">{activeCategoryObj.name}</span>
+        </nav>
+      )}
+
       {/* 1. Title + Inline Count Badge (Filmbase style: "Shop Harvests  5 of 5") */}
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="font-heading text-2xl font-bold text-frf-forest sm:text-3xl">{title}</h1>
@@ -347,22 +387,22 @@ export function ShopCatalogShell({
         </span>
       </div>
 
-      {/* 2. Horizontal Category Pill Bar directly under Title */}
+      {/* 2. Top-Level Category Pill Bar directly under Title */}
       <div className="no-scrollbar -mx-4 mt-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
         <Link
           href="/shop"
           className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-            activeCategorySlug === 'all'
+            activeTopLevelSlug === 'all'
               ? 'border-frf-forest bg-frf-forest text-white shadow-2xs'
               : 'border-frf-forest/15 bg-white text-frf-forest/85 hover:border-frf-terracotta hover:text-frf-terracotta'
           }`}
         >
           All Harvests
         </Link>
-        {categories.map((c) => {
+        {topLevelCategories.map((c) => {
           const count = categoryCounts[c.slug] ?? 0;
-          if (count === 0 && activeCategorySlug !== c.slug) return null;
-          const active = activeCategorySlug === c.slug;
+          if (count === 0 && activeTopLevelSlug !== c.slug) return null;
+          const active = activeTopLevelSlug === c.slug;
           return (
             <Link
               key={c.slug}
@@ -384,6 +424,47 @@ export function ShopCatalogShell({
           Combos &amp; Gifting
         </Link>
       </div>
+
+      {/* 2b. Contextual Subcategory Pill Strip (shown when active top-level aisle has subcategories) */}
+      {visibleSubcategories.length > 0 && activeParentCategory && (
+        <div
+          aria-label={`${activeParentCategory.name} subcategories`}
+          className="no-scrollbar -mx-4 mt-2.5 flex items-center gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"
+        >
+          <Link
+            href={`/collections/${activeParentCategory.slug}`}
+            className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
+              activeCategorySlug === activeParentCategory.slug
+                ? 'border-frf-terracotta bg-frf-terracotta text-white'
+                : 'border-frf-forest/12 bg-frf-cream/65 text-frf-forest/80 hover:border-frf-terracotta hover:text-frf-terracotta'
+            }`}
+          >
+            All {activeParentCategory.name}
+          </Link>
+          {visibleSubcategories.map((sub) => {
+            const active = activeCategorySlug === sub.slug;
+            const subCount = categoryCounts[sub.slug] ?? 0;
+            return (
+              <Link
+                key={sub.slug}
+                href={`/collections/${sub.slug}`}
+                className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                  active
+                    ? 'border-frf-terracotta bg-frf-terracotta text-white'
+                    : 'border-frf-forest/12 bg-frf-cream/65 text-frf-forest/80 hover:border-frf-terracotta hover:text-frf-terracotta'
+                }`}
+              >
+                {sub.name}
+                {subCount > 0 && (
+                  <span className={`ml-1 font-mono text-[10px] ${active ? 'text-white/85' : 'text-frf-forest/55'}`}>
+                    ({subCount})
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+        </div>
+      )}
 
       {/* 3. Main 2-Column Layout (260px Left Collapsible Cards + Right Search/View Toolbar & Grid) */}
       <div className="mt-6 flex items-start gap-6">

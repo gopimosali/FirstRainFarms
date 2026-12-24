@@ -59,6 +59,8 @@ export interface StorefrontProduct {
   journeySteps?: ProductJourneyStepOverride[] | null;
   categorySlug: string;
   categoryName: string;
+  parentCategorySlug?: string | null;
+  parentCategoryName?: string | null;
   vendorName: string;
   vendorVillageStory: string;
   variants: StorefrontVariant[];
