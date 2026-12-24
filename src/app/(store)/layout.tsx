@@ -40,7 +40,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
               </div>
               <div>
                 <p className="text-xs font-bold text-frf-forest">24-Hour Replacement Promise</p>
-                <p className="text-[11px] text-frf-forest/65">Depends on product · FSSAI verified · Batch QR</p>
+                <p className="text-[11px] text-frf-forest/65">Depends on product · Quick photo support</p>
               </div>
             </div>
             <div className="flex items-center gap-3">
@@ -76,7 +76,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
                 UPI · Cards · Netbanking
               </span>
               <span className="rounded-md border border-frf-forest/15 bg-white px-2.5 py-1">
-                FSSAI Verified
+                Quality-Checked Freshness
               </span>
             </div>
           </div>
@@ -123,7 +123,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
               </li>
               <li>
                 <Link href="/track" className="hover:text-frf-terracotta">
-                  Track Order &amp; Batch QR
+                  Track Your Order
                 </Link>
               </li>
               <li>
