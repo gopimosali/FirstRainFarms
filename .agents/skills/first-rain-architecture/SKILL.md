@@ -16,7 +16,7 @@ Use when scaffolding routes, layouts, database connections, media uploads, or st
    - `src/app/api/*` — Better Auth (`/api/auth/[...all]`), checkout, shipping, webhooks, presigned R2 uploads, Inngest (`/api/inngest` for all async jobs & scheduled crons).
 2. **Region, Supabase PostgreSQL & Backups:**
    - Target Vercel region `bom1` (Mumbai) talking to Supabase PostgreSQL (`ap-south-1` Mumbai) via Drizzle ORM.
-   - Use Supabase **Supavisor Transaction Pooler** (`DATABASE_URL`, port `6543`, `prepare: false` AND `fetch_types: false` in `postgres.js`) at runtime and `DIRECT_URL` (port `5432`) for `drizzle-kit` migrations and nightly encrypted `pg_dump` → private Cloudflare R2 backups only.
+   - Use Supabase **Supavisor Transaction Pooler** (`DATABASE_URL`, port `6543`) via **`pg` (`node-postgres`) + `drizzle-orm/node-postgres`** with `@vercel/functions` `attachDatabasePool` at runtime and `DIRECT_URL` (port `5432`) for `drizzle-kit` migrations and nightly encrypted `pg_dump` → private Cloudflare R2 backups only.
    - Enable default-deny RLS on all `public` tables so Supabase's public `anon` key cannot access tables directly.
    - Run all scheduled sweeps inside **Inngest Cron Functions** (`LIMIT 50` batching, retries, zero DB writes on no-op ticks)—keep `vercel.json` pinned to `{"regions": ["bom1"]}`.
    - Wrap multi-table writes in explicit `db.transaction(...)` blocks; never hold a DB transaction open across external HTTP calls; never store binary blobs in PostgreSQL.

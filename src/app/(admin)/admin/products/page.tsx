@@ -110,7 +110,12 @@ export default async function AdminProductsPage({
         totalAvailableStock: totalStock,
         approvalStatus: p.approvalStatus,
         isExportEligible: p.isExportEligible,
-        updatedAtIso: p.updatedAt.toISOString(),
+        updatedAtIso:
+          p.updatedAt instanceof Date
+            ? p.updatedAt.toISOString()
+            : typeof p.updatedAt === 'string'
+              ? p.updatedAt
+              : '',
       };
     });
 

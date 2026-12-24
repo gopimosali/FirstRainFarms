@@ -313,12 +313,13 @@ After publishing your first product, run this 3-minute end-to-end check before s
 
 ## Troubleshooting: "Why Isn't My Product Showing on `/shop`?"
 
-A product only appears on the live storefront when **all 5 conditions** are true at once:
+A product only appears on the live storefront when **all 4 conditions** are true at once:
 
 | # | Requirement | Where to Check & Fix |
 | :---: | :--- | :--- |
 | 1 | Product `approval_status` is **`APPROVED`** | **Admin → Products** (`/admin/products`) — Drafts and Pending Review products stay hidden. |
 | 2 | Vendor `status` is **`ACTIVE`** | **Admin → Vendors** (`/admin/vendors/[id]`). |
-| 3 | Vendor **FSSAI Expiry Date** is today or in the future (IST) | **Admin → Vendors** (`/admin/vendors/[id]`) — expired FSSAI auto-gates all products from that vendor. |
-| 4 | Product has at least **1 active variant** (`is_active = true`) | **Admin → Products → Edit** (`/admin/products/[id]/edit`). |
-| 5 | Variant has at least **1 `ACTIVE` batch** with `(on_hand - reserved) > 0` **AND** `expiry_date > today (IST) + min_shippable_days` | **Admin → Stock & Batches** (`/admin/inventory`) — near-expiry batches are automatically skipped so stale food is never sold. |
+| 3 | Product has at least **1 active variant** (`is_active = true`) | **Admin → Products → Edit** (`/admin/products/[id]/edit`). |
+| 4 | Variant has at least **1 `ACTIVE` batch** with `(on_hand - reserved) > 0` **AND** `expiry_date > today (IST) + min_shippable_days` | **Admin → Stock & Batches** (`/admin/inventory`) — near-expiry batches are automatically skipped so stale food is never sold. |
+
+*(FSSAI compliance is held at the platform level by First Rain Farms in **Admin → Store Settings**, with optional per-product overrides — village farmers are never auto-gated by individual vendor FSSAI fields.)*

@@ -61,7 +61,7 @@ NEXT_PUBLIC_APP_URL=https://firstrainfarms.com
 NODE_ENV=production
 
 # Database (Supabase PostgreSQL - ap-south-1 Mumbai)
-# Runtime: Supavisor Transaction Pooler (port 6543, use prepare: false in postgres.js)
+# Runtime: Supavisor Transaction Pooler (port 6543, node-postgres `pg` driver)
 DATABASE_URL=postgresql://postgres.[project-ref]:[password]@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?pgbouncer=true
 # Migrations only (drizzle-kit): Direct connection (port 5432)
 DIRECT_URL=postgresql://postgres:[password]@db.[project-ref].supabase.co:5432/postgres

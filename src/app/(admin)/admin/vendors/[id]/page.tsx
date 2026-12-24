@@ -100,11 +100,7 @@ export default async function AdminVendorDetailPage({
         <MetricCard
           label="Sub-Orders Fulfilled"
           value={vendorOrders.length}
-          subtext={
-            vendor.fssaiLicenseNo
-              ? `Optional producer FSSAI exp. ${vendor.fssaiExpiresAt ?? '—'}`
-              : 'Covered under First Rain Farms FSSAI'
-          }
+          subtext="Total sub-orders assigned to this producer"
         />
       </div>
 
@@ -154,7 +150,12 @@ export default async function AdminVendorDetailPage({
                 className="rounded-xl border border-frf-forest/12 bg-frf-cream/40 px-4 py-3"
               >
                 <summary className="cursor-pointer font-semibold text-frf-forest">
-                  Optional: Producer’s Own FSSAI License (not needed for farmers)
+                  Optional: Producer’s Own FSSAI License —{' '}
+                  <span className="font-normal text-frf-forest/70">
+                    {vendor.fssaiLicenseNo
+                      ? `Exp. ${vendor.fssaiExpiresAt ?? 'not set'}`
+                      : 'Covered under First Rain Farms FSSAI'}
+                  </span>
                 </summary>
                 <p className="mt-1 text-[11px] text-frf-forest/65">
                   First Rain Farms holds the platform FSSAI license in Store Settings. Only fill

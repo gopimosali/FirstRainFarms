@@ -1,6 +1,6 @@
 ---
 name: testing-and-edge-cases
-description: Production-readiness verification checklist and test scenarios covering concurrency race conditions, webhook retries, late payments after expiry, wallet reversals, phone-only auth, weekly international export batches, partial refunds, FSSAI expiry, expired batches, and RBAC isolation.
+description: Production-readiness verification checklist and test scenarios covering concurrency race conditions, webhook retries, late payments after expiry, wallet reversals, phone-only auth, weekly international export batches, partial refunds, platform FSSAI resolution, expired batches, and RBAC isolation.
 ---
 
 # Skill: Testing & Edge-Case Verification

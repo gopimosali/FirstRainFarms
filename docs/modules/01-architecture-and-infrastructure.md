@@ -23,7 +23,7 @@ First Rain Farms is built as a **modular monolith** in a single Next.js (App Rou
 ## 2. Supabase PostgreSQL Connection & Storage Hygiene
 
 - **Dual Connection URLs:**
-  - `DATABASE_URL` → Supabase **Supavisor Transaction Pooler** (port `6543`, `?pgbouncer=true`), configured in `postgres.js` with `prepare: false` and `max: 1`–`5` per serverless isolate so Vercel bursts never exhaust Postgres connections.
+  - `DATABASE_URL` → Supabase **Supavisor Transaction Pooler** (port `6543`, `?pgbouncer=true`), configured via `node-postgres` (`pg`) + `drizzle-orm/node-postgres` with `max: 5` (`2` during static builds) and `@vercel/functions` `attachDatabasePool` so Vercel bursts never exhaust Postgres connections.
   - `DIRECT_URL` → Direct PostgreSQL connection (port `5432`), used **only** by `drizzle-kit migrate` in CI/local runs.
 - **500 MB Free-Tier Hygiene:**
   - Never store images, PDFs, or base64 blobs in PostgreSQL—always upload to Cloudflare R2 and store only object keys/URLs.

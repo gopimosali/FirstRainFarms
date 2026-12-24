@@ -1,8 +1,18 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getBatchTraceabilityByCode, queryCatalogProducts } from './queries';
 import { buildCommerceCatalogXml } from '@/lib/feeds/catalog-xml';
 
 describe('Catalog Queries, QR Batch Traceability & Social Commerce Feeds', () => {
+  beforeEach(() => {
+    // Keep unit tests deterministic and isolated from any local/prod DATABASE_URL
+    vi.stubEnv('DATABASE_URL', '');
+    vi.stubEnv('CATALOG_SAMPLE_FALLBACK', '1');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('filters products by category_slug, is_trial_size, and packaging_type', async () => {
     const trialOnly = await queryCatalogProducts({ is_trial_size: true });
     expect(trialOnly.length).toBeGreaterThanOrEqual(2);

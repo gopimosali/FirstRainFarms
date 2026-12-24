@@ -1,6 +1,6 @@
 ---
 name: vendor-ledger-and-gst
-description: Implement double-entry vendor_ledger_entries, 48h post-delivery & HUB_QC_PASSED export settlements, FSSAI expiry gating, UTR payout batches, Indian GST HSN/CGST/SGST/IGST & zero-rated LUT export math, ECO TCS/TDS hooks, immutable PDF invoices, and GST Credit Notes.
+description: Implement double-entry vendor_ledger_entries, 48h post-delivery & HUB_QC_PASSED export settlements, platform-owned FSSAI compliance, UTR payout batches, Indian GST HSN/CGST/SGST/IGST & zero-rated LUT export math, ECO TCS/TDS hooks, immutable PDF invoices, and GST Credit Notes.
 ---
 
 # Skill: Vendor Payout Ledger & Indian GST Finance

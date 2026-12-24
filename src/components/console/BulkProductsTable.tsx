@@ -214,7 +214,7 @@ export function BulkProductsTable({
                   <StatusBadge status={row.approvalStatus} />
                 </td>
                 <td className="px-3 py-2.5 font-mono text-[11px] text-frf-forest/65">
-                  {row.updatedAtIso.slice(0, 10)}
+                  {row.updatedAtIso ? row.updatedAtIso.slice(0, 10) : '—'}
                 </td>
                 <td className="px-3 py-2.5 text-right">
                   <div className="inline-flex items-center gap-1.5">

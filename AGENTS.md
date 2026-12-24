@@ -62,5 +62,5 @@ Before implementing a feature or onboarding a product, load the relevant skill i
 - `shipping-and-fulfillment` — Hybrid fulfillment, PIN checks, volumetric weight, Shiprocket, NDR/RTO, perishable cutoffs, weekly international export batches
 - `vendor-ledger-and-gst` — Double-entry vendor payouts, `HUB_QC_PASSED` export settlements, GST HSN/CGST/SGST/IGST, zero-rated LUT export invoices, TCS/TDS hooks, invoices & credit notes
 - `promotions-and-seasonal` — Campaigns, non-stackable coupons, atomic coupon limits, expanded bundles, QR batch pages
-- `testing-and-edge-cases` — Race conditions, late webhooks, partial refunds, expired batches, FSSAI expiry, RBAC isolation
+- `testing-and-edge-cases` — Race conditions, late webhooks, partial refunds, expired batches, platform FSSAI resolution, RBAC isolation
 - `add-product` — Browser-driven Admin Console workflow to add a product (name, category design/creation, vendor resolution/onboarding, price & GST, SKU, opening batch, photos) with brand-claim guardrails
