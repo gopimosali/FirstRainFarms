@@ -7,6 +7,7 @@ import {
   StatusBadge,
 } from '@/components/console/ConsolePrimitives';
 import { requireVendorScope } from '@/lib/auth/guards';
+import { suggestHarvestBatchCode } from '@/lib/checkout/made-to-order-rules';
 import { getDb, schema } from '@/lib/db';
 import { formatFulfillmentMode } from '@/lib/shipping/fulfillment-labels';
 import { formatInrFromPaise } from '@/lib/tax/gst';
@@ -105,8 +106,14 @@ export default async function VendorOrderDetailPage({
           <h2 className="font-heading text-sm font-bold text-frf-forest">Packing List</h2>
         </div>
         <div className="space-y-3 p-3 sm:p-4">
-          {items.map((item) => {
+          {items.map((item, idx) => {
             const needsHarvest = item.isMadeToOrder && !item.batchId;
+            const suggestedBatch = suggestHarvestBatchCode({
+              sku: item.skuSnapshot,
+              harvestDateIso: todayIso,
+              orderNumber: order?.orderNumber ?? vo.subOrderNumber,
+              itemIndex: idx,
+            });
             const isPastDispatchBy =
               Boolean(item.madeToOrderDispatchBySnapshot) &&
               todayIso > item.madeToOrderDispatchBySnapshot!;
@@ -169,6 +176,7 @@ export default async function VendorOrderDetailPage({
                             required
                             maxLength={60}
                             pattern="[A-Za-z0-9._-]+"
+                            defaultValue={suggestedBatch}
                             className="mt-1 h-11 w-full rounded-lg border border-frf-forest/20 bg-white px-3 font-mono"
                           />
                         </label>

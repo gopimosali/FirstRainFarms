@@ -8,6 +8,7 @@ import {
   StatusBadge,
 } from '@/components/console/ConsolePrimitives';
 import { requirePermission } from '@/lib/auth/guards';
+import { suggestHarvestBatchCode } from '@/lib/checkout/made-to-order-rules';
 import { getDb, schema } from '@/lib/db';
 import { formatFulfillmentMode } from '@/lib/shipping/fulfillment-labels';
 import { formatInrFromPaise } from '@/lib/tax/gst';
@@ -74,14 +75,10 @@ export default async function AdminOrderDetailPage({
     typeof attr.manual_utr_submitted === 'string' ? attr.manual_utr_submitted : null;
 
   const todayIst = getTodayIstIso();
-  const compactDate = todayIst.replace(/-/g, '').slice(2); // YYMMDD
-  const orderSuffix = order.orderNumber.split('-').pop() ?? order.id.slice(0, 4).toUpperCase();
   const pendingMtoItems: PendingMtoItem[] = items
     .filter((item) => item.isMadeToOrder && !item.batchId)
     .map((item, idx) => {
       const shelfLifeDays = item.shelfLifeDaysSnapshot ?? 7;
-      const skuStem = item.skuSnapshot.replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase() || 'MTO';
-      const suffix = idx > 0 ? `-${idx + 1}` : '';
       return {
         id: item.id,
         productTitle: item.productTitleSnapshot,
@@ -93,7 +90,12 @@ export default async function AdminOrderDetailPage({
         isPastDispatchBy: Boolean(
           item.madeToOrderDispatchBySnapshot && todayIst > item.madeToOrderDispatchBySnapshot,
         ),
-        suggestedBatchCode: `FRF-${skuStem}-${compactDate}-${orderSuffix}${suffix}`,
+        suggestedBatchCode: suggestHarvestBatchCode({
+          sku: item.skuSnapshot,
+          harvestDateIso: todayIst,
+          orderNumber: order.orderNumber,
+          itemIndex: idx,
+        }),
         defaultHarvestDate: todayIst,
         defaultExpiryDate: addDaysIso(todayIst, shelfLifeDays),
       };
