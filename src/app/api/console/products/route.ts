@@ -280,6 +280,17 @@ export async function POST(request: Request) {
         })
         .returning();
 
+      const seenSubmittedSkus = new Set<string>();
+      for (const v of input.variants) {
+        const skuUpper = v.sku.toUpperCase();
+        if (seenSubmittedSkus.has(skuUpper)) {
+          throw new Error(
+            `DUPLICATE_SKU: Two variations on this product share code "${skuUpper}". Give each variation a unique code.`,
+          );
+        }
+        seenSubmittedSkus.add(skuUpper);
+      }
+
       const createdVariantIds: string[] = [];
 
       for (let i = 0; i < input.variants.length; i++) {

@@ -276,13 +276,20 @@ export async function PATCH(
               )
               .limit(1);
             if (openWindow) {
-              throw new Error('MTO_WINDOW_ALREADY_OPEN: Close or fill the current harvest window first.');
+              // Top up existing open harvest window cleanly instead of blocking multi-variation saves
+              await tx
+                .update(schema.madeToOrderWindows)
+                .set({
+                  capacity: sql`${schema.madeToOrderWindows.capacity} + ${v.harvest_window_capacity}`,
+                })
+                .where(eq(schema.madeToOrderWindows.id, openWindow.id));
+            } else {
+              await tx.insert(schema.madeToOrderWindows).values({
+                variantId: targetVariantId,
+                capacity: v.harvest_window_capacity,
+                createdBy: session.user.id,
+              });
             }
-            await tx.insert(schema.madeToOrderWindows).values({
-              variantId: targetVariantId,
-              capacity: v.harvest_window_capacity,
-              createdBy: session.user.id,
-            });
           }
 
           savedVariants.push({ id: targetVariantId, sku: skuUpper });

@@ -35,6 +35,7 @@ import {
   type EditorSectionId,
   type EditorSelectOption,
   type ProductJourneyStepDraft,
+  ensureUniqueSku,
   generateSkuFromParts,
   generateVariationCombinations,
   type PackagingType,
@@ -247,6 +248,12 @@ export function ProductEditorWorkspace({
   function addBlankVariation() {
     markDirty();
     const base = primaryVariant;
+    const takenSkus = new Set(variants.map((v) => v.sku.trim().toUpperCase()).filter(Boolean));
+    const nextNum = variants.length + 1;
+    const uniqueSku = ensureUniqueSku(
+      generateSkuFromParts(title || 'ITEM', `P${nextNum}`, skuOriginHint),
+      takenSkus,
+    );
     setHasVariations(true);
     setVariants((prev) => [
       ...prev,
@@ -255,11 +262,7 @@ export function ProductEditorWorkspace({
         id: undefined,
         isActive: true,
         label: `Pack ${activeVariantEntries.length + 1}`,
-        sku: generateSkuFromParts(
-          title || 'ITEM',
-          `P${activeVariantEntries.length + 1}`,
-          skuOriginHint,
-        ),
+        sku: uniqueSku,
         isMadeToOrder: base.isMadeToOrder,
         madeToOrderDispatchDays: base.madeToOrderDispatchDays,
         harvestWindowCapacity: base.isMadeToOrder ? '10' : '0',
@@ -298,6 +301,7 @@ export function ProductEditorWorkspace({
     const existingByLabel = new Map(variants.map((v) => [v.label.toLowerCase(), v]));
     const existingBySku = new Map(variants.map((v) => [v.sku.trim().toUpperCase(), v]));
     const matchedIds = new Set<string>();
+    const takenSkus = new Set(variants.map((v) => v.sku.trim().toUpperCase()).filter(Boolean));
     const generatedVariants: VariantDraft[] = combos.map((combo) => {
       const generatedSku = generateSkuFromParts(title || 'ITEM', combo, skuOriginHint);
       const found =
@@ -307,12 +311,14 @@ export function ProductEditorWorkspace({
         if (found.id) matchedIds.add(found.id);
         return { ...found, label: combo, isActive: true };
       }
+      const uniqueSku = ensureUniqueSku(generatedSku, takenSkus);
+      takenSkus.add(uniqueSku);
       return {
         ...base,
         id: undefined,
         isActive: true,
         label: combo,
-        sku: generatedSku,
+        sku: uniqueSku,
         isMadeToOrder: base.isMadeToOrder,
         madeToOrderDispatchDays: base.madeToOrderDispatchDays,
         harvestWindowCapacity: base.isMadeToOrder ? '10' : '0',
@@ -644,19 +650,21 @@ export function ProductEditorWorkspace({
       setDirty(false);
       setApprovalStatus(json.product.approvalStatus);
 
-      // Hydrate newly created variant DB IDs back into local state so subsequent saves update in-place
-      if (json.product.variants && json.product.variants.length > 0) {
-        const idBySku = new Map(
-          json.product.variants.map((sv) => [sv.sku.trim().toUpperCase(), sv.id]),
-        );
-        setVariants((prev) =>
-          prev.map((v) => {
-            if (v.id) return v;
-            const assignedId = idBySku.get(v.sku.trim().toUpperCase());
-            return assignedId ? { ...v, id: assignedId } : v;
-          }),
-        );
-      }
+      // Hydrate newly created variant DB IDs and reset one-shot harvest capacity inputs
+      // so consecutive saves update in-place without duplicating SKUs or re-adding capacity.
+      const idBySku = new Map(
+        (json.product.variants ?? []).map((sv) => [sv.sku.trim().toUpperCase(), sv.id]),
+      );
+      setVariants((prev) =>
+        prev.map((v) => {
+          const assignedId = v.id ?? idBySku.get(v.sku.trim().toUpperCase());
+          return {
+            ...v,
+            ...(assignedId ? { id: assignedId } : {}),
+            harvestWindowCapacity: '0',
+          };
+        }),
+      );
 
       if (mode === 'create') {
         const target =
@@ -1771,30 +1779,62 @@ export function ProductEditorWorkspace({
                             <label className="mb-0.5 block text-[10px] font-semibold text-frf-forest/70">
                               Product Code (SKU) *
                             </label>
-                            <div className="flex gap-1">
-                              <input
-                                type="text"
-                                value={v.sku}
-                                onChange={(e) => updateVariant(idx, { sku: e.target.value })}
-                                className="h-9 min-w-0 flex-1 rounded-lg border border-frf-forest/20 px-2 font-mono uppercase"
-                              />
-                              <button
-                                type="button"
-                                title="Auto-generate village-scoped SKU"
-                                onClick={() =>
-                                  updateVariant(idx, {
-                                    sku: generateSkuFromParts(
-                                      title || 'ITEM',
-                                      v.label || `P${idx + 1}`,
-                                      skuOriginHint,
-                                    ),
-                                  })
-                                }
-                                className="h-9 shrink-0 rounded-lg border border-frf-forest/20 bg-frf-cream/60 px-2 text-[10px] font-semibold text-frf-forest hover:bg-frf-cream"
-                              >
-                                Auto
-                              </button>
-                            </div>
+                            {(() => {
+                              const currentSku = v.sku.trim().toUpperCase();
+                              const isDupSku =
+                                Boolean(currentSku) &&
+                                variants.some(
+                                  (other, otherIdx) =>
+                                    otherIdx !== idx &&
+                                    other.sku.trim().toUpperCase() === currentSku,
+                                );
+                              return (
+                                <>
+                                  <div className="flex gap-1">
+                                    <input
+                                      type="text"
+                                      value={v.sku}
+                                      onChange={(e) => updateVariant(idx, { sku: e.target.value })}
+                                      className={`h-9 min-w-0 flex-1 rounded-lg border px-2 font-mono uppercase ${
+                                        isDupSku
+                                          ? 'border-rose-500 bg-rose-50/50 text-rose-900'
+                                          : 'border-frf-forest/20'
+                                      }`}
+                                    />
+                                    <button
+                                      type="button"
+                                      title="Auto-generate unique village-scoped SKU"
+                                      onClick={() => {
+                                        const otherSkus = new Set(
+                                          variants
+                                            .filter((_, otherIdx) => otherIdx !== idx)
+                                            .map((other) => other.sku.trim().toUpperCase())
+                                            .filter(Boolean),
+                                        );
+                                        updateVariant(idx, {
+                                          sku: ensureUniqueSku(
+                                            generateSkuFromParts(
+                                              title || 'ITEM',
+                                              v.label || `P${idx + 1}`,
+                                              skuOriginHint,
+                                            ),
+                                            otherSkus,
+                                          ),
+                                        });
+                                      }}
+                                      className="h-9 shrink-0 rounded-lg border border-frf-forest/20 bg-frf-cream/60 px-2 text-[10px] font-semibold text-frf-forest hover:bg-frf-cream"
+                                    >
+                                      Auto
+                                    </button>
+                                  </div>
+                                  {isDupSku && (
+                                    <p className="mt-1 text-[10px] font-semibold text-rose-700">
+                                      Duplicate code — click Auto for a unique SKU.
+                                    </p>
+                                  )}
+                                </>
+                              );
+                            })()}
                           </div>
                           <div>
                             <label className="mb-0.5 block text-[10px] font-semibold text-frf-forest/70">
@@ -1966,7 +2006,9 @@ export function ProductEditorWorkspace({
                       </div>
                       <div>
                         <label className="mb-1 block font-semibold text-frf-forest">
-                          Open a harvest window (packs)
+                          {mode === 'edit'
+                            ? 'Add fresh harvest capacity (packs)'
+                            : 'Open a harvest window (packs)'}
                         </label>
                         <input
                           type="number"

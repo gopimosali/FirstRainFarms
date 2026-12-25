@@ -135,7 +135,7 @@ export function CartDrawer() {
               </p>
               <p className="mt-1.5 max-w-xs text-sm text-frf-forest/70">{copy.cart.emptyBody}</p>
               <Link
-                href="/collections/all"
+                href="/shop"
                 onClick={closeDrawer}
                 className="mt-5 inline-flex min-h-11 items-center rounded-full bg-frf-forest px-6 text-sm font-semibold text-frf-cream hover:bg-frf-terracotta"
               >

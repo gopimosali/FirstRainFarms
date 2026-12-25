@@ -231,11 +231,11 @@ export default function OrderSuccessPage() {
                   <p className="font-mono text-sm font-bold text-frf-forest">{info.upi_id}</p>
                   <p className="text-[11px] text-frf-forest/65">{info.upi_payee_name}</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={() => handleCopyUpi(info.upi_id)}
-                    className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-frf-forest/20 bg-white px-3 text-xs font-bold text-frf-forest hover:border-frf-terracotta"
+                    className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-frf-forest/20 bg-white px-3.5 text-xs font-bold text-frf-forest hover:border-frf-terracotta"
                   >
                     {copiedUpi ? (
                       <>
@@ -249,7 +249,7 @@ export default function OrderSuccessPage() {
                   </button>
                   <a
                     href={info.upi_deep_link}
-                    className="inline-flex min-h-9 items-center rounded-lg bg-frf-forest px-3 text-xs font-bold text-white hover:bg-frf-terracotta sm:hidden"
+                    className="inline-flex min-h-11 items-center rounded-lg bg-frf-forest px-3.5 text-xs font-bold text-white hover:bg-frf-terracotta sm:hidden"
                   >
                     Open UPI App
                   </a>
@@ -264,7 +264,7 @@ export default function OrderSuccessPage() {
                 <Building2 className="h-4 w-4 text-frf-terracotta" />
                 Option 2: Bank Transfer (IMPS / NEFT)
               </p>
-              <dl className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
+              <dl className="mt-2.5 grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2">
                 <div>
                   <dt className="text-[11px] text-frf-forest/55">Account Name</dt>
                   <dd className="font-semibold text-frf-forest">{info.bank_account_name}</dd>
@@ -298,7 +298,7 @@ export default function OrderSuccessPage() {
                 <button
                   type="button"
                   onClick={() => setChannel('MANUAL_UPI')}
-                  className={`min-h-9 rounded-lg border text-xs font-semibold ${
+                  className={`min-h-11 rounded-lg border px-2 text-xs font-semibold ${
                     channel === 'MANUAL_UPI'
                       ? 'border-frf-forest bg-frf-forest text-white'
                       : 'border-frf-forest/15 bg-frf-ivory text-frf-forest'
@@ -309,13 +309,13 @@ export default function OrderSuccessPage() {
                 <button
                   type="button"
                   onClick={() => setChannel('MANUAL_BANK')}
-                  className={`min-h-9 rounded-lg border text-xs font-semibold ${
+                  className={`min-h-11 rounded-lg border px-2 text-xs font-semibold ${
                     channel === 'MANUAL_BANK'
                       ? 'border-frf-forest bg-frf-forest text-white'
                       : 'border-frf-forest/15 bg-frf-ivory text-frf-forest'
                   }`}
                 >
-                  Bank Transfer (NEFT/IMPS)
+                  Bank Transfer
                 </button>
               </div>
               <div className="flex flex-col gap-2 sm:flex-row">
@@ -417,7 +417,7 @@ export default function OrderSuccessPage() {
             Continue Shopping
           </Link>
           <Link
-            href="/track"
+            href={`/track?order_number=${encodeURIComponent(order.order_number)}`}
             className="inline-flex min-h-11 items-center rounded-lg border border-frf-forest/20 bg-white px-5 text-xs font-bold text-frf-forest hover:border-frf-terracotta"
           >
             Track Order Status

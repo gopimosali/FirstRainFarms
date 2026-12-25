@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertCircle, Gift, Globe, Lock, ShieldCheck } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
 import { useCheckoutStore } from '@/stores/checkout-store';
@@ -40,6 +40,7 @@ export default function CheckoutPage() {
     error?: string;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const lastAutoFilledPinRef = useRef<string | null>(null);
 
   const isExport = destination_country_code !== 'IN';
   const subtotalPaise = useMemo(
@@ -72,8 +73,9 @@ export default function CheckoutPage() {
             subtotal_paise: data.subtotal_paise,
             billable_weight_grams: data.billable_weight_grams,
           });
-          if (data.pincode_info) {
-            if (!city) setCity(data.pincode_info.city);
+          if (data.pincode_info && pincode && lastAutoFilledPinRef.current !== pincode) {
+            lastAutoFilledPinRef.current = pincode;
+            setCity(data.pincode_info.city);
             setStateName(data.pincode_info.state);
           }
         } else {
@@ -87,7 +89,7 @@ export default function CheckoutPage() {
       })
       .catch(() => {});
     return () => ctrl.abort();
-  }, [items, destination_country_code, pincode, isExport, subtotalPaise, city]);
+  }, [items, destination_country_code, pincode, isExport, subtotalPaise]);
 
   async function loadRazorpayScript(): Promise<boolean> {
     if (window.Razorpay) return true;
@@ -209,7 +211,7 @@ export default function CheckoutPage() {
           Add fresh village harvests before checking out.
         </p>
         <Link
-          href="/collections/all"
+          href="/shop"
           className="mt-6 inline-flex min-h-12 items-center rounded-full bg-frf-forest px-6 text-sm font-semibold text-frf-cream hover:bg-frf-terracotta"
         >
           Shop Village Harvests
@@ -242,8 +244,8 @@ export default function CheckoutPage() {
           )}
 
           {/* Destination & Contact */}
-          <div className="frf-paper-card space-y-4 rounded-3xl p-6">
-            <div className="flex items-center justify-between gap-2">
+          <div className="frf-paper-card space-y-4 rounded-3xl p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-heading text-lg font-bold text-frf-forest">
                 1. Contact &amp; Destination
               </h2>
@@ -256,7 +258,7 @@ export default function CheckoutPage() {
                     delivery_pincode: e.target.value === 'IN' ? pincode || null : null,
                   })
                 }
-                className="rounded-full border border-frf-forest/20 bg-white px-3 py-1.5 text-xs font-semibold text-frf-forest"
+                className="min-h-10 max-w-full rounded-full border border-frf-forest/20 bg-white px-3 py-1.5 text-xs font-semibold text-frf-forest"
               >
                 <option value="IN">India (Domestic)</option>
                 <option value="US">United States (Weekly Export)</option>
@@ -277,6 +279,7 @@ export default function CheckoutPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <input
                 required
+                autoComplete="name"
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
                 placeholder="Full name"
@@ -285,6 +288,8 @@ export default function CheckoutPage() {
               <input
                 required
                 type="tel"
+                inputMode="tel"
+                autoComplete="tel"
                 value={customerPhone}
                 onChange={(e) => setCustomerPhone(e.target.value)}
                 placeholder={isExport ? '+1 555 123 4567' : '10-digit Indian mobile'}
@@ -293,6 +298,7 @@ export default function CheckoutPage() {
             </div>
             <input
               type="email"
+              autoComplete="email"
               value={customerEmail}
               onChange={(e) => setCustomerEmail(e.target.value)}
               placeholder="Email for GST invoice & tracking (optional)"
@@ -301,16 +307,18 @@ export default function CheckoutPage() {
           </div>
 
           {/* Shipping Address */}
-          <div className="frf-paper-card space-y-4 rounded-3xl p-6">
+          <div className="frf-paper-card space-y-4 rounded-3xl p-5 sm:p-6">
             <h2 className="font-heading text-lg font-bold text-frf-forest">2. Delivery Address</h2>
             <input
               required
+              autoComplete="address-line1"
               value={line1}
               onChange={(e) => setLine1(e.target.value)}
               placeholder="House / Flat, Street, Locality"
               className="h-11 w-full rounded-xl border border-frf-forest/20 bg-white px-3.5 text-sm text-frf-forest focus:border-frf-terracotta focus:outline-none"
             />
             <input
+              autoComplete="address-line2"
               value={line2}
               onChange={(e) => setLine2(e.target.value)}
               placeholder="Apartment, landmark (optional)"
@@ -319,6 +327,9 @@ export default function CheckoutPage() {
             <div className="grid gap-3 sm:grid-cols-3">
               <input
                 required
+                inputMode={isExport ? 'text' : 'numeric'}
+                autoComplete="postal-code"
+                maxLength={isExport ? 12 : 6}
                 value={pincode}
                 onChange={(e) => setPincode(e.target.value)}
                 placeholder={isExport ? 'ZIP / Postal code' : '6-digit PIN'}

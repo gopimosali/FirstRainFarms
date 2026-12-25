@@ -150,6 +150,20 @@ export function generateSkuFromParts(
 }
 
 /**
+ * Ensures a generated SKU does not collide with any existing SKU (active or archived)
+ * on the same product by appending -2, -3, ... when needed.
+ */
+export function ensureUniqueSku(baseSku: string, takenSkus: ReadonlySet<string>): string {
+  const normalizedBase = baseSku.trim().toUpperCase();
+  if (!takenSkus.has(normalizedBase)) return normalizedBase;
+  for (let n = 2; n <= 99; n++) {
+    const candidate = `${normalizedBase}-${n}`;
+    if (!takenSkus.has(candidate)) return candidate;
+  }
+  return `${normalizedBase}-${Date.now().toString(36).slice(-3).toUpperCase()}`;
+}
+
+/**
  * Generates Cartesian product combinations from option groups (e.g. ["250g", "500g"] x ["Glass Jar", "PET"]).
  */
 export function generateVariationCombinations(groups: Array<{ name: string; values: string[] }>): string[] {
