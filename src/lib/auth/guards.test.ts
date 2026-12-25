@@ -70,6 +70,7 @@ const { buildAdminNavGroups, buildStaffNavGroups, buildVendorNavGroups } = await
 const { executeGuardedMutation } = await import('@/lib/server/action-wrapper');
 const { GET: getInvoice } = await import('@/app/api/admin/orders/[id]/invoice/route');
 const { POST: dispatchOrder } = await import('@/app/api/admin/orders/dispatch/route');
+const { POST: recordAdminMtoHarvest } = await import('@/app/api/admin/orders/mto-harvest/route');
 const { GET: getOrderStatus } = await import('@/app/api/orders/[id]/status/route');
 const { GET: getShippingRadius } = await import('@/app/api/admin/shipping/radius/route');
 const { POST: upsertShippingPincodes } = await import('@/app/api/admin/shipping/pincodes/route');
@@ -141,7 +142,11 @@ describe('Permission gates', () => {
       method: 'POST',
       body: JSON.stringify({ order_id: ORDER_ID }),
     }));
-    expect([invoice.status, dispatch.status]).toEqual([403, 403]);
+    const mtoHarvest = await recordAdminMtoHarvest(new Request('http://test/mto-harvest', {
+      method: 'POST',
+      body: JSON.stringify({ order_id: ORDER_ID, order_item_id: ORDER_ID }),
+    }));
+    expect([invoice.status, dispatch.status, mtoHarvest.status]).toEqual([403, 403, 403]);
   });
 
   it('does not let a vendor read another customer order through the status API', async () => {

@@ -2,7 +2,7 @@ import { desc, eq } from 'drizzle-orm';
 import { FileText } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { AdminOrderActions } from '@/components/admin/AdminOrderActions';
+import { AdminOrderActions, type PendingMtoItem } from '@/components/admin/AdminOrderActions';
 import {
   ConsolePageHeader,
   StatusBadge,
@@ -11,6 +11,7 @@ import { requirePermission } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
 import { formatFulfillmentMode } from '@/lib/shipping/fulfillment-labels';
 import { formatInrFromPaise } from '@/lib/tax/gst';
+import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 
 export const dynamic = 'force-dynamic';
 
@@ -72,6 +73,32 @@ export default async function AdminOrderDetailPage({
   const submittedUtr =
     typeof attr.manual_utr_submitted === 'string' ? attr.manual_utr_submitted : null;
 
+  const todayIst = getTodayIstIso();
+  const compactDate = todayIst.replace(/-/g, '').slice(2); // YYMMDD
+  const orderSuffix = order.orderNumber.split('-').pop() ?? order.id.slice(0, 4).toUpperCase();
+  const pendingMtoItems: PendingMtoItem[] = items
+    .filter((item) => item.isMadeToOrder && !item.batchId)
+    .map((item, idx) => {
+      const shelfLifeDays = item.shelfLifeDaysSnapshot ?? 7;
+      const skuStem = item.skuSnapshot.replace(/[^A-Za-z0-9]/g, '').slice(0, 8).toUpperCase() || 'MTO';
+      const suffix = idx > 0 ? `-${idx + 1}` : '';
+      return {
+        id: item.id,
+        productTitle: item.productTitleSnapshot,
+        variantLabel: item.variantLabelSnapshot,
+        sku: item.skuSnapshot,
+        quantity: item.quantity,
+        shelfLifeDays,
+        dispatchBy: item.madeToOrderDispatchBySnapshot,
+        isPastDispatchBy: Boolean(
+          item.madeToOrderDispatchBySnapshot && todayIst > item.madeToOrderDispatchBySnapshot,
+        ),
+        suggestedBatchCode: `FRF-${skuStem}-${compactDate}-${orderSuffix}${suffix}`,
+        defaultHarvestDate: todayIst,
+        defaultExpiryDate: addDaysIso(todayIst, shelfLifeDays),
+      };
+    });
+
   return (
     <div className="space-y-6">
       <ConsolePageHeader
@@ -99,39 +126,27 @@ export default async function AdminOrderDetailPage({
         }
       />
 
-      {/* Action Bar: Confirm Paid / Cancel / Ship Manually / Mark Delivered / Refund / WhatsApp */}
-      <section className="rounded-xl border border-frf-forest/15 bg-white p-4 shadow-2xs">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div className="space-y-1 text-xs">
-            <p className="font-bold text-frf-forest">Order Operations &amp; Payment Verification</p>
-            <p className="text-frf-forest/70">
-              {submittedUtr && order.paymentStatus === 'PENDING'
-                ? `Customer shared payment reference: ${submittedUtr} — check your bank or UPI app before clicking Confirm Paid.`
-                : order.razorpayPaymentId
-                  ? `Verified Payment Reference: ${order.razorpayPaymentId}`
-                  : 'Confirm payment, add courier tracking, or send a quick WhatsApp update to the customer.'}
-            </p>
-          </div>
-          <AdminOrderActions
-            orderId={order.id}
-            orderNumber={order.orderNumber}
-            customerName={order.customerName}
-            customerPhoneE164={order.customerPhoneE164}
-            grandTotalPaise={order.grandTotalPaise}
-            refundedTotalPaise={order.refundedTotalPaise}
-            paymentStatus={order.paymentStatus}
-            fulfillmentStatus={order.fulfillmentStatus}
-            submittedUtr={submittedUtr}
-            invoiceNumber={latestInvoice?.documentNumber ?? null}
-            courierName={latestShipment?.courierName ?? null}
-            awbCode={latestShipment?.awbCode ?? null}
-            trackingUrl={latestShipment?.trackingUrl ?? null}
-            canVerifyPayment={canVerifyPayment}
-            canFulfill={canFulfill}
-            canRefund={canRefund}
-          />
-        </div>
-      </section>
+      {/* Action Bar: Confirm Paid / Record Harvest Batch / Ship Manually / Mark Delivered / Refund / WhatsApp */}
+      <AdminOrderActions
+        orderId={order.id}
+        orderNumber={order.orderNumber}
+        customerName={order.customerName}
+        customerPhoneE164={order.customerPhoneE164}
+        grandTotalPaise={order.grandTotalPaise}
+        refundedTotalPaise={order.refundedTotalPaise}
+        paymentStatus={order.paymentStatus}
+        fulfillmentStatus={order.fulfillmentStatus}
+        submittedUtr={submittedUtr}
+        razorpayPaymentId={order.razorpayPaymentId}
+        invoiceNumber={latestInvoice?.documentNumber ?? null}
+        courierName={latestShipment?.courierName ?? null}
+        awbCode={latestShipment?.awbCode ?? null}
+        trackingUrl={latestShipment?.trackingUrl ?? null}
+        pendingMtoItems={pendingMtoItems}
+        canVerifyPayment={canVerifyPayment}
+        canFulfill={canFulfill}
+        canRefund={canRefund}
+      />
 
       <div className="grid gap-5 xl:grid-cols-3">
         {/* Left 2/3: Line Items + Pricing + Vendor Sub-Orders + Refunds */}

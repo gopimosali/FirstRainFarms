@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { nextStatutoryDocumentNumber } from '@/lib/checkout/engine';
 import {
@@ -12,6 +12,7 @@ import { schema } from '@/lib/db';
 import { getEnv } from '@/lib/env';
 import { executeGuardedMutation } from '@/lib/server/action-wrapper';
 import { resolveGstStateCode } from '@/lib/tax/gst';
+import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 
 const confirmManualPaymentSchema = z.object({
   order_id: z.string().uuid(),
@@ -47,6 +48,215 @@ const markDeliveredSchema = z.object({
   order_id: z.string().uuid(),
   location: z.string().trim().max(150).optional(),
 });
+
+const recordAdminMtoHarvestSchema = z.object({
+  order_id: z.string().uuid(),
+  order_item_id: z.string().uuid(),
+  batch_code: z
+    .string()
+    .trim()
+    .min(3, 'Batch code must be at least 3 characters')
+    .max(60)
+    .regex(/^[A-Za-z0-9._-]+$/, 'Use letters, numbers, dots, underscores, or hyphens'),
+  harvest_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter harvest date as YYYY-MM-DD'),
+  expiry_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter best-before date as YYYY-MM-DD'),
+  customer_delay_approved: z.boolean().default(false),
+});
+
+/**
+ * Records the actual post-harvest batch for a paid Made-to-Order ("Freshly Picked") item
+ * from the Admin / Staff console before manual dispatch.
+ */
+export async function recordAdminMtoHarvestBatch(rawInput: unknown) {
+  return executeGuardedMutation({
+    permission: 'orders:fulfill',
+    schema: recordAdminMtoHarvestSchema,
+    rawInput,
+    handler: async ({ tx, input, session }) => {
+      await tx.execute(sql`SELECT id FROM public.orders WHERE id = ${input.order_id} FOR UPDATE`);
+
+      const [row] = await tx
+        .select({
+          item: schema.orderItems,
+          order: schema.orders,
+        })
+        .from(schema.orderItems)
+        .innerJoin(schema.orders, eq(schema.orderItems.orderId, schema.orders.id))
+        .where(
+          and(
+            eq(schema.orderItems.id, input.order_item_id),
+            eq(schema.orderItems.orderId, input.order_id),
+          ),
+        )
+        .limit(1);
+
+      if (!row) {
+        throw new Error('ORDER_ITEM_NOT_FOUND: Order item not found');
+      }
+      if (row.order.paymentStatus !== 'PAID' && row.order.paymentStatus !== 'PARTIALLY_REFUNDED') {
+        throw new Error('MTO_ORDER_NOT_PAID: Confirm payment before recording the harvest batch.');
+      }
+      if (!row.item.isMadeToOrder || row.item.batchId) {
+        throw new Error(
+          'MTO_ITEM_NOT_AWAITING_HARVEST: This item already has a harvest batch assigned.',
+        );
+      }
+
+      const maxShelfLifeDays = row.item.shelfLifeDaysSnapshot ?? 365;
+      if (input.expiry_date <= input.harvest_date) {
+        throw new Error('MTO_INVALID_EXPIRY_DATE: Best-before date must be after the harvest date.');
+      }
+      if (input.expiry_date > addDaysIso(input.harvest_date, maxShelfLifeDays)) {
+        throw new Error(
+          `MTO_INVALID_EXPIRY_DATE: Best-before date must be within ${maxShelfLifeDays} days of the harvest date.`,
+        );
+      }
+      if (
+        row.item.madeToOrderDispatchBySnapshot &&
+        getTodayIstIso() > row.item.madeToOrderDispatchBySnapshot &&
+        !input.customer_delay_approved
+      ) {
+        throw new Error(
+          `MTO_DELAY_APPROVAL_REQUIRED: Promised dispatch date (${row.item.madeToOrderDispatchBySnapshot}) has passed. Confirm customer delay approval to proceed.`,
+        );
+      }
+
+      const batchCode = input.batch_code.toUpperCase();
+      const [existingBatch] = await tx
+        .select({ id: schema.productBatches.id })
+        .from(schema.productBatches)
+        .where(eq(schema.productBatches.batchCode, batchCode))
+        .limit(1);
+      if (existingBatch) {
+        throw new Error(`DUPLICATE_BATCH_CODE: Batch code ${batchCode} already exists. Use a unique code.`);
+      }
+
+      const [batch] = await tx
+        .insert(schema.productBatches)
+        .values({
+          variantId: row.item.variantId,
+          batchCode,
+          harvestDate: input.harvest_date,
+          packedDate: input.harvest_date,
+          expiryDate: input.expiry_date,
+          onHand: row.item.quantity,
+          reserved: 0,
+          status: 'ACTIVE',
+        })
+        .returning();
+      if (!batch) throw new Error('MTO_BATCH_CREATE_FAILED');
+
+      await tx.insert(schema.inventoryMovements).values({
+        batchId: batch.id,
+        deltaOnHand: row.item.quantity,
+        deltaReserved: 0,
+        reasonCode: 'RESTOCK',
+        referenceType: 'MTO_HARVEST',
+        referenceId: row.item.id,
+        actorUserId: session.user.id,
+        note: `Admin recorded harvest for paid order ${row.order.orderNumber}`,
+      });
+
+      const sold = await tx
+        .update(schema.productBatches)
+        .set({
+          onHand: sql`${schema.productBatches.onHand} - ${row.item.quantity}`,
+          status: 'DEPLETED',
+        })
+        .where(
+          and(
+            eq(schema.productBatches.id, batch.id),
+            sql`${schema.productBatches.onHand} >= ${row.item.quantity}`,
+          ),
+        )
+        .returning({ id: schema.productBatches.id });
+      if (sold.length === 0) throw new Error('MTO_BATCH_SALE_COMMIT_FAILED');
+
+      await tx.insert(schema.inventoryMovements).values({
+        batchId: batch.id,
+        deltaOnHand: -row.item.quantity,
+        deltaReserved: 0,
+        reasonCode: 'SALE_COMMIT',
+        referenceType: 'MTO_ORDER',
+        referenceId: row.order.id,
+        actorUserId: session.user.id,
+        note: `Harvested batch assigned to paid order ${row.order.orderNumber}`,
+      });
+
+      const assigned = await tx
+        .update(schema.orderItems)
+        .set({
+          batchId: batch.id,
+          batchCodeSnapshot: batch.batchCode,
+          harvestDateSnapshot: batch.harvestDate,
+        })
+        .where(
+          and(
+            eq(schema.orderItems.id, row.item.id),
+            eq(schema.orderItems.isMadeToOrder, true),
+            isNull(schema.orderItems.batchId),
+          ),
+        )
+        .returning({ id: schema.orderItems.id });
+      if (assigned.length === 0) {
+        throw new Error('MTO_ITEM_ALREADY_ASSIGNED: Harvest batch was already recorded.');
+      }
+
+      if (row.item.madeToOrderWindowId) {
+        const [remaining] = await tx
+          .select({ id: schema.orderItems.id })
+          .from(schema.orderItems)
+          .where(
+            and(
+              eq(schema.orderItems.orderId, row.order.id),
+              eq(schema.orderItems.variantId, row.item.variantId),
+              eq(schema.orderItems.isMadeToOrder, true),
+              isNull(schema.orderItems.batchId),
+            ),
+          )
+          .limit(1);
+
+        if (!remaining) {
+          await tx
+            .update(schema.madeToOrderReservations)
+            .set({ status: 'FULFILLED' })
+            .where(
+              and(
+                eq(schema.madeToOrderReservations.orderId, row.order.id),
+                eq(schema.madeToOrderReservations.variantId, row.item.variantId),
+                eq(schema.madeToOrderReservations.windowId, row.item.madeToOrderWindowId),
+                eq(schema.madeToOrderReservations.status, 'COMMITTED'),
+              ),
+            );
+        }
+      }
+
+      return {
+        data: {
+          order_id: row.order.id,
+          order_item_id: row.item.id,
+          batch_id: batch.id,
+          batch_code: batch.batchCode,
+        },
+        audit: {
+          action: 'MTO_HARVEST_BATCH_RECORDED',
+          entityType: 'ORDER',
+          entityId: row.order.id,
+          before: { order_item_id: row.item.id, batch_id: null, batch_code: null },
+          after: {
+            order_item_id: row.item.id,
+            batch_id: batch.id,
+            batch_code: batch.batchCode,
+            harvest_date: batch.harvestDate,
+            expiry_date: batch.expiryDate,
+            quantity: row.item.quantity,
+            customer_delay_approved: input.customer_delay_approved,
+          },
+        },
+      };
+    },
+  });
+}
 
 /**
  * Confirms a manual UPI / Bank Transfer order after the founder verifies funds in their bank/UPI app.

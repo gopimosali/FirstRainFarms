@@ -1,11 +1,20 @@
 'use client';
 
-import { CheckCircle2, FileText, MessageCircle, Truck, XCircle } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  FileText,
+  Loader2,
+  MessageCircle,
+  Sprout,
+  Truck,
+  XCircle,
+} from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { AdminRefundForm } from '@/components/admin/AdminRefundForm';
 import { buildWhatsAppLink } from '@/lib/settings/payment-links';
 import { formatInrFromPaise } from '@/lib/tax/gst';
+import { addDaysIso } from '@/lib/time/ist';
 
 const COURIER_PRESETS = [
   'India Post (Speed Post)',
@@ -17,6 +26,20 @@ const COURIER_PRESETS = [
   'FedEx International',
 ];
 
+export interface PendingMtoItem {
+  id: string;
+  productTitle: string;
+  variantLabel: string;
+  sku: string;
+  quantity: number;
+  shelfLifeDays: number;
+  dispatchBy: string | null;
+  isPastDispatchBy: boolean;
+  suggestedBatchCode: string;
+  defaultHarvestDate: string;
+  defaultExpiryDate: string;
+}
+
 export interface AdminOrderActionsProps {
   orderId: string;
   orderNumber: string;
@@ -27,10 +50,12 @@ export interface AdminOrderActionsProps {
   paymentStatus: string;
   fulfillmentStatus: string;
   submittedUtr: string | null;
+  razorpayPaymentId: string | null;
   invoiceNumber: string | null;
   courierName: string | null;
   awbCode: string | null;
   trackingUrl: string | null;
+  pendingMtoItems: PendingMtoItem[];
   canVerifyPayment: boolean;
   canFulfill: boolean;
   canRefund: boolean;
@@ -39,23 +64,63 @@ export interface AdminOrderActionsProps {
 const REFUNDABLE = new Set(['PAID', 'PARTIALLY_REFUNDED', 'PAID_REFUND_REQUIRED']);
 const READY_TO_SHIP = new Set(['UNFULFILLED', 'BATCHED_FOR_EXPORT', 'PACKING', 'READY_TO_SHIP']);
 
+function cleanErrorMessage(raw: string): string {
+  return raw.replace(/^[A-Z0-9_]+:\s*/, '');
+}
+
+interface MtoDraft {
+  batchCode: string;
+  harvestDate: string;
+  expiryDate: string;
+  delayApproved: boolean;
+}
+
 export function AdminOrderActions(props: AdminOrderActionsProps) {
   const router = useRouter();
-  const [panel, setPanel] = useState<'none' | 'confirm' | 'ship'>('none');
+  const isPaid = props.paymentStatus === 'PAID' || props.paymentStatus === 'PARTIALLY_REFUNDED';
+  const hasPendingMto = isPaid && props.pendingMtoItems.length > 0;
+
+  const [panel, setPanel] = useState<'none' | 'confirm' | 'harvest' | 'ship' | 'refund'>(
+    hasPendingMto && props.canFulfill ? 'harvest' : 'none',
+  );
   const [utr, setUtr] = useState(props.submittedUtr ?? '');
   const [channel, setChannel] = useState<'MANUAL_UPI' | 'MANUAL_BANK'>('MANUAL_UPI');
   const [courier, setCourier] = useState('India Post (Speed Post)');
   const [awb, setAwb] = useState('');
   const [trackUrl, setTrackUrl] = useState('');
   const [shipCostRupees, setShipCostRupees] = useState('0');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
   const remainingRefundable = Math.max(0, props.grandTotalPaise - props.refundedTotalPaise);
+  const [refundRupees, setRefundRupees] = useState((remainingRefundable / 100).toFixed(2));
+  const [refundReason, setRefundReason] = useState('');
 
-  async function callApi(path: string, body: Record<string, unknown>) {
-    setBusy(true);
+  const [mtoDrafts, setMtoDrafts] = useState<Record<string, MtoDraft>>(() => {
+    const initial: Record<string, MtoDraft> = {};
+    for (const item of props.pendingMtoItems) {
+      initial[item.id] = {
+        batchCode: item.suggestedBatchCode,
+        harvestDate: item.defaultHarvestDate,
+        expiryDate: item.defaultExpiryDate,
+        delayApproved: false,
+      };
+    }
+    return initial;
+  });
+
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const busy = busyKey !== null;
+
+  async function callApi(
+    key: string,
+    path: string,
+    body: Record<string, unknown>,
+    options?: { closePanel?: boolean; successText?: string },
+  ) {
+    setBusyKey(key);
     setError(null);
+    setSuccessMsg(null);
     try {
       const res = await fetch(path, {
         method: 'POST',
@@ -63,55 +128,144 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       });
-      const json = (await res.json()) as { ok?: boolean; error?: string };
+      const json = (await res.json()) as { ok?: boolean; error?: string; code?: string };
       if (!res.ok || !json.ok) {
-        setError(json.error ?? 'Operation failed.');
-        return;
+        setError(
+          json.code === 'STEP_UP_AUTH_REQUIRED'
+            ? 'For security, please sign in again with Google before issuing a refund.'
+            : cleanErrorMessage(json.error ?? 'Operation failed.'),
+        );
+        return false;
       }
-      setPanel('none');
+      if (options?.closePanel !== false) {
+        setPanel('none');
+      }
+      if (options?.successText) {
+        setSuccessMsg(options.successText);
+      }
       router.refresh();
+      return true;
     } catch {
       setError('Network error. Please retry.');
+      return false;
     } finally {
-      setBusy(false);
+      setBusyKey(null);
     }
   }
 
   function handleConfirmPayment(e: React.FormEvent) {
     e.preventDefault();
-    void callApi('/api/admin/orders/confirm-payment', {
-      order_id: props.orderId,
-      utr_reference: utr.trim(),
-      payment_channel: channel,
-    });
+    void callApi(
+      'confirm',
+      '/api/admin/orders/confirm-payment',
+      {
+        order_id: props.orderId,
+        utr_reference: utr.trim(),
+        payment_channel: channel,
+      },
+      { successText: 'Payment confirmed and statutory invoice issued.' },
+    );
   }
 
   function handleCancelUnpaid() {
     if (!window.confirm(`Cancel unpaid order ${props.orderNumber} and release reserved stock?`)) {
       return;
     }
-    void callApi('/api/admin/orders/cancel-unpaid', {
-      order_id: props.orderId,
-      reason: 'Cancelled by admin (payment not received)',
-    });
+    void callApi(
+      'cancel',
+      '/api/admin/orders/cancel-unpaid',
+      {
+        order_id: props.orderId,
+        reason: 'Cancelled by admin (payment not received)',
+      },
+      { successText: 'Order cancelled and reserved stock released.' },
+    );
+  }
+
+  async function handleRecordHarvest(e: React.FormEvent, item: PendingMtoItem) {
+    e.preventDefault();
+    const draft = mtoDrafts[item.id] ?? {
+      batchCode: item.suggestedBatchCode,
+      harvestDate: item.defaultHarvestDate,
+      expiryDate: item.defaultExpiryDate,
+      delayApproved: false,
+    };
+
+    const ok = await callApi(
+      `mto-${item.id}`,
+      '/api/admin/orders/mto-harvest',
+      {
+        order_id: props.orderId,
+        order_item_id: item.id,
+        batch_code: draft.batchCode.trim(),
+        harvest_date: draft.harvestDate,
+        expiry_date: draft.expiryDate,
+        customer_delay_approved: draft.delayApproved,
+      },
+      {
+        closePanel: false,
+        successText: `Recorded harvest batch ${draft.batchCode.trim().toUpperCase()} for ${item.productTitle}.`,
+      },
+    );
+
+    if (ok && props.pendingMtoItems.length <= 1) {
+      // Automatically open Ship Manually once the last pending MTO batch is recorded
+      setPanel('ship');
+    }
   }
 
   function handleDispatch(e: React.FormEvent) {
     e.preventDefault();
     const costPaise = Math.max(0, Math.round((Number(shipCostRupees) || 0) * 100));
-    void callApi('/api/admin/orders/dispatch', {
-      order_id: props.orderId,
-      courier_name: courier.trim(),
-      awb_code: awb.trim(),
-      tracking_url: trackUrl.trim(),
-      shipping_cost_paise: costPaise,
-    });
+    void callApi(
+      'dispatch',
+      '/api/admin/orders/dispatch',
+      {
+        order_id: props.orderId,
+        courier_name: courier.trim(),
+        awb_code: awb.trim(),
+        tracking_url: trackUrl.trim(),
+        shipping_cost_paise: costPaise,
+      },
+      { successText: `Dispatched via ${courier.trim()} (AWB: ${awb.trim()}).` },
+    );
   }
 
   function handleMarkDelivered() {
     if (!window.confirm(`Mark order ${props.orderNumber} as DELIVERED?`)) return;
-    void callApi('/api/admin/orders/deliver', {
-      order_id: props.orderId,
+    void callApi(
+      'deliver',
+      '/api/admin/orders/deliver',
+      { order_id: props.orderId },
+      { successText: 'Order marked as delivered.' },
+    );
+  }
+
+  function handleRefundSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const paise = Math.round(Number(refundRupees) * 100);
+    if (!Number.isInteger(paise) || paise <= 0 || paise > remainingRefundable) {
+      setError('Enter a valid refund amount up to the refundable balance.');
+      return;
+    }
+    void callApi(
+      'refund',
+      '/api/admin/refunds',
+      {
+        idempotency_key: `refund-${props.orderId}-${crypto.randomUUID().slice(0, 12)}`,
+        order_id: props.orderId,
+        requested_refund_paise: paise,
+        reason: refundReason.trim(),
+      },
+      { successText: `Refund of ${formatInrFromPaise(paise)} initiated.` },
+    );
+  }
+
+  function updateMtoDraft(itemId: string, patch: Partial<MtoDraft>) {
+    setMtoDrafts((prev) => {
+      const current = prev[itemId];
+      if (!current) return prev;
+      return { ...prev, [itemId]: { ...current, ...patch } };
     });
   }
 
@@ -126,162 +280,440 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
     if (props.fulfillmentStatus === 'DELIVERED') {
       return `Hi ${props.customerName}, your First Rain Farms order ${props.orderNumber} has been delivered! Hope your family loves the fresh village harvest. Reply anytime if you need help.`;
     }
-    return `Hi ${props.customerName}, payment is confirmed for your First Rain Farms order ${props.orderNumber}${props.invoiceNumber ? ` (Invoice ${props.invoiceNumber})` : ''}! We are carefully packing your jars now and will share tracking once dispatched.`;
+    return `Hi ${props.customerName}, payment is confirmed for your First Rain Farms order ${props.orderNumber}${props.invoiceNumber ? ` (Invoice ${props.invoiceNumber})` : ''}! We are carefully packing your order now and will share tracking once dispatched.`;
   })();
 
   const whatsAppHref = buildWhatsAppLink(props.customerPhoneE164, whatsAppText);
 
+  const subtitle =
+    props.submittedUtr && props.paymentStatus === 'PENDING'
+      ? `Customer shared payment reference: ${props.submittedUtr} — verify in your bank or UPI app before confirming.`
+      : props.razorpayPaymentId
+        ? `Verified Payment Reference: ${props.razorpayPaymentId}`
+        : 'Confirm payment, record harvest batches, add courier tracking, or message the customer on WhatsApp.';
+
   return (
-    <div className="space-y-2 text-right">
-      <div className="flex flex-wrap items-center justify-end gap-1.5">
-        {props.canVerifyPayment && (props.paymentStatus === 'PENDING' || props.paymentStatus === 'EXPIRED') && (
-          <button
-            type="button"
-            onClick={() => setPanel(panel === 'confirm' ? 'none' : 'confirm')}
-            className="inline-flex items-center gap-1 rounded-full bg-frf-forest px-3 py-1.5 text-[11px] font-semibold text-frf-cream hover:bg-frf-terracotta"
-          >
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            Confirm Paid
-          </button>
-        )}
+    <section className="rounded-xl border border-frf-forest/15 bg-white p-4 shadow-2xs sm:p-5">
+      {/* Top Header Row: Title on Left, Action Pills on Right */}
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0 space-y-0.5 text-xs">
+          <p className="text-sm font-bold text-frf-forest">
+            Order Operations &amp; Payment Verification
+          </p>
+          <p className="text-frf-forest/70">{subtitle}</p>
+        </div>
 
-        {props.canVerifyPayment && props.paymentStatus === 'PENDING' && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={handleCancelUnpaid}
-            className="inline-flex items-center gap-1 rounded-full border border-frf-forest/25 px-2.5 py-1.5 text-[11px] font-semibold text-frf-forest hover:border-frf-terracotta hover:text-frf-terracotta disabled:opacity-50"
-          >
-            <XCircle className="h-3.5 w-3.5" />
-            Cancel
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2 lg:justify-end">
+          {props.canVerifyPayment &&
+            (props.paymentStatus === 'PENDING' || props.paymentStatus === 'EXPIRED') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setPanel(panel === 'confirm' ? 'none' : 'confirm');
+                }}
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-frf-forest px-3.5 text-xs font-semibold text-frf-cream transition-colors hover:bg-frf-terracotta"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                Confirm Paid
+              </button>
+            )}
 
-        {props.canFulfill &&
-          (props.paymentStatus === 'PAID' || props.paymentStatus === 'PARTIALLY_REFUNDED') &&
-          READY_TO_SHIP.has(props.fulfillmentStatus) && (
+          {props.canVerifyPayment && props.paymentStatus === 'PENDING' && (
             <button
               type="button"
-              onClick={() => setPanel(panel === 'ship' ? 'none' : 'ship')}
-              className="inline-flex items-center gap-1 rounded-full bg-frf-terracotta px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-frf-forest"
+              disabled={busy}
+              onClick={handleCancelUnpaid}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-frf-forest/25 px-3 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta disabled:opacity-50"
+            >
+              <XCircle className="h-3.5 w-3.5" />
+              Cancel
+            </button>
+          )}
+
+          {props.canFulfill && hasPendingMto && (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setPanel(panel === 'harvest' ? 'none' : 'harvest');
+              }}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors ${
+                panel === 'harvest'
+                  ? 'bg-frf-forest text-frf-cream'
+                  : 'bg-amber-600 text-white hover:bg-amber-700'
+              }`}
+            >
+              <Sprout className="h-3.5 w-3.5" />
+              Record Harvest Batch ({props.pendingMtoItems.length})
+            </button>
+          )}
+
+          {props.canFulfill && isPaid && READY_TO_SHIP.has(props.fulfillmentStatus) && (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setPanel(panel === 'ship' ? 'none' : 'ship');
+              }}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors ${
+                hasPendingMto
+                  ? 'border border-frf-terracotta/40 bg-frf-cream/70 text-frf-terracotta hover:bg-frf-cream'
+                  : 'bg-frf-terracotta text-white hover:bg-frf-forest'
+              }`}
             >
               <Truck className="h-3.5 w-3.5" />
               Ship Manually
             </button>
           )}
 
-        {props.canFulfill &&
-          (props.paymentStatus === 'PAID' || props.paymentStatus === 'PARTIALLY_REFUNDED') &&
-          props.fulfillmentStatus === 'SHIPPED' && (
+          {props.canFulfill && isPaid && props.fulfillmentStatus === 'SHIPPED' && (
             <button
               type="button"
               disabled={busy}
               onClick={handleMarkDelivered}
-              className="inline-flex items-center gap-1 rounded-full bg-frf-sage px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-frf-forest disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-frf-sage px-3.5 text-xs font-semibold text-white transition-colors hover:bg-frf-forest disabled:opacity-50"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
               Mark Delivered
             </button>
           )}
 
-        {props.invoiceNumber && (
+          {props.invoiceNumber && (
+            <a
+              href={`/api/admin/orders/${props.orderId}/invoice`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-frf-forest/20 bg-white px-3 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-forest"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              Invoice
+            </a>
+          )}
+
           <a
-            href={`/api/admin/orders/${props.orderId}/invoice`}
+            href={whatsAppHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 rounded-full border border-frf-forest/20 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-frf-forest hover:border-frf-forest"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full border border-frf-sage/40 bg-frf-sage/10 px-3 text-xs font-semibold text-frf-forest transition-colors hover:bg-frf-sage hover:text-white"
           >
-            <FileText className="h-3 w-3" />
-            Invoice
+            <MessageCircle className="h-3.5 w-3.5" />
+            WhatsApp
           </a>
-        )}
 
-        <a
-          href={whatsAppHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 rounded-full border border-frf-sage/40 bg-frf-sage/10 px-2.5 py-1.5 text-[11px] font-semibold text-frf-forest hover:bg-frf-sage hover:text-white"
-        >
-          <MessageCircle className="h-3 w-3" />
-          WhatsApp
-        </a>
-
-        {props.canRefund && REFUNDABLE.has(props.paymentStatus) && remainingRefundable > 0 && (
-          <AdminRefundForm
-            orderId={props.orderId}
-            orderNumber={props.orderNumber}
-            maxRefundablePaise={remainingRefundable}
-          />
-        )}
+          {props.canRefund && REFUNDABLE.has(props.paymentStatus) && remainingRefundable > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setPanel(panel === 'refund' ? 'none' : 'refund');
+              }}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-frf-terracotta/40 bg-white px-3.5 text-xs font-semibold text-frf-terracotta transition-colors hover:bg-frf-terracotta hover:text-white"
+            >
+              Refund
+            </button>
+          )}
+        </div>
       </div>
 
-      {error && <p className="text-[11px] font-medium text-frf-terracotta">{error}</p>}
+      {/* Feedback Banners */}
+      {error && (
+        <div
+          role="alert"
+          className="mt-4 flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-800"
+        >
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+          <span>{error}</span>
+        </div>
+      )}
 
+      {successMsg && (
+        <div
+          role="status"
+          className="mt-4 flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800"
+        >
+          <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+          <span>{successMsg}</span>
+        </div>
+      )}
+
+      {/* Full-Width Drawer 1: Confirm Payment */}
       {panel === 'confirm' && (
         <form
           onSubmit={handleConfirmPayment}
-          className="mt-2 space-y-2 rounded-xl border border-frf-forest/20 bg-white p-3 text-left shadow-xs"
+          className="mt-4 space-y-4 border-t border-frf-forest/10 pt-4"
         >
-          <p className="text-[11px] font-bold text-frf-forest">
-            Verify UPI / Bank Payment for {props.orderNumber}
-          </p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <select
-              value={channel}
-              onChange={(e) => setChannel(e.target.value as 'MANUAL_UPI' | 'MANUAL_BANK')}
-              className="h-8 rounded-lg border border-frf-forest/20 bg-white px-2 text-xs"
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold text-frf-forest">
+                Verify UPI / Bank Payment for {props.orderNumber}
+              </p>
+              <p className="text-[11px] text-frf-forest/65">
+                Confirming marks this order PAID and automatically generates a GST Tax Invoice.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPanel('none')}
+              className="rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-50"
             >
-              <option value="MANUAL_UPI">UPI Transfer</option>
-              <option value="MANUAL_BANK">Bank IMPS / NEFT</option>
-            </select>
-            <input
-              type="text"
-              required
-              minLength={4}
-              maxLength={60}
-              value={utr}
-              onChange={(e) => setUtr(e.target.value)}
-              placeholder="12-digit UPI / Bank Reference"
-              className="h-8 rounded-lg border border-frf-forest/20 px-2 font-mono text-xs"
-            />
+              Close
+            </button>
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+                Payment Channel
+              </label>
+              <select
+                value={channel}
+                onChange={(e) => setChannel(e.target.value as 'MANUAL_UPI' | 'MANUAL_BANK')}
+                className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-2.5 text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
+              >
+                <option value="MANUAL_UPI">UPI Transfer</option>
+                <option value="MANUAL_BANK">Bank IMPS / NEFT</option>
+              </select>
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+                UPI UTR / Bank Reference Number
+              </label>
+              <input
+                type="text"
+                required
+                minLength={4}
+                maxLength={60}
+                value={utr}
+                onChange={(e) => setUtr(e.target.value)}
+                placeholder="e.g. 435912345678"
+                className="h-9 w-full rounded-lg border border-frf-forest/20 px-3 font-mono text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
+              />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="submit"
               disabled={busy}
-              className="rounded-full bg-frf-forest px-3.5 py-1.5 text-[11px] font-semibold text-frf-cream disabled:opacity-50"
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-frf-forest px-4 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta disabled:opacity-50"
             >
-              {busy ? 'Confirming…' : 'Confirm PAID & Issue GST Invoice'}
+              {busyKey === 'confirm' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Confirm PAID &amp; Issue GST Invoice
             </button>
             <button
               type="button"
               onClick={() => setPanel('none')}
-              className="rounded-full border border-frf-forest/20 px-3 py-1.5 text-[11px]"
+              className="h-9 rounded-lg border border-stone-200 px-3.5 text-xs font-medium text-stone-600 hover:bg-stone-50"
             >
-              Close
+              Cancel
             </button>
           </div>
         </form>
       )}
 
+      {/* Full-Width Drawer 2: Record Fresh Harvest Batch (Made-to-Order items) */}
+      {panel === 'harvest' && hasPendingMto && (
+        <div className="mt-4 space-y-4 border-t border-frf-forest/10 pt-4">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p className="flex items-center gap-1.5 text-xs font-bold text-frf-forest">
+                <Sprout className="h-4 w-4 text-frf-terracotta" />
+                Step 1: Record Fresh Harvest Batch Before Dispatch
+              </p>
+              <p className="mt-0.5 text-[11px] text-frf-forest/70">
+                This order includes freshly picked (made-to-order) items. Save the harvest batch
+                below to stamp the harvest date and unlock shipping.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPanel('none')}
+              className="rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-50"
+            >
+              Hide
+            </button>
+          </div>
+
+          <div className="space-y-3">
+            {props.pendingMtoItems.map((item) => {
+              const draft = mtoDrafts[item.id] ?? {
+                batchCode: item.suggestedBatchCode,
+                harvestDate: item.defaultHarvestDate,
+                expiryDate: item.defaultExpiryDate,
+                delayApproved: false,
+              };
+              const isSavingThis = busyKey === `mto-${item.id}`;
+
+              return (
+                <form
+                  key={item.id}
+                  onSubmit={(e) => handleRecordHarvest(e, item)}
+                  className="rounded-xl border border-frf-terracotta/25 bg-frf-cream/45 p-4"
+                >
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-xs">
+                      <span className="font-bold text-frf-forest">{item.productTitle}</span>
+                      <span className="text-frf-forest/70">
+                        {' '}
+                        · {item.variantLabel} · Qty <strong>{item.quantity}</strong>
+                      </span>
+                    </div>
+                    <span className="rounded-full bg-white px-2.5 py-0.5 font-mono text-[10px] font-semibold text-frf-forest/75">
+                      Max shelf life: {item.shelfLifeDays}d
+                      {item.dispatchBy ? ` · Target dispatch: ${item.dispatchBy}` : ''}
+                    </span>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="lg:col-span-2">
+                      <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+                        Harvest Batch Code
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        minLength={3}
+                        maxLength={60}
+                        value={draft.batchCode}
+                        onChange={(e) =>
+                          updateMtoDraft(item.id, { batchCode: e.target.value.toUpperCase() })
+                        }
+                        className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 font-mono text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+                        Harvest Date
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={draft.harvestDate}
+                        onChange={(e) => {
+                          const nextHarvest = e.target.value;
+                          updateMtoDraft(item.id, {
+                            harvestDate: nextHarvest,
+                            ...(/^\d{4}-\d{2}-\d{2}$/.test(nextHarvest)
+                              ? { expiryDate: addDaysIso(nextHarvest, item.shelfLifeDays) }
+                              : {}),
+                          });
+                        }}
+                        className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-2.5 text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+                        Best-Before Date
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={draft.expiryDate}
+                        onChange={(e) => updateMtoDraft(item.id, { expiryDate: e.target.value })}
+                        className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-2.5 text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  {item.isPastDispatchBy && (
+                    <label className="mt-3 flex cursor-pointer items-center gap-2 text-xs text-amber-900">
+                      <input
+                        type="checkbox"
+                        required
+                        checked={draft.delayApproved}
+                        onChange={(e) =>
+                          updateMtoDraft(item.id, { delayApproved: e.target.checked })
+                        }
+                        className="h-4 w-4 rounded border-amber-400 text-frf-forest"
+                      />
+                      <span>
+                        Promised dispatch date ({item.dispatchBy}) has passed — customer approved
+                        the updated harvest date.
+                      </span>
+                    </label>
+                  )}
+
+                  <div className="mt-3 flex items-center gap-2">
+                    <button
+                      type="submit"
+                      disabled={busy}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-frf-forest px-4 text-xs font-semibold text-frf-cream transition-colors hover:bg-frf-terracotta disabled:opacity-50"
+                    >
+                      {isSavingThis ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Sprout className="h-3.5 w-3.5" />
+                      )}
+                      {isSavingThis ? 'Recording…' : 'Save Harvest Batch'}
+                    </button>
+                  </div>
+                </form>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Full-Width Drawer 3: Ship Manually */}
       {panel === 'ship' && (
         <form
           onSubmit={handleDispatch}
-          className="mt-2 space-y-2 rounded-xl border border-frf-forest/20 bg-white p-3 text-left shadow-xs"
+          className="mt-4 space-y-4 border-t border-frf-forest/10 pt-4"
         >
-          <p className="text-[11px] font-bold text-frf-forest">
-            Dispatch {props.orderNumber} Manually
-          </p>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
+              <p className="text-xs font-bold text-frf-forest">
+                Dispatch {props.orderNumber} Manually
+              </p>
+              <p className="text-[11px] text-frf-forest/65">
+                Enter your courier or local rider tracking details to mark the order shipped and
+                update customer tracking.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPanel('none')}
+              className="rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-50"
+            >
+              Close
+            </button>
+          </div>
+
+          {hasPendingMto && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+              <span>
+                <strong>Harvest batch required first:</strong> Record the harvest batch for{' '}
+                {props.pendingMtoItems.length} freshly picked item
+                {props.pendingMtoItems.length === 1 ? '' : 's'} before marking this order shipped.
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setPanel('harvest');
+                }}
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-700"
+              >
+                <Sprout className="h-3.5 w-3.5" />
+                Record Harvest Batch
+              </button>
+            </div>
+          )}
+
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+                Courier / Rider Partner
+              </label>
               <input
                 type="text"
                 list={`couriers-${props.orderId}`}
                 required
                 value={courier}
                 onChange={(e) => setCourier(e.target.value)}
-                placeholder="Courier name"
-                className="h-8 w-full rounded-lg border border-frf-forest/20 px-2 text-xs"
+                placeholder="e.g. Local Farm Rider, DTDC"
+                className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
               />
               <datalist id={`couriers-${props.orderId}`}>
                 {COURIER_PRESETS.map((c) => (
@@ -289,50 +721,154 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
                 ))}
               </datalist>
             </div>
-            <input
-              type="text"
-              required
-              minLength={3}
-              value={awb}
-              onChange={(e) => setAwb(e.target.value)}
-              placeholder="Courier Tracking Number"
-              className="h-8 rounded-lg border border-frf-forest/20 px-2 font-mono text-xs"
-            />
-            <input
-              type="url"
-              value={trackUrl}
-              onChange={(e) => setTrackUrl(e.target.value)}
-              placeholder="Tracking URL (optional https://...)"
-              className="h-8 rounded-lg border border-frf-forest/20 px-2 text-xs"
-            />
-            <input
-              type="number"
-              min="0"
-              step="1"
-              value={shipCostRupees}
-              onChange={(e) => setShipCostRupees(e.target.value)}
-              placeholder="Courier cost (₹)"
-              className="h-8 rounded-lg border border-frf-forest/20 px-2 text-xs"
-            />
+
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+                Tracking / AWB Number
+              </label>
+              <input
+                type="text"
+                required
+                minLength={3}
+                value={awb}
+                onChange={(e) => setAwb(e.target.value)}
+                placeholder="e.g. RIDER-002 or AWB12345"
+                className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 font-mono text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+                Tracking URL (Optional)
+              </label>
+              <input
+                type="url"
+                value={trackUrl}
+                onChange={(e) => setTrackUrl(e.target.value)}
+                placeholder="https://..."
+                className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+                Actual Courier Cost (₹)
+              </label>
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={shipCostRupees}
+                onChange={(e) => setShipCostRupees(e.target.value)}
+                placeholder="0"
+                className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 font-mono text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
+              />
+            </div>
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="submit"
-              disabled={busy}
-              className="rounded-full bg-frf-terracotta px-3.5 py-1.5 text-[11px] font-semibold text-white disabled:opacity-50"
+              disabled={busy || hasPendingMto}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-frf-terracotta px-4 text-xs font-semibold text-white transition-colors hover:bg-frf-forest disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {busy ? 'Saving…' : 'Save Tracking & Mark Shipped'}
+              {busyKey === 'dispatch' ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Truck className="h-3.5 w-3.5" />
+              )}
+              {busyKey === 'dispatch' ? 'Saving…' : 'Save Tracking & Mark Shipped'}
             </button>
             <button
               type="button"
               onClick={() => setPanel('none')}
-              className="rounded-full border border-frf-forest/20 px-3 py-1.5 text-[11px]"
+              className="h-9 rounded-lg border border-stone-200 px-3.5 text-xs font-medium text-stone-600 hover:bg-stone-50"
             >
-              Close
+              Cancel
             </button>
           </div>
         </form>
       )}
-    </div>
+
+      {/* Full-Width Drawer 4: Issue Refund */}
+      {panel === 'refund' &&
+        props.canRefund &&
+        REFUNDABLE.has(props.paymentStatus) &&
+        remainingRefundable > 0 && (
+          <form
+            onSubmit={handleRefundSubmit}
+            className="mt-4 space-y-4 border-t border-frf-forest/10 pt-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-frf-forest">
+                  Issue Refund for {props.orderNumber}
+                </p>
+                <p className="text-[11px] text-frf-forest/65">
+                  Max refundable balance: <strong>{formatInrFromPaise(remainingRefundable)}</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPanel('none')}
+                className="rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-50"
+              >
+                Close
+              </button>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+                  Refund Amount (₹)
+                </label>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0.01"
+                  max={(remainingRefundable / 100).toFixed(2)}
+                  value={refundRupees}
+                  onChange={(e) => setRefundRupees(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 font-mono text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
+                  required
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+                  Reason for Refund
+                </label>
+                <input
+                  type="text"
+                  minLength={4}
+                  maxLength={200}
+                  value={refundReason}
+                  onChange={(e) => setRefundReason(e.target.value)}
+                  placeholder="e.g. Damaged produce claim within 24 hours"
+                  className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="submit"
+                disabled={busy}
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-frf-forest px-4 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta disabled:opacity-50"
+              >
+                {busyKey === 'refund' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {busyKey === 'refund' ? 'Processing…' : 'Confirm Refund'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPanel('none')}
+                className="h-9 rounded-lg border border-stone-200 px-3.5 text-xs font-medium text-stone-600 hover:bg-stone-50"
+              >
+                Cancel
+              </button>
+            </div>
+          </form>
+        )}
+    </section>
   );
 }
