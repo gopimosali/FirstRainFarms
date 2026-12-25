@@ -296,19 +296,23 @@ export function ProductEditorWorkspace({
     markDirty();
     const base = primaryVariant;
     const existingByLabel = new Map(variants.map((v) => [v.label.toLowerCase(), v]));
+    const existingBySku = new Map(variants.map((v) => [v.sku.trim().toUpperCase(), v]));
     const matchedIds = new Set<string>();
     const generatedVariants: VariantDraft[] = combos.map((combo) => {
-      const found = existingByLabel.get(combo.toLowerCase());
+      const generatedSku = generateSkuFromParts(title || 'ITEM', combo, skuOriginHint);
+      const found =
+        existingByLabel.get(combo.toLowerCase()) ??
+        existingBySku.get(generatedSku.toUpperCase());
       if (found) {
         if (found.id) matchedIds.add(found.id);
-        return { ...found, isActive: true };
+        return { ...found, label: combo, isActive: true };
       }
       return {
         ...base,
         id: undefined,
         isActive: true,
         label: combo,
-        sku: generateSkuFromParts(title || 'ITEM', combo, skuOriginHint),
+        sku: generatedSku,
         isMadeToOrder: base.isMadeToOrder,
         madeToOrderDispatchDays: base.madeToOrderDispatchDays,
         harvestWindowCapacity: base.isMadeToOrder ? '10' : '0',
@@ -619,7 +623,12 @@ export function ProductEditorWorkspace({
         ok?: boolean;
         error?: string;
         fieldErrors?: Record<string, string>;
-        product?: { id: string; slug: string; approvalStatus: ProductEditorInitialData['approvalStatus'] };
+        product?: {
+          id: string;
+          slug: string;
+          approvalStatus: ProductEditorInitialData['approvalStatus'];
+          variants?: Array<{ id: string; sku: string }>;
+        };
       };
 
       if (!res.ok || !json.ok || !json.product) {
@@ -634,6 +643,20 @@ export function ProductEditorWorkspace({
 
       setDirty(false);
       setApprovalStatus(json.product.approvalStatus);
+
+      // Hydrate newly created variant DB IDs back into local state so subsequent saves update in-place
+      if (json.product.variants && json.product.variants.length > 0) {
+        const idBySku = new Map(
+          json.product.variants.map((sv) => [sv.sku.trim().toUpperCase(), sv.id]),
+        );
+        setVariants((prev) =>
+          prev.map((v) => {
+            if (v.id) return v;
+            const assignedId = idBySku.get(v.sku.trim().toUpperCase());
+            return assignedId ? { ...v, id: assignedId } : v;
+          }),
+        );
+      }
 
       if (mode === 'create') {
         const target =

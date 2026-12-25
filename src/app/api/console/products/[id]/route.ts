@@ -1,4 +1,4 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, ne, sql } from 'drizzle-orm';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { headers } from 'next/headers';
 import { NextResponse } from 'next/server';
@@ -134,23 +134,77 @@ export async function PATCH(
         );
       }
 
+      // Ensure submitted variations don't reuse the same SKU twice in one request
+      const seenSubmittedSkus = new Set<string>();
+      for (const v of input.variants) {
+        const skuUpper = v.sku.toUpperCase();
+        if (seenSubmittedSkus.has(skuUpper)) {
+          throw new Error(
+            `DUPLICATE_SKU: Two variations on this product share code "${skuUpper}". Give each variation a unique code.`,
+          );
+        }
+        seenSubmittedSkus.add(skuUpper);
+      }
+
+      const submittedVariantIds = new Set(
+        input.variants.map((v) => v.id).filter((vid): vid is string => Boolean(vid)),
+      );
+      const savedVariants: Array<{ id: string; sku: string }> = [];
+
       // Upsert variants cleanly: update existing variant rows, insert newly generated variations
       for (let i = 0; i < input.variants.length; i++) {
         const v = input.variants[i]!;
         const skuUpper = v.sku.toUpperCase();
+        let targetVariantId = v.id;
 
-        if (v.id) {
+        if (!targetVariantId) {
+          const [dupSku] = await tx
+            .select({
+              id: schema.productVariants.id,
+              productId: schema.productVariants.productId,
+            })
+            .from(schema.productVariants)
+            .where(eq(schema.productVariants.sku, skuUpper))
+            .limit(1);
+
+          if (dupSku) {
+            // Re-attach cleanly when saving a just-created variation on this same product
+            // whose client state didn't yet have its DB UUID
+            if (dupSku.productId === existing.id && !submittedVariantIds.has(dupSku.id)) {
+              targetVariantId = dupSku.id;
+              submittedVariantIds.add(dupSku.id);
+            } else {
+              throw new Error(`DUPLICATE_SKU: Product code "${skuUpper}" is already used.`);
+            }
+          }
+        }
+
+        if (targetVariantId) {
           const [existingVariant] = await tx
             .select()
             .from(schema.productVariants)
             .where(
               and(
-                eq(schema.productVariants.id, v.id),
+                eq(schema.productVariants.id, targetVariantId),
                 eq(schema.productVariants.productId, existing.id),
               ),
             )
             .limit(1);
           if (!existingVariant) throw new Error('VARIANT_NOT_FOUND');
+
+          const [otherWithSku] = await tx
+            .select({ id: schema.productVariants.id })
+            .from(schema.productVariants)
+            .where(
+              and(
+                eq(schema.productVariants.sku, skuUpper),
+                ne(schema.productVariants.id, targetVariantId),
+              ),
+            )
+            .limit(1);
+          if (otherWithSku) {
+            throw new Error(`DUPLICATE_SKU: Product code "${skuUpper}" is already used.`);
+          }
 
           if (v.is_made_to_order && !existingVariant.isMadeToOrder) {
             const [stockedBatch] = await tx
@@ -158,7 +212,7 @@ export async function PATCH(
               .from(schema.productBatches)
               .where(
                 and(
-                  eq(schema.productBatches.variantId, v.id),
+                  eq(schema.productBatches.variantId, targetVariantId),
                   eq(schema.productBatches.status, 'ACTIVE'),
                   sql`(${schema.productBatches.onHand} > 0 OR ${schema.productBatches.reserved} > 0)`,
                 ),
@@ -175,7 +229,7 @@ export async function PATCH(
               .set({ status: 'CLOSED', closedAt: new Date() })
               .where(
                 and(
-                  eq(schema.madeToOrderWindows.variantId, v.id),
+                  eq(schema.madeToOrderWindows.variantId, targetVariantId),
                   eq(schema.madeToOrderWindows.status, 'OPEN'),
                 ),
               );
@@ -205,7 +259,7 @@ export async function PATCH(
             })
             .where(
               and(
-                eq(schema.productVariants.id, v.id),
+                eq(schema.productVariants.id, targetVariantId),
                 eq(schema.productVariants.productId, existing.id),
               ),
             );
@@ -216,7 +270,7 @@ export async function PATCH(
               .from(schema.madeToOrderWindows)
               .where(
                 and(
-                  eq(schema.madeToOrderWindows.variantId, v.id),
+                  eq(schema.madeToOrderWindows.variantId, targetVariantId),
                   eq(schema.madeToOrderWindows.status, 'OPEN'),
                 ),
               )
@@ -225,22 +279,16 @@ export async function PATCH(
               throw new Error('MTO_WINDOW_ALREADY_OPEN: Close or fill the current harvest window first.');
             }
             await tx.insert(schema.madeToOrderWindows).values({
-              variantId: v.id,
+              variantId: targetVariantId,
               capacity: v.harvest_window_capacity,
               createdBy: session.user.id,
             });
           }
+
+          savedVariants.push({ id: targetVariantId, sku: skuUpper });
         } else {
           if (v.is_made_to_order && v.harvest_window_capacity < 1) {
             throw new Error('MTO_WINDOW_CAPACITY_REQUIRED: Set capacity for each new made-to-order variant.');
-          }
-          const [dupSku] = await tx
-            .select({ id: schema.productVariants.id })
-            .from(schema.productVariants)
-            .where(eq(schema.productVariants.sku, skuUpper))
-            .limit(1);
-          if (dupSku) {
-            throw new Error(`DUPLICATE_SKU: Product code "${skuUpper}" is already used.`);
           }
 
           const [createdVar] = await tx
@@ -267,6 +315,8 @@ export async function PATCH(
               isActive: v.is_active,
             })
             .returning();
+
+          savedVariants.push({ id: createdVar!.id, sku: skuUpper });
 
           if (v.is_made_to_order) {
             await tx.insert(schema.madeToOrderWindows).values({
@@ -336,7 +386,12 @@ export async function PATCH(
         ipAddress,
       });
 
-      return { id: existing.id, slug: nextSlug, approvalStatus: effectiveStatus };
+      return {
+        id: existing.id,
+        slug: nextSlug,
+        approvalStatus: effectiveStatus,
+        variants: savedVariants,
+      };
     });
 
     revalidateTag('catalog', 'max');
