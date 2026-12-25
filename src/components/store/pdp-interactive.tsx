@@ -92,11 +92,11 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
   }
 
   const shareText = encodeURIComponent(
-    `${product.title} (${selectedVariant.label}) from ${product.villageOrigin} — QR traceable on First Rain Farms: https://FirstRainFarms.com/products/${product.slug}?variant_sku=${selectedVariant.sku}`,
+    `${product.title} (${selectedVariant.label}) from ${product.villageOrigin} on First Rain Farms: https://FirstRainFarms.com/products/${product.slug}?variant_sku=${selectedVariant.sku}`,
   );
 
   return (
-    <div className="space-y-6 pb-20 lg:pb-0">
+    <div className="space-y-5">
       {/* Price Block */}
       <div className="flex flex-wrap items-baseline gap-3">
         <span className="font-heading text-3xl font-bold text-frf-forest">
@@ -130,7 +130,7 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
                 key={variant.id}
                 type="button"
                 onClick={() => setVariantSku(variant.sku)}
-                className={`rounded-xl border px-3.5 py-2 text-left transition-all ${
+                className={`min-h-11 rounded-xl border px-4 py-2 text-left transition-all ${
                   active
                     ? 'border-frf-forest bg-frf-forest text-frf-cream shadow-sm'
                     : 'border-frf-forest/20 bg-white/75 text-frf-forest hover:border-frf-terracotta'
@@ -150,15 +150,15 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
         </div>
       </div>
 
-      {/* Desktop Primary CTAs */}
-      <div className="flex flex-wrap items-center gap-3">
+      {/* Primary CTAs — stacked full-width on mobile, side-by-side on sm+ */}
+      <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-3">
         <button
           type="button"
           disabled={isBlockedInCountry || availableQty <= 0}
           onClick={handleAddToCart}
-          className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-frf-forest px-6 py-3.5 text-sm font-semibold text-frf-cream shadow-sm transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/35"
+          className="inline-flex min-h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-full bg-frf-forest px-6 py-3 text-sm font-semibold text-frf-cream shadow-sm transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/35 sm:w-auto sm:flex-1"
         >
-          <ShoppingBag className="h-4 w-4" />
+          <ShoppingBag className="h-4 w-4 shrink-0" />
           {isBlockedInCountry
             ? `Unavailable in ${destination_country_code}`
             : availableQty <= 0
@@ -172,9 +172,9 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
           href={`https://wa.me/?text=${shareText}`}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1.5 rounded-full border border-frf-forest/25 bg-white/80 px-4 py-3.5 text-xs font-semibold text-frf-forest hover:border-frf-terracotta hover:text-frf-terracotta"
+          className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-frf-forest/25 bg-white/80 px-5 py-2.5 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta sm:w-auto sm:py-3.5"
         >
-          <Share2 className="h-4 w-4" />
+          <Share2 className="h-4 w-4 shrink-0" />
           Share on WhatsApp
         </a>
       </div>
@@ -240,16 +240,17 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
             <input
               type="text"
               inputMode="numeric"
+              autoComplete="postal-code"
               maxLength={6}
               value={pincodeInput}
               onChange={(e) => setPincodeInput(e.target.value)}
               placeholder={delivery_pincode ?? 'Enter 6-digit PIN (e.g. 500081)'}
-              className="flex-1 rounded-full border border-frf-forest/20 bg-frf-cream/60 px-3.5 py-1.5 text-xs text-frf-forest focus:border-frf-terracotta focus:outline-none"
+              className="min-h-11 min-w-0 flex-1 rounded-full border border-frf-forest/20 bg-frf-cream/60 px-4 py-2 text-xs text-frf-forest focus:border-frf-terracotta focus:outline-none"
             />
             <button
               type="submit"
               disabled={checkingPin}
-              className="rounded-full bg-frf-forest/10 px-4 py-1.5 text-xs font-semibold text-frf-forest hover:bg-frf-forest hover:text-frf-cream disabled:opacity-50"
+              className="min-h-11 shrink-0 whitespace-nowrap rounded-full bg-frf-forest/10 px-4 py-2 text-xs font-semibold text-frf-forest hover:bg-frf-forest hover:text-frf-cream disabled:opacity-50"
             >
               {checkingPin ? 'Checking…' : 'Check PIN'}
             </button>
@@ -308,7 +309,7 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
       )}
 
       {/* Sticky Bottom Mobile Buy Bar */}
-      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-frf-forest/15 bg-frf-cream/95 px-4 py-3 backdrop-blur-sm lg:hidden">
+      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-frf-forest/15 bg-frf-cream/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden">
         <div>
           <p className="text-[11px] font-medium text-frf-forest/65">{selectedVariant.label}</p>
           <p className="font-heading text-lg font-bold text-frf-forest">
@@ -319,7 +320,7 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
           type="button"
           disabled={isBlockedInCountry || availableQty <= 0}
           onClick={handleAddToCart}
-          className="inline-flex items-center gap-2 rounded-full bg-frf-forest px-5 py-2.5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta disabled:bg-frf-forest/35"
+          className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full bg-frf-forest px-5 py-2.5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta disabled:bg-frf-forest/35"
         >
           <ShoppingBag className="h-4 w-4" />
           {isBlockedInCountry

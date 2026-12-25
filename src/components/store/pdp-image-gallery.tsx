@@ -152,7 +152,7 @@ export function PdpImageGallery({ product }: PdpImageGalleryProps) {
   }
 
   return (
-    <div>
+    <div className="space-y-4">
       <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-start sm:gap-4">
         {/* Vertical Left Thumbnail Rail (Desktop) / Horizontal Strip (Mobile) */}
         {images.length > 1 && (
@@ -290,7 +290,7 @@ export function PdpImageGallery({ product }: PdpImageGalleryProps) {
           </div>
 
           {/* Click to see full view caption */}
-          <div className="mt-2.5 text-center">
+          <div className="mt-2 text-center">
             <button
               type="button"
               onClick={() => {
@@ -300,29 +300,29 @@ export function PdpImageGallery({ product }: PdpImageGalleryProps) {
               className="inline-flex items-center gap-1.5 text-xs font-medium text-frf-forest/75 transition hover:text-frf-terracotta hover:underline"
             >
               <ZoomIn className="h-3.5 w-3.5" />
-              Click to see full view
+              Tap or click to see full view
             </button>
           </div>
-
-          {/* Freshly Picked Callout (Made-to-Order) */}
-          {selectedVariant?.isMadeToOrder && (
-            <div className="mt-4 rounded-2xl border border-frf-terracotta/25 bg-frf-cream/75 px-4 py-3.5 text-xs leading-relaxed text-frf-forest">
-              <p className="font-bold text-frf-terracotta">Freshly picked after you order</p>
-              <p className="mt-1">
-                Not kept in storage — picked fresh from the farm once your order is confirmed and
-                dispatched within{' '}
-                {(selectedVariant.madeToOrderDispatchDays ?? 1) === 1
-                  ? '24 hours'
-                  : `${selectedVariant.madeToOrderDispatchDays} days`}
-                .{' '}
-                {(selectedVariant.madeToOrderAvailable ?? 0) > 0
-                  ? `${selectedVariant.madeToOrderAvailable} pack${selectedVariant.madeToOrderAvailable === 1 ? '' : 's'} available right now.`
-                  : 'Currently sold out for this round.'}
-              </p>
-            </div>
-          )}
         </div>
       </div>
+
+      {/* Freshly Picked Callout (Made-to-Order) — placed outside flex-col-reverse so thumbnails stay directly under the main photo on mobile */}
+      {selectedVariant?.isMadeToOrder && (
+        <div className="rounded-2xl border border-frf-terracotta/25 bg-frf-cream/75 px-4 py-3.5 text-xs leading-relaxed text-frf-forest">
+          <p className="font-bold text-frf-terracotta">Freshly picked after you order</p>
+          <p className="mt-1">
+            Not kept in storage — picked fresh from the farm once your order is confirmed and
+            dispatched within{' '}
+            {(selectedVariant.madeToOrderDispatchDays ?? 1) === 1
+              ? '24 hours'
+              : `${selectedVariant.madeToOrderDispatchDays} days`}
+            .{' '}
+            {(selectedVariant.madeToOrderAvailable ?? 0) > 0
+              ? `${selectedVariant.madeToOrderAvailable} pack${selectedVariant.madeToOrderAvailable === 1 ? '' : 's'} available right now.`
+              : 'Currently sold out for this round.'}
+          </p>
+        </div>
+      )}
 
       {/* Full-View Lightbox Dialog */}
       {lightboxOpen && (

@@ -61,14 +61,14 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
   };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl px-4 pb-24 pt-6 sm:px-6 sm:pt-8 lg:px-8 lg:pb-10">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
       />
 
       {/* Breadcrumbs */}
-      <nav aria-label="Breadcrumb" className="mb-6 flex flex-wrap items-center gap-2 text-xs text-frf-forest/65">
+      <nav aria-label="Breadcrumb" className="mb-5 flex flex-wrap items-center gap-2 text-xs text-frf-forest/65 sm:mb-6">
         <Link href="/" className="hover:text-frf-terracotta">
           Home
         </Link>
@@ -83,15 +83,19 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
             </Link>
           </>
         )}
-        <span>/</span>
-        <Link href={`/collections/${product.categorySlug}`} className="hover:text-frf-terracotta">
-          {product.categoryName}
-        </Link>
+        {product.categoryName.trim().toLowerCase() !== product.title.trim().toLowerCase() && (
+          <>
+            <span>/</span>
+            <Link href={`/collections/${product.categorySlug}`} className="hover:text-frf-terracotta">
+              {product.categoryName}
+            </Link>
+          </>
+        )}
         <span>/</span>
         <span className="font-medium text-frf-forest">{product.title}</span>
       </nav>
 
-      <div className="grid gap-10 lg:grid-cols-12">
+      <div className="grid gap-7 lg:grid-cols-12 lg:gap-10">
         {/* Left: Studio Multi-Image Gallery (Vertical Left Thumbnails on Desktop) */}
         <div className="lg:col-span-6">
           <div className="lg:sticky lg:top-24">
