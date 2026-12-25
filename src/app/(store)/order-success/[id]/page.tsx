@@ -1,8 +1,23 @@
 'use client';
 
+import Image from 'next/image';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { CheckCircle2, Clock, MessageCircle, QrCode, XCircle } from 'lucide-react';
+import {
+  ArrowRight,
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  Globe,
+  MessageCircle,
+  Package,
+  QrCode,
+  ShieldCheck,
+  Sprout,
+  Truck,
+  XCircle,
+} from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { UpiQrCard } from '@/components/payments/UpiQrCard';
 import { buildWhatsAppLink } from '@/lib/settings/payment-links';
@@ -11,14 +26,24 @@ import { formatInrFromPaise } from '@/lib/tax/gst';
 interface OrderStatusPayload {
   id: string;
   order_number: string;
+  created_at?: string;
   payment_status: string;
   payment_method: string | null;
   payment_mode: 'RAZORPAY' | 'MANUAL_UPI' | 'WALLET';
   fulfillment_status: string;
   is_export: boolean;
   destination_country_code: string;
+  subtotal_paise?: number;
+  discount_paise?: number;
+  coupon_code?: string | null;
+  shipping_fee_paise?: number;
+  shipping_tax_paise?: number;
   grand_total_paise: number;
+  wallet_used_paise?: number;
   amount_due_paise: number;
+  paid_at?: string | null;
+  shipping_carrier_label?: string | null;
+  shipping_distance_km?: number | null;
   manual_utr_submitted: string | null;
   manual_payment_info: {
     upi_id: string;
@@ -39,6 +64,29 @@ interface OrderStatusPayload {
   }>;
 }
 
+const JOURNEY_STEPS = [
+  { key: 'reserved', label: 'Order Confirmed', icon: CheckCircle2 },
+  { key: 'packing', label: 'Freshly Packed', icon: Sprout },
+  { key: 'shipped', label: 'Dispatched', icon: Truck },
+  { key: 'delivered', label: 'Delivered', icon: Package },
+] as const;
+
+function getJourneyStepIndex(fulfillmentStatus: string): number {
+  switch (fulfillmentStatus) {
+    case 'DELIVERED':
+      return 3;
+    case 'SHIPPED':
+    case 'PARTIALLY_SHIPPED':
+      return 2;
+    case 'PACKING':
+    case 'READY_TO_SHIP':
+    case 'BATCHED_FOR_EXPORT':
+      return 1;
+    default:
+      return 0;
+  }
+}
+
 export default function OrderSuccessPage() {
   const params = useParams<{ id: string }>();
   const orderId = params?.id;
@@ -46,7 +94,10 @@ export default function OrderSuccessPage() {
   const [error, setError] = useState<string | null>(null);
   const [utrInput, setUtrInput] = useState('');
   const [utrSubmitting, setUtrSubmitting] = useState(false);
-  const [utrMessage, setUtrMessage] = useState<string | null>(null);
+  const [utrMessage, setUtrMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(
+    null,
+  );
+  const [copiedOrderNo, setCopiedOrderNo] = useState(false);
 
   useEffect(() => {
     if (!orderId) return;
@@ -59,7 +110,7 @@ export default function OrderSuccessPage() {
           credentials: 'include',
         });
         if (!res.ok) {
-          if (active) setError('Unable to load order confirmation.');
+          if (active) setError('We could not find this order confirmation.');
           return;
         }
         const data = (await res.json()) as OrderStatusPayload;
@@ -69,7 +120,6 @@ export default function OrderSuccessPage() {
             setUtrInput(data.manual_utr_submitted);
           }
         }
-        // Only auto-poll for Razorpay webhook confirmation (manual UPI waits for admin verification)
         if (
           data.payment_status === 'PENDING' &&
           data.payment_mode === 'RAZORPAY' &&
@@ -107,43 +157,74 @@ export default function OrderSuccessPage() {
       });
       const json = (await res.json()) as { ok?: boolean; utr_submitted?: string; error?: string };
       if (!res.ok || !json.ok) {
-        setUtrMessage(json.error ?? 'Could not save reference number.');
+        setUtrMessage({
+          type: 'error',
+          text: json.error ?? 'Could not save reference number. Please double-check and try again.',
+        });
         return;
       }
       setOrder((prev) =>
         prev ? { ...prev, manual_utr_submitted: json.utr_submitted ?? utrInput.trim() } : prev,
       );
-      setUtrMessage(
-        'UPI transaction reference received! Our team will verify your payment and confirm your order shortly.',
-      );
+      setUtrMessage({
+        type: 'success',
+        text: 'Reference saved! Our team will verify your UPI transfer and send your GST invoice shortly.',
+      });
     } catch {
-      setUtrMessage('Network error submitting transaction reference.');
+      setUtrMessage({
+        type: 'error',
+        text: 'Network error submitting transaction reference. Please try again.',
+      });
     } finally {
       setUtrSubmitting(false);
     }
   }
 
+  function handleCopyOrderNumber(orderNumber: string) {
+    void navigator.clipboard?.writeText(orderNumber);
+    setCopiedOrderNo(true);
+    setTimeout(() => setCopiedOrderNo(false), 1800);
+  }
+
   if (error) {
     return (
       <div className="mx-auto max-w-xl px-4 py-16 text-center">
-        <h1 className="font-heading text-2xl font-bold text-frf-forest">{error}</h1>
-        <Link
-          href="/shop"
-          className="mt-5 inline-flex min-h-11 items-center rounded-lg bg-frf-forest px-6 text-sm font-semibold text-white"
-        >
-          Back to Shop
-        </Link>
+        <div className="frf-paper-card rounded-3xl p-8">
+          <XCircle className="mx-auto h-10 w-10 text-frf-terracotta" />
+          <h1 className="mt-4 font-heading text-2xl font-bold text-frf-forest">{error}</h1>
+          <p className="mt-2 text-sm text-frf-forest/70">
+            Sign in to your account or use your Order Number and mobile number on our Track Order
+            page.
+          </p>
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Link
+              href="/track"
+              className="inline-flex min-h-11 items-center rounded-full bg-frf-forest px-6 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
+            >
+              Track Order
+            </Link>
+            <Link
+              href="/shop"
+              className="inline-flex min-h-11 items-center rounded-full border border-frf-forest/20 bg-white px-6 text-xs font-semibold text-frf-forest hover:border-frf-terracotta"
+            >
+              Back to Shop
+            </Link>
+          </div>
+        </div>
       </div>
     );
   }
 
   if (!order) {
     return (
-      <div className="mx-auto max-w-xl px-4 py-16 text-center">
-        <Clock className="mx-auto h-10 w-10 animate-pulse text-frf-terracotta" />
-        <h1 className="mt-4 font-heading text-2xl font-bold text-frf-forest">
-          Loading your order…
-        </h1>
+      <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
+        <div className="animate-pulse space-y-6">
+          <div className="h-36 rounded-3xl bg-frf-forest/10" />
+          <div className="grid gap-6 lg:grid-cols-12">
+            <div className="h-80 rounded-3xl bg-white/80 lg:col-span-7" />
+            <div className="h-80 rounded-3xl bg-white/80 lg:col-span-5" />
+          </div>
+        </div>
       </div>
     );
   }
@@ -169,219 +250,605 @@ export default function OrderSuccessPage() {
         )
       : null;
 
-  const statusHeading = isCancelled
-    ? 'Order Cancelled'
+  const placedDateLabel = order.created_at
+    ? new Date(order.created_at).toLocaleDateString('en-IN', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
+    : null;
+
+  const mtoItem = order.items.find((item) => item.is_made_to_order);
+  const journeyStepIdx = getJourneyStepIndex(order.fulfillment_status);
+
+  const heroMeta = isCancelled
+    ? {
+        eyebrow: 'Order Cancelled',
+        title: 'This order has been cancelled',
+        subtitle:
+          'No payment is required. Any reserved village stock or First Rain Wallet credit has been released.',
+        bgClass: 'bg-[#3B1F1E] text-frf-cream',
+        badgeClass: 'bg-rose-500/20 text-rose-100 border-rose-300/30',
+        badgeText: 'Cancelled',
+      }
     : isExpired
-      ? 'Payment Window Expired'
+      ? {
+          eyebrow: 'Payment Window Closed',
+          title: 'This order reservation expired',
+          subtitle:
+            'The 24-hour stock hold ended before payment was received. Place a fresh order anytime to reserve the latest batch.',
+          bgClass: 'bg-[#3B1F1E] text-frf-cream',
+          badgeClass: 'bg-rose-500/20 text-rose-100 border-rose-300/30',
+          badgeText: 'Expired',
+        }
       : isFailed
-        ? 'Payment Failed'
+        ? {
+            eyebrow: 'Payment Incomplete',
+            title: 'Payment could not be completed',
+            subtitle:
+              'Your items were released back to farm inventory. No amount was deducted on our end.',
+            bgClass: 'bg-[#3B1F1E] text-frf-cream',
+            badgeClass: 'bg-rose-500/20 text-rose-100 border-rose-300/30',
+            badgeText: 'Failed',
+          }
         : isRefunded
-          ? 'Order Refunded'
+          ? {
+              eyebrow: 'Refund Complete',
+              title: 'This order has been refunded',
+              subtitle:
+                'Your refund and statutory credit note have been processed. Reach out anytime if you need help.',
+              bgClass: 'bg-frf-forest-deep text-frf-cream',
+              badgeClass: 'bg-frf-ochre/25 text-frf-cream border-frf-ochre/40',
+              badgeText: 'Refunded',
+            }
           : isPaid
-            ? 'Payment Confirmed! Your Harvest Is Reserved'
+            ? {
+                eyebrow: 'Harvest Reserved',
+                title: 'Thank you — your village order is confirmed',
+                subtitle: order.is_export
+                  ? `Scheduled for Friday's consolidated air dispatch to ${order.destination_country_code}.`
+                  : mtoItem
+                    ? `Freshly picked to order — planned dispatch by ${mtoItem.made_to_order_dispatch_by ?? 'your scheduled harvest date'}.`
+                    : 'Our village producers are preparing your fresh batch with full QR traceability.',
+                bgClass: 'bg-frf-forest text-frf-cream',
+                badgeClass: 'bg-emerald-400/20 text-emerald-100 border-emerald-300/30',
+                badgeText: 'Paid & Confirmed',
+              }
             : showManualPaymentBox
-              ? 'Order Placed — Complete UPI Payment'
-              : 'Payment Processing…';
+              ? {
+                  eyebrow: 'Step 1 of 2 · Fresh Stock Reserved for 24h',
+                  title: 'Complete your UPI payment to confirm',
+                  subtitle:
+                    'Scan the dynamic QR below with any UPI app — your exact amount and order reference are already pre-filled.',
+                  bgClass: 'bg-frf-forest text-frf-cream',
+                  badgeClass: 'bg-frf-ochre/25 text-frf-cream border-frf-ochre/45',
+                  badgeText: 'Awaiting UPI Payment',
+                }
+              : {
+                  eyebrow: 'Confirming Payment',
+                  title: 'Checking your payment status…',
+                  subtitle:
+                    'Waiting for verified confirmation from our payment gateway. This page updates automatically.',
+                  bgClass: 'bg-frf-forest text-frf-cream',
+                  badgeClass: 'bg-frf-ochre/25 text-frf-cream border-frf-ochre/45',
+                  badgeText: 'Processing',
+                };
 
   return (
-    <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
-      <div className="frf-paper-card rounded-2xl p-6 sm:p-8">
-        <div className="flex items-center gap-3">
-          {isPaid ? (
-            <CheckCircle2 className="h-9 w-9 shrink-0 text-frf-sage" />
-          ) : isClosedUnpaid ? (
-            <XCircle className="h-9 w-9 shrink-0 text-rose-600" />
-          ) : (
-            <Clock className="h-9 w-9 shrink-0 text-frf-ochre" />
-          )}
-          <div>
-            <p className="font-mono text-xs font-bold uppercase tracking-wider text-frf-terracotta">
-              Order {order.order_number}
-            </p>
-            <h1 className="font-heading text-2xl font-bold text-frf-forest">{statusHeading}</h1>
-          </div>
-        </div>
+    <div className="bg-frf-ivory pb-16">
+      {/* Editorial Status Hero Band */}
+      <section className={`border-b border-frf-forest/15 ${heroMeta.bgClass}`}>
+        <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
+          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex items-start gap-4">
+              <div className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-full border border-frf-cream/20 bg-frf-cream/10 sm:flex">
+                {isPaid ? (
+                  <CheckCircle2 className="h-6 w-6 text-emerald-300" />
+                ) : isClosedUnpaid ? (
+                  <XCircle className="h-6 w-6 text-rose-300" />
+                ) : (
+                  <Image
+                    src="/brand/logos/logo-circular-icon.webp"
+                    alt="First Rain Farms"
+                    width={40}
+                    height={40}
+                    className="h-9 w-9 rounded-full object-contain"
+                  />
+                )}
+              </div>
 
-        {/* Cancelled / Expired / Failed Notice — never show UPI QR or payment prompt */}
-        {isClosedUnpaid && (
-          <div className="mt-5 rounded-xl border border-rose-200 bg-rose-50/80 p-4 text-sm text-rose-950">
-            <p className="font-semibold">
-              {isCancelled
-                ? 'This order has been cancelled. Payment is no longer required.'
-                : isExpired
-                  ? 'The 24-hour payment window for this order has expired.'
-                  : 'Payment could not be completed for this order.'}
-            </p>
-            <p className="mt-1.5 text-xs leading-relaxed text-rose-900/80">
-              Please do not make a UPI payment for this order. Reserved items and any First Rain
-              Wallet credit held for this order have been released. If you already transferred funds
-              by mistake, please{' '}
-              <Link href="/contact" className="font-semibold text-frf-terracotta underline">
-                contact our support desk
-              </Link>{' '}
-              with your order number and UTR.
-            </p>
-          </div>
-        )}
-
-        {isRefunded && (
-          <div className="mt-5 rounded-xl border border-frf-forest/15 bg-frf-cream/60 p-4 text-sm text-frf-forest">
-            This order has been refunded. If you have questions about your refund credit, please{' '}
-            <Link href="/contact" className="font-semibold text-frf-terracotta underline">
-              contact support
-            </Link>
-            .
-          </div>
-        )}
-
-        {/* Manual UPI Dynamic QR & UTR Submission */}
-        {showManualPaymentBox && info && (
-          <div className="mt-6 space-y-5 rounded-xl border border-frf-terracotta/25 bg-frf-cream/55 p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-frf-forest/10 pb-3">
-              <div>
-                <p className="text-xs font-semibold text-frf-forest/70">Exact Amount to Pay</p>
-                <p className="font-heading text-2xl font-bold tabular-nums text-frf-forest">
-                  {formatInrFromPaise(order.amount_due_paise)}
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-frf-ochre">
+                  {heroMeta.eyebrow}
+                </p>
+                <h1 className="mt-1.5 font-heading text-2xl font-bold leading-snug text-frf-cream sm:text-3xl">
+                  {heroMeta.title}
+                </h1>
+                <p className="mt-2 max-w-xl text-sm leading-relaxed text-frf-cream/80">
+                  {heroMeta.subtitle}
                 </p>
               </div>
-              <span className="rounded-md bg-white px-2.5 py-1 text-[11px] font-bold text-frf-terracotta">
-                Fresh Stock Held for 24h
-              </span>
             </div>
 
-            {/* Dynamic UPI QR with exact order amount */}
-            <UpiQrCard
-              upiId={info.upi_id}
-              payeeName={info.upi_payee_name}
-              amountPaise={order.amount_due_paise}
-              orderNumber={order.order_number}
-              upiDeepLink={info.upi_deep_link}
-              paymentNote={info.payment_note}
-            />
-
-            {/* Step 2: Submit UPI UTR / Reference */}
-            <form
-              onSubmit={handleSubmitUtr}
-              className="space-y-3 rounded-xl border border-frf-forest/12 bg-white p-4"
-            >
-              <p className="text-xs font-bold text-frf-forest">
-                Already paid via UPI? Submit your 12-digit UTR / Transaction Reference:
-              </p>
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <input
-                  required
-                  value={utrInput}
-                  onChange={(e) => setUtrInput(e.target.value)}
-                  placeholder="Enter 12-digit UPI UTR / Transaction Ref #"
-                  className="h-11 flex-1 rounded-lg border border-frf-forest/20 bg-frf-ivory/60 px-3.5 font-mono text-xs text-frf-forest focus:border-frf-forest focus:bg-white focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={utrSubmitting}
-                  className="min-h-11 rounded-lg bg-frf-terracotta px-5 text-xs font-bold text-white transition-colors hover:bg-frf-forest disabled:opacity-50"
-                >
-                  {utrSubmitting ? 'Saving…' : 'Submit Reference'}
-                </button>
-              </div>
-              {order.manual_utr_submitted && (
-                <p className="text-xs font-semibold text-frf-sage">
-                  ✓ Submitted reference: <span className="font-mono">{order.manual_utr_submitted}</span>{' '}
-                  (awaiting quick admin verification)
-                </p>
-              )}
-              {utrMessage && <p className="text-xs text-frf-forest/80">{utrMessage}</p>}
-            </form>
-
-            {whatsappUrl && (
-              <a
-                href={whatsappUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-frf-sage/40 bg-white px-4 text-xs font-bold text-frf-forest transition-colors hover:bg-frf-sage hover:text-white"
+            {/* Order # Pill + Status Badge */}
+            <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-end">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${heroMeta.badgeClass}`}
               >
-                <MessageCircle className="h-4 w-4 text-frf-sage" />
-                Send Payment Screenshot on WhatsApp (Fastest Confirmation)
-              </a>
-            )}
-          </div>
-        )}
-
-        {isPaid && (
-          <p className="mt-3 text-sm text-frf-forest/75">
-            {order.is_export
-              ? `Your order is scheduled for our next Friday consolidated air shipment to ${order.destination_country_code}.`
-              : order.items.some((item) => item.is_made_to_order)
-                ? `Your made-to-order harvest is being prepared. Dispatch is planned by ${order.items.find((item) => item.is_made_to_order)?.made_to_order_dispatch_by ?? 'the estimated date shown below'}.`
-              : 'Our village producers are preparing your fresh batch. You can track live dispatch anytime on our Track Order page.'}
-          </p>
-        )}
-
-        {/* Order Items Summary */}
-        <div className="mt-6 border-t border-frf-forest/10 pt-4">
-          <ul className="divide-y divide-frf-forest/10 text-sm">
-            {order.items.map((item) => (
-              <li key={item.id} className="flex items-center justify-between gap-3 py-3">
-                <div>
-                  <p className="font-semibold text-frf-forest">{item.title}</p>
-                  <p className="text-xs text-frf-forest/65">
-                    {item.variant} × {item.quantity} ·{' '}
-                    {item.batch_code ? (
-                      <Link
-                        href={`/batch/${item.batch_code}`}
-                        className="inline-flex items-center gap-1 font-mono text-frf-terracotta underline"
-                      >
-                        <QrCode className="h-3 w-3" />
-                        {item.batch_code}
-                      </Link>
-                    ) : isClosedUnpaid ? (
-                      <span className="text-frf-forest/55">Order not fulfilled</span>
-                    ) : (
-                      <span className="text-frf-terracotta">
-                        Harvest batch will be recorded before dispatch
-                        {item.made_to_order_dispatch_by
-                          ? ` · dispatch by ${item.made_to_order_dispatch_by}`
-                          : ''}
-                      </span>
-                    )}
-                  </p>
-                </div>
-                <p className="font-semibold tabular-nums">
-                  {formatInrFromPaise(item.line_total_paise)}
-                </p>
-              </li>
-            ))}
-          </ul>
-
-          <div className="mt-3 flex justify-between border-t border-frf-forest/10 pt-3 font-bold text-frf-forest">
-            <span>{isPaid ? 'Total Paid' : 'Order Total'}</span>
-            <span className="font-heading text-lg tabular-nums">
-              {formatInrFromPaise(order.grand_total_paise)}
-            </span>
+                {isPaid ? (
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                ) : isClosedUnpaid ? (
+                  <XCircle className="h-3.5 w-3.5" />
+                ) : (
+                  <Clock className="h-3.5 w-3.5" />
+                )}
+                {heroMeta.badgeText}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleCopyOrderNumber(order.order_number)}
+                className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-frf-cream/20 bg-white/10 px-3 font-mono text-xs font-semibold text-frf-cream transition-colors hover:bg-white/20"
+              >
+                {order.order_number}
+                {copiedOrderNo ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-300" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 opacity-75" />
+                )}
+              </button>
+            </div>
           </div>
         </div>
+      </section>
 
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Link
-            href="/shop"
-            className="inline-flex min-h-11 items-center rounded-lg bg-frf-forest px-5 text-xs font-bold text-white hover:bg-frf-terracotta"
-          >
-            {isClosedUnpaid ? 'Place a New Order' : 'Continue Shopping'}
-          </Link>
-          {isClosedUnpaid ? (
-            <Link
-              href="/contact"
-              className="inline-flex min-h-11 items-center rounded-lg border border-frf-forest/20 bg-white px-5 text-xs font-bold text-frf-forest hover:border-frf-terracotta"
-            >
-              Contact Support
-            </Link>
-          ) : (
-            <Link
-              href={`/track?order_number=${encodeURIComponent(order.order_number)}`}
-              className="inline-flex min-h-11 items-center rounded-lg border border-frf-forest/20 bg-white px-5 text-xs font-bold text-frf-forest hover:border-frf-terracotta"
-            >
-              Track Order Status
-            </Link>
-          )}
+      {/* Main 2-Column Content */}
+      <div className="mx-auto max-w-5xl px-4 pt-7 sm:px-6 lg:px-8">
+        <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
+          {/* LEFT COLUMN (7 cols): Primary Action / Payment / Journey */}
+          <div className="space-y-6 lg:col-span-7">
+            {/* CASE 1: Cancelled / Expired / Failed */}
+            {isClosedUnpaid && (
+              <div className="frf-paper-card overflow-hidden rounded-3xl">
+                <div className="border-b border-rose-200/70 bg-rose-50/75 px-6 py-4">
+                  <p className="text-xs font-bold uppercase tracking-wider text-rose-800">
+                    Do Not Send Payment
+                  </p>
+                </div>
+                <div className="space-y-4 p-6">
+                  <p className="text-sm leading-relaxed text-frf-forest/85">
+                    {isCancelled
+                      ? 'This order was cancelled and will not be packed or dispatched. Please do not transfer any UPI payment for this order number.'
+                      : 'The reservation window for this order closed before payment was verified. Please do not transfer funds against this expired order.'}
+                  </p>
+                  <p className="text-xs leading-relaxed text-frf-forest/70">
+                    Any reserved village stock and First Rain Wallet credit held for this order have
+                    been automatically restored. If you already transferred money by mistake, write
+                    to our farm desk with your order number and 12-digit UPI UTR so we can help
+                    right away.
+                  </p>
+                  <div className="flex flex-wrap gap-3 pt-2">
+                    <Link
+                      href="/shop"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-full bg-frf-forest px-6 text-xs font-semibold text-frf-cream transition-colors hover:bg-frf-terracotta"
+                    >
+                      Place a Fresh Order
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                    <Link
+                      href="/contact"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-full border border-frf-forest/20 bg-white px-5 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
+                    >
+                      Contact Farm Desk
+                    </Link>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* CASE 2: Refunded */}
+            {isRefunded && (
+              <div className="frf-paper-card rounded-3xl p-6">
+                <p className="text-xs font-bold uppercase tracking-wider text-frf-terracotta">
+                  Refund Processed
+                </p>
+                <p className="mt-2 text-sm leading-relaxed text-frf-forest/80">
+                  Your refund for order <strong className="font-mono">{order.order_number}</strong>{' '}
+                  has been completed. Wallet credits appear immediately in your{' '}
+                  <Link href="/account" className="font-semibold text-frf-terracotta underline">
+                    Account
+                  </Link>
+                  ; bank/UPI refunds typically settle within 3–5 business days.
+                </p>
+                <div className="mt-5 flex flex-wrap gap-3">
+                  <Link
+                    href="/shop"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-full bg-frf-forest px-6 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
+                  >
+                    Explore Village Harvests
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                  <Link
+                    href="/contact"
+                    className="inline-flex min-h-11 items-center rounded-full border border-frf-forest/20 bg-white px-5 text-xs font-semibold text-frf-forest hover:border-frf-terracotta"
+                  >
+                    Contact Support
+                  </Link>
+                </div>
+              </div>
+            )}
+
+            {/* CASE 3: Active Manual UPI Payment — Clean 2-Step Guided Flow */}
+            {showManualPaymentBox && info && (
+              <>
+                {/* Step 1: Scan & Pay */}
+                <section className="frf-paper-card overflow-hidden rounded-3xl">
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-frf-forest/10 bg-frf-cream/70 px-5 py-4 sm:px-6">
+                    <div className="flex items-center gap-2.5">
+                      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-frf-forest font-mono text-xs font-bold text-frf-cream">
+                        1
+                      </span>
+                      <div>
+                        <h2 className="font-heading text-base font-bold text-frf-forest">
+                          Scan &amp; Pay via UPI
+                        </h2>
+                        <p className="text-[11px] text-frf-forest/65">
+                          Exact payable amount pre-filled
+                        </p>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-frf-terracotta">
+                        Amount Due
+                      </p>
+                      <p className="font-heading text-xl font-bold tabular-nums text-frf-forest">
+                        {formatInrFromPaise(order.amount_due_paise)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="p-5 sm:p-6">
+                    <UpiQrCard
+                      upiId={info.upi_id}
+                      payeeName={info.upi_payee_name}
+                      amountPaise={order.amount_due_paise}
+                      orderNumber={order.order_number}
+                      upiDeepLink={info.upi_deep_link}
+                      paymentNote={info.payment_note}
+                    />
+                  </div>
+                </section>
+
+                {/* Step 2: Confirm Payment (UTR or WhatsApp) */}
+                <section className="frf-paper-card overflow-hidden rounded-3xl">
+                  <div className="flex items-center gap-2.5 border-b border-frf-forest/10 bg-frf-cream/45 px-5 py-4 sm:px-6">
+                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-frf-terracotta font-mono text-xs font-bold text-white">
+                      2
+                    </span>
+                    <div>
+                      <h2 className="font-heading text-base font-bold text-frf-forest">
+                        Confirm Your Payment
+                      </h2>
+                      <p className="text-[11px] text-frf-forest/65">
+                        Enter your 12-digit UPI UTR reference or send a screenshot on WhatsApp
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="space-y-4 p-5 sm:p-6">
+                    <form onSubmit={handleSubmitUtr} className="space-y-3">
+                      <label
+                        htmlFor="upi-utr-input"
+                        className="block text-xs font-semibold text-frf-forest"
+                      >
+                        UPI UTR / Transaction Reference Number
+                      </label>
+                      <div className="flex flex-col gap-2.5 sm:flex-row">
+                        <input
+                          id="upi-utr-input"
+                          required
+                          inputMode="text"
+                          value={utrInput}
+                          onChange={(e) => setUtrInput(e.target.value)}
+                          placeholder="e.g. 435912345678"
+                          className="h-12 flex-1 rounded-full border border-frf-forest/20 bg-frf-ivory/70 px-4 font-mono text-sm text-frf-forest placeholder:text-frf-forest/40 focus:border-frf-forest focus:bg-white focus:outline-none"
+                        />
+                        <button
+                          type="submit"
+                          disabled={utrSubmitting}
+                          className="min-h-12 shrink-0 rounded-full bg-frf-terracotta px-6 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-frf-forest disabled:opacity-50"
+                        >
+                          {utrSubmitting ? 'Saving…' : 'Submit Reference'}
+                        </button>
+                      </div>
+
+                      {order.manual_utr_submitted && (
+                        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-2.5 text-xs font-semibold text-emerald-900">
+                          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+                          <span>
+                            Reference received:{' '}
+                            <code className="font-mono">{order.manual_utr_submitted}</code> —
+                            awaiting quick verification by our team.
+                          </span>
+                        </div>
+                      )}
+
+                      {utrMessage && (
+                        <p
+                          className={`text-xs font-medium ${
+                            utrMessage.type === 'error' ? 'text-rose-700' : 'text-frf-forest/80'
+                          }`}
+                        >
+                          {utrMessage.text}
+                        </p>
+                      )}
+                    </form>
+
+                    {whatsappUrl && (
+                      <>
+                        <div className="flex items-center gap-3 text-[11px] text-frf-forest/45">
+                          <span className="h-px flex-1 bg-frf-forest/10" />
+                          <span>or fastest verification</span>
+                          <span className="h-px flex-1 bg-frf-forest/10" />
+                        </div>
+
+                        <a
+                          href={whatsappUrl}
+                          target="_blank"
+                          rel="noreferrer noopener"
+                          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-frf-sage/45 bg-frf-sage/10 px-5 text-xs font-bold text-frf-forest transition-colors hover:bg-frf-sage hover:text-white"
+                        >
+                          <MessageCircle className="h-4 w-4" />
+                          Share Payment Screenshot on WhatsApp
+                        </a>
+                      </>
+                    )}
+                  </div>
+                </section>
+              </>
+            )}
+
+            {/* CASE 4: Paid Order — Harvest-to-Home Journey Stepper */}
+            {isPaid && (
+              <section className="frf-paper-card overflow-hidden rounded-3xl">
+                <div className="border-b border-frf-forest/10 bg-frf-cream/60 px-6 py-4">
+                  <h2 className="font-heading text-base font-bold text-frf-forest">
+                    Your Harvest-to-Home Journey
+                  </h2>
+                  <p className="mt-0.5 text-xs text-frf-forest/70">
+                    Every jar and pouch is packed fresh and traced back to its village batch.
+                  </p>
+                </div>
+
+                <div className="p-6">
+                  <ol className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                    {JOURNEY_STEPS.map((step, idx) => {
+                      const Icon = step.icon;
+                      const done = idx <= journeyStepIdx;
+                      const isCurrent = idx === journeyStepIdx;
+                      return (
+                        <li
+                          key={step.key}
+                          className={`rounded-2xl border p-3.5 transition-colors ${
+                            isCurrent
+                              ? 'border-frf-terracotta/40 bg-frf-cream/75'
+                              : done
+                                ? 'border-frf-sage/30 bg-emerald-50/40'
+                                : 'border-frf-forest/10 bg-frf-ivory/60 opacity-65'
+                          }`}
+                        >
+                          <div
+                            className={`flex h-8 w-8 items-center justify-center rounded-full ${
+                              done
+                                ? 'bg-frf-forest text-frf-cream'
+                                : 'bg-frf-forest/10 text-frf-forest/55'
+                            }`}
+                          >
+                            <Icon className="h-4 w-4" />
+                          </div>
+                          <p className="mt-2.5 text-xs font-bold text-frf-forest">{step.label}</p>
+                          <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-frf-terracotta">
+                            {isCurrent ? 'In Progress' : done ? 'Done' : 'Upcoming'}
+                          </p>
+                        </li>
+                      );
+                    })}
+                  </ol>
+
+                  {order.is_export && (
+                    <div className="mt-5 flex items-start gap-2.5 rounded-2xl bg-frf-cream/70 p-4 text-xs text-frf-forest">
+                      <Globe className="mt-0.5 h-4 w-4 shrink-0 text-frf-terracotta" />
+                      <span>
+                        <strong>Weekly International Air Dispatch:</strong> Your parcel joins our
+                        consolidated Friday export shipment to{' '}
+                        <strong>{order.destination_country_code}</strong> (Zero-Rated 0% GST under
+                        LUT).
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="mt-6 flex flex-wrap gap-3">
+                    <Link
+                      href={`/track?order_number=${encodeURIComponent(order.order_number)}`}
+                      className="inline-flex min-h-11 items-center gap-2 rounded-full bg-frf-forest px-6 text-xs font-semibold text-frf-cream transition-colors hover:bg-frf-terracotta"
+                    >
+                      Track Live Dispatch
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                    <Link
+                      href="/shop"
+                      className="inline-flex min-h-11 items-center rounded-full border border-frf-forest/20 bg-white px-5 text-xs font-semibold text-frf-forest hover:border-frf-terracotta"
+                    >
+                      Continue Shopping
+                    </Link>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {/* CASE 5: Razorpay Pending Polling */}
+            {isPendingPayment && !showManualPaymentBox && (
+              <section className="frf-paper-card rounded-3xl p-6 text-center">
+                <Clock className="mx-auto h-9 w-9 animate-pulse text-frf-ochre" />
+                <h2 className="mt-3 font-heading text-lg font-bold text-frf-forest">
+                  Confirming with Razorpay…
+                </h2>
+                <p className="mx-auto mt-1.5 max-w-md text-xs leading-relaxed text-frf-forest/70">
+                  We are waiting for your bank&apos;s verified confirmation webhook. Please keep
+                  this page open for a few seconds — do not refresh or pay twice.
+                </p>
+              </section>
+            )}
+          </div>
+
+          {/* RIGHT COLUMN (5 cols): Heirloom Order Summary / Receipt */}
+          <aside className="lg:sticky lg:top-24 lg:col-span-5">
+            <div className="frf-paper-card overflow-hidden rounded-3xl">
+              <div className="flex items-center justify-between border-b border-frf-forest/10 bg-frf-cream/65 px-5 py-4">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-frf-terracotta">
+                    Order Summary
+                  </p>
+                  <p className="mt-0.5 font-mono text-xs font-bold text-frf-forest">
+                    {order.order_number}
+                  </p>
+                </div>
+                {placedDateLabel && (
+                  <span className="text-[11px] font-medium text-frf-forest/65">
+                    {placedDateLabel}
+                  </span>
+                )}
+              </div>
+
+              <div className="p-5">
+                <ul className="divide-y divide-frf-forest/10">
+                  {order.items.map((item) => (
+                    <li key={item.id} className="flex items-start justify-between gap-3 py-3.5 first:pt-0">
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-frf-forest">{item.title}</p>
+                        <p className="mt-0.5 text-xs text-frf-forest/65">
+                          {item.variant} × {item.quantity}
+                        </p>
+                        <div className="mt-1.5">
+                          {item.batch_code ? (
+                            <Link
+                              href={`/batch/${item.batch_code}`}
+                              className="inline-flex items-center gap-1 rounded-full border border-frf-terracotta/25 bg-frf-cream/70 px-2.5 py-0.5 font-mono text-[10px] font-semibold text-frf-terracotta transition-colors hover:bg-frf-terracotta hover:text-white"
+                            >
+                              <QrCode className="h-3 w-3" />
+                              Batch {item.batch_code}
+                            </Link>
+                          ) : isClosedUnpaid ? (
+                            <span className="text-[11px] text-frf-forest/50">
+                              Order not fulfilled
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-frf-terracotta">
+                              <Sprout className="h-3 w-3" />
+                              Freshly picked · batch stamped at harvest
+                              {item.made_to_order_dispatch_by
+                                ? ` (by ${item.made_to_order_dispatch_by})`
+                                : ''}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <p className="shrink-0 font-mono text-xs font-bold tabular-nums text-frf-forest">
+                        {formatInrFromPaise(item.line_total_paise)}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+
+                {/* Transparent Price Breakdown */}
+                <div className="mt-3 space-y-2 border-t border-frf-forest/10 pt-4 text-xs">
+                  {typeof order.subtotal_paise === 'number' && (
+                    <div className="flex justify-between text-frf-forest/75">
+                      <span>Subtotal</span>
+                      <span className="font-mono tabular-nums">
+                        {formatInrFromPaise(order.subtotal_paise)}
+                      </span>
+                    </div>
+                  )}
+
+                  {typeof order.discount_paise === 'number' && order.discount_paise > 0 && (
+                    <div className="flex justify-between text-emerald-800">
+                      <span>Discount{order.coupon_code ? ` (${order.coupon_code})` : ''}</span>
+                      <span className="font-mono tabular-nums">
+                        -{formatInrFromPaise(order.discount_paise)}
+                      </span>
+                    </div>
+                  )}
+
+                  {typeof order.shipping_fee_paise === 'number' && (
+                    <div className="flex justify-between text-frf-forest/75">
+                      <span>
+                        Shipping
+                        {order.shipping_carrier_label
+                          ? ` (${order.shipping_carrier_label}${
+                              order.shipping_distance_km != null
+                                ? ` · ${order.shipping_distance_km} km`
+                                : ''
+                            })`
+                          : ''}
+                      </span>
+                      <span className="font-mono tabular-nums">
+                        {order.shipping_fee_paise === 0
+                          ? 'Free'
+                          : formatInrFromPaise(order.shipping_fee_paise)}
+                      </span>
+                    </div>
+                  )}
+
+                  {typeof order.wallet_used_paise === 'number' && order.wallet_used_paise > 0 && (
+                    <div className="flex justify-between text-frf-terracotta">
+                      <span>First Rain Wallet</span>
+                      <span className="font-mono tabular-nums">
+                        -{formatInrFromPaise(order.wallet_used_paise)}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="flex items-baseline justify-between border-t border-frf-forest/12 pt-3 text-sm font-bold text-frf-forest">
+                    <span>
+                      {isPaid
+                        ? 'Total Paid'
+                        : isPendingPayment
+                          ? 'Amount Payable'
+                          : 'Order Total'}
+                    </span>
+                    <span className="font-heading text-xl tabular-nums">
+                      {formatInrFromPaise(
+                        isPendingPayment ? order.amount_due_paise : order.grand_total_paise,
+                      )}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Quick Utility Links */}
+                {!isClosedUnpaid && !isRefunded && (
+                  <div className="mt-5 flex flex-wrap gap-2 border-t border-frf-forest/10 pt-4">
+                    <Link
+                      href={`/track?order_number=${encodeURIComponent(order.order_number)}`}
+                      className="inline-flex min-h-10 flex-1 items-center justify-center rounded-full border border-frf-forest/20 bg-white px-4 text-xs font-semibold text-frf-forest hover:border-frf-terracotta"
+                    >
+                      Track Status
+                    </Link>
+                    <Link
+                      href="/shop"
+                      className="inline-flex min-h-10 flex-1 items-center justify-center rounded-full bg-frf-cream px-4 text-xs font-semibold text-frf-forest hover:bg-frf-cream-dark"
+                    >
+                      Shop More
+                    </Link>
+                  </div>
+                )}
+
+                <p className="mt-4 flex items-center justify-center gap-1.5 border-t border-frf-forest/8 pt-3.5 text-center text-[11px] text-frf-forest/55">
+                  <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-frf-sage" />
+                  <span>First Rain Farms · Life Grows Here, Naturally.</span>
+                </p>
+              </div>
+            </div>
+          </aside>
         </div>
       </div>
     </div>

@@ -80,6 +80,7 @@ export async function GET(
   return NextResponse.json({
     id: order.id,
     order_number: order.orderNumber,
+    created_at: order.createdAt.toISOString(),
     payment_status: order.paymentStatus,
     payment_method: order.paymentMethod,
     payment_mode: isManualPayment ? 'MANUAL_UPI' : order.amountDuePaise === 0 ? 'WALLET' : 'RAZORPAY',
@@ -87,10 +88,19 @@ export async function GET(
     return_claim_status: order.returnClaimStatus,
     is_export: order.isExport,
     destination_country_code: order.destinationCountryCode,
+    subtotal_paise: order.subtotalPaise,
+    discount_paise: order.discountPaise,
+    coupon_code: order.couponCodeSnapshot ?? null,
+    shipping_fee_paise: order.shippingFeePaise,
+    shipping_tax_paise: order.shippingTaxPaise,
     grand_total_paise: order.grandTotalPaise,
     wallet_used_paise: order.walletUsedPaise,
     amount_due_paise: order.amountDuePaise,
     paid_at: order.paidAt?.toISOString() ?? null,
+    shipping_carrier_label:
+      typeof attr.shipping_carrier_label === 'string' ? attr.shipping_carrier_label : null,
+    shipping_distance_km:
+      typeof attr.shipping_distance_km === 'number' ? attr.shipping_distance_km : null,
     manual_utr_submitted:
       typeof attr.manual_utr_submitted === 'string' ? attr.manual_utr_submitted : null,
     manual_payment_info: canAcceptManualPayment
