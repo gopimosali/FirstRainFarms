@@ -60,6 +60,28 @@ const nextConfig: NextConfig = {
           },
         ],
       },
+      ...[
+        '/track',
+        '/track/:path*',
+        '/order-success/:path*',
+        '/orders/:path*',
+        '/account',
+        '/account/:path*',
+        '/checkout',
+        '/checkout/:path*',
+      ].map((source) => ({
+        source,
+        headers: [
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive, nosnippet' },
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+        ],
+      })),
+      {
+        source: '/api/orders/:path*',
+        headers: [
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
+        ],
+      },
     ];
   },
 };

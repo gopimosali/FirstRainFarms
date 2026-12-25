@@ -1,10 +1,20 @@
 'use client';
 
+import {
+  ArrowRight,
+  ExternalLink,
+  Package,
+  QrCode,
+  RotateCcw,
+  Search,
+  Truck,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, ExternalLink, Package, QrCode, Search, Truck } from 'lucide-react';
-import { type FormEvent, useState } from 'react';
+import { useQueryStates } from 'nuqs';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { formatInrFromPaise } from '@/lib/tax/gst';
+import { trackOrderQueryParsers } from '@/lib/url/query-params';
 
 interface TrackedOrder {
   order_number: string;
@@ -36,16 +46,32 @@ interface TrackedOrder {
 
 export function TrackOrderClient() {
   const router = useRouter();
-  const [mode, setMode] = useState<'order' | 'batch'>('order');
-  const [orderNumber, setOrderNumber] = useState('');
-  const [phone, setPhone] = useState('');
-  const [batchCode, setBatchCode] = useState('');
+  const [query, setQuery] = useQueryStates(trackOrderQueryParsers, {
+    history: 'replace',
+    shallow: true,
+  });
+
+  const [orderNumber, setOrderNumber] = useState(query.order_number);
+  const [phone, setPhone] = useState(query.phone);
+  const [batchCode, setBatchCode] = useState(query.batch_code);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tracked, setTracked] = useState<TrackedOrder | null>(null);
 
-  async function handleTrackOrder(e: FormEvent) {
-    e.preventDefault();
+  const lastFetchedKeyRef = useRef<string | null>(null);
+
+  // Keep form inputs synced if URL query params change (e.g., browser back/forward)
+  useEffect(() => {
+    setOrderNumber(query.order_number);
+    setPhone(query.phone);
+    setBatchCode(query.batch_code);
+  }, [query.order_number, query.phone, query.batch_code]);
+
+  const fetchTrackedOrder = useCallback(async (orderNo: string, phoneNum: string) => {
+    const cleanedOrder = orderNo.trim().toUpperCase();
+    const cleanedPhone = phoneNum.replace(/[^\d]/g, '').slice(-10);
+    if (cleanedOrder.length < 5 || cleanedPhone.length < 8) return;
+
     setError(null);
     setTracked(null);
     setLoading(true);
@@ -53,7 +79,7 @@ export function TrackOrderClient() {
       const res = await fetch('/api/orders/track', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ order_number: orderNumber, phone }),
+        body: JSON.stringify({ order_number: cleanedOrder, phone: cleanedPhone }),
       });
       const json = (await res.json()) as { ok?: boolean; order?: TrackedOrder; error?: string };
       if (!res.ok || !json.ok || !json.order) {
@@ -66,14 +92,65 @@ export function TrackOrderClient() {
     } finally {
       setLoading(false);
     }
+  }, []);
+
+  // Auto-restore order status on reload or direct link when query params are present
+  useEffect(() => {
+    if (query.mode !== 'order') return;
+    const cleanedOrder = query.order_number.trim().toUpperCase();
+    const cleanedPhone = query.phone.replace(/[^\d]/g, '').slice(-10);
+    if (cleanedOrder.length < 5 || cleanedPhone.length < 8) return;
+
+    const key = `${cleanedOrder}|${cleanedPhone}`;
+    if (lastFetchedKeyRef.current === key) return;
+    lastFetchedKeyRef.current = key;
+    void fetchTrackedOrder(cleanedOrder, cleanedPhone);
+  }, [query.mode, query.order_number, query.phone, fetchTrackedOrder]);
+
+  async function handleTrackOrder(e: FormEvent) {
+    e.preventDefault();
+    const cleanedOrder = orderNumber.trim().toUpperCase();
+    const cleanedPhone = phone.replace(/[^\d]/g, '').slice(-10);
+
+    await setQuery({
+      mode: 'order',
+      order_number: cleanedOrder || null,
+      phone: cleanedPhone || null,
+      batch_code: null,
+    });
+
+    const key = `${cleanedOrder}|${cleanedPhone}`;
+    lastFetchedKeyRef.current = key;
+    await fetchTrackedOrder(cleanedOrder, cleanedPhone);
   }
 
-  function handleBatchLookup(e: FormEvent) {
+  async function handleResetOrder() {
+    lastFetchedKeyRef.current = null;
+    setOrderNumber('');
+    setPhone('');
+    setTracked(null);
+    setError(null);
+    await setQuery({
+      mode: 'order',
+      order_number: null,
+      phone: null,
+    });
+  }
+
+  async function handleBatchLookup(e: FormEvent) {
     e.preventDefault();
     const cleaned = batchCode.trim().toUpperCase();
     if (!cleaned) return;
+    await setQuery({
+      mode: 'batch',
+      batch_code: cleaned,
+      order_number: null,
+      phone: null,
+    });
     router.push(`/batch/${encodeURIComponent(cleaned)}`);
   }
+
+  const mode = query.mode;
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6 lg:py-14">
@@ -85,18 +162,18 @@ export function TrackOrderClient() {
           Track Your Order or Harvest Batch
         </h1>
         <p className="mt-2 text-sm text-frf-forest/75">
-          Check real-time dispatch &amp; courier tracking, or look up the village origin QR code
-          printed on your jar.
+          Check real-time dispatch &amp; courier tracking, or look up the village origin batch code
+          printed on your pack.
         </p>
       </div>
 
-      {/* Mode Switcher */}
+      {/* Mode Switcher (synced via ?mode=order | ?mode=batch) */}
       <div className="mt-7 grid grid-cols-2 gap-2 rounded-xl border border-frf-forest/12 bg-white p-1.5 shadow-2xs">
         <button
           type="button"
           onClick={() => {
-            setMode('order');
             setError(null);
+            void setQuery({ mode: 'order' });
           }}
           className={`flex min-h-11 items-center justify-center gap-2 rounded-lg text-xs font-bold transition-colors ${
             mode === 'order'
@@ -110,8 +187,8 @@ export function TrackOrderClient() {
         <button
           type="button"
           onClick={() => {
-            setMode('batch');
             setError(null);
+            void setQuery({ mode: 'batch' });
           }}
           className={`flex min-h-11 items-center justify-center gap-2 rounded-lg text-xs font-bold transition-colors ${
             mode === 'batch'
@@ -120,7 +197,7 @@ export function TrackOrderClient() {
           }`}
         >
           <QrCode className="h-4 w-4" />
-          Verify Batch QR
+          Verify Batch Code
         </button>
       </div>
 
@@ -135,7 +212,7 @@ export function TrackOrderClient() {
                 value={orderNumber}
                 onChange={(e) => setOrderNumber(e.target.value)}
                 placeholder="e.g. FRF-2026-000104"
-                className="mt-1.5 h-11 w-full rounded-lg border border-frf-forest/20 bg-frf-ivory/60 px-3.5 font-mono text-sm text-frf-forest focus:border-frf-forest focus:bg-white focus:outline-none"
+                className="mt-1.5 h-11 w-full rounded-lg border border-frf-forest/20 bg-frf-ivory/60 px-3.5 font-mono text-sm uppercase text-frf-forest focus:border-frf-forest focus:bg-white focus:outline-none"
               />
             </label>
 
@@ -160,14 +237,27 @@ export function TrackOrderClient() {
               </div>
             )}
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-frf-forest px-5 text-sm font-bold text-white transition-colors hover:bg-frf-terracotta disabled:opacity-50"
-            >
-              <Search className="h-4 w-4" />
-              {loading ? 'Checking Status…' : 'Check Order Status'}
-            </button>
+            <div className="flex gap-2">
+              <button
+                type="submit"
+                disabled={loading}
+                className="flex min-h-11 flex-1 items-center justify-center gap-2 rounded-lg bg-frf-forest px-5 text-sm font-bold text-white transition-colors hover:bg-frf-terracotta disabled:opacity-50"
+              >
+                <Search className="h-4 w-4" />
+                {loading ? 'Checking Status…' : 'Check Order Status'}
+              </button>
+              {(tracked || query.order_number || query.phone) && (
+                <button
+                  type="button"
+                  onClick={() => void handleResetOrder()}
+                  aria-label="Clear tracking search"
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-frf-forest/20 bg-white px-3.5 text-xs font-semibold text-frf-forest hover:bg-frf-cream"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reset
+                </button>
+              )}
+            </div>
 
             <p className="text-center text-xs text-frf-forest/65">
               Have an account?{' '}
@@ -187,7 +277,7 @@ export function TrackOrderClient() {
                 type="text"
                 value={batchCode}
                 onChange={(e) => setBatchCode(e.target.value)}
-                placeholder="e.g. FRF-GHE-2612A"
+                placeholder="e.g. FRF-AMBA-DRUM-261225-002"
                 className="mt-1.5 h-11 w-full rounded-lg border border-frf-forest/20 bg-frf-ivory/60 px-3.5 font-mono text-sm uppercase text-frf-forest focus:border-frf-forest focus:bg-white focus:outline-none"
               />
             </label>
@@ -252,7 +342,7 @@ export function TrackOrderClient() {
                     <a
                       href={s.trackingUrl}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noreferrer noopener"
                       className="inline-flex items-center gap-1 font-bold text-frf-terracotta hover:text-frf-forest"
                     >
                       Live Courier Link
@@ -276,8 +366,8 @@ export function TrackOrderClient() {
                 <div className="flex items-center gap-2">
                   <Package className="h-4 w-4 text-frf-terracotta" />
                   <span>
-                    <strong className="text-frf-forest">{item.productTitle}</strong> ({item.variantLabel}) ×{' '}
-                    {item.quantity}
+                    <strong className="text-frf-forest">{item.productTitle}</strong> (
+                    {item.variantLabel}) × {item.quantity}
                   </span>
                 </div>
                 {item.batchCode ? (
@@ -291,7 +381,7 @@ export function TrackOrderClient() {
                   <span className="text-right text-[11px] font-medium text-frf-terracotta">
                     {item.isMadeToOrder
                       ? `Freshly picked to order${item.madeToOrderDispatchBy ? ` · dispatches by ${item.madeToOrderDispatchBy}` : ''}`
-                      : 'Batch not available'}
+                      : 'Batch pending'}
                   </span>
                 )}
               </div>

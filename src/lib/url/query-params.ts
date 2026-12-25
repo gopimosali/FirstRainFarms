@@ -52,6 +52,15 @@ export const adminOrdersQueryParsers = {
   page: parseAsInteger.withDefault(1),
 };
 
+export const TRACK_MODE_VALUES = ['order', 'batch'] as const;
+
+export const trackOrderQueryParsers = {
+  mode: parseAsStringLiteral(TRACK_MODE_VALUES).withDefault('order'),
+  order_number: parseAsString.withDefault(''),
+  phone: parseAsString.withDefault(''),
+  batch_code: parseAsString.withDefault(''),
+};
+
 export const exportBatchNextQuerySchema = z.object({
   destination_country_code: z
     .string()

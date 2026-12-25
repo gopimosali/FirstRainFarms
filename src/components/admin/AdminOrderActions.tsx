@@ -80,9 +80,7 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
   const isPaid = props.paymentStatus === 'PAID' || props.paymentStatus === 'PARTIALLY_REFUNDED';
   const hasPendingMto = isPaid && props.pendingMtoItems.length > 0;
 
-  const [panel, setPanel] = useState<'none' | 'confirm' | 'harvest' | 'ship' | 'refund'>(
-    hasPendingMto && props.canFulfill ? 'harvest' : 'none',
-  );
+  const [panel, setPanel] = useState<'none' | 'confirm' | 'harvest' | 'ship' | 'refund'>('none');
   const [utr, setUtr] = useState(props.submittedUtr ?? '');
   const [channel, setChannel] = useState<'MANUAL_UPI' | 'MANUAL_BANK'>('MANUAL_UPI');
   const [courier, setCourier] = useState('India Post (Speed Post)');
@@ -331,24 +329,6 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
             </button>
           )}
 
-          {props.canFulfill && hasPendingMto && (
-            <button
-              type="button"
-              onClick={() => {
-                setError(null);
-                setPanel(panel === 'harvest' ? 'none' : 'harvest');
-              }}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors ${
-                panel === 'harvest'
-                  ? 'bg-frf-forest text-frf-cream'
-                  : 'bg-amber-600 text-white hover:bg-amber-700'
-              }`}
-            >
-              <Sprout className="h-3.5 w-3.5" />
-              Record Harvest Batch ({props.pendingMtoItems.length})
-            </button>
-          )}
-
           {props.canFulfill && isPaid && READY_TO_SHIP.has(props.fulfillmentStatus) && (
             <button
               type="button"
@@ -356,14 +336,24 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
                 setError(null);
                 setPanel(panel === 'ship' ? 'none' : 'ship');
               }}
-              className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-xs font-semibold transition-colors ${
-                hasPendingMto
-                  ? 'border border-frf-terracotta/40 bg-frf-cream/70 text-frf-terracotta hover:bg-frf-cream'
-                  : 'bg-frf-terracotta text-white hover:bg-frf-forest'
-              }`}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-frf-terracotta px-3.5 text-xs font-semibold text-white transition-colors hover:bg-frf-forest"
             >
               <Truck className="h-3.5 w-3.5" />
               Ship Manually
+            </button>
+          )}
+
+          {props.canFulfill && hasPendingMto && (
+            <button
+              type="button"
+              onClick={() => {
+                setError(null);
+                setPanel(panel === 'harvest' ? 'none' : 'harvest');
+              }}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-frf-forest/20 bg-white px-3 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
+            >
+              <Sprout className="h-3.5 w-3.5" />
+              Custom Harvest Date
             </button>
           )}
 
@@ -681,11 +671,14 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
           </div>
 
           {hasPendingMto && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-frf-forest/15 bg-frf-cream/45 px-3.5 py-2.5 text-xs text-frf-forest/85">
               <span>
-                <strong>Harvest batch required first:</strong> Record the harvest batch for{' '}
-                {props.pendingMtoItems.length} freshly picked item
-                {props.pendingMtoItems.length === 1 ? '' : 's'} before marking this order shipped.
+                Freshly picked items without a custom batch will automatically be stamped with
+                today&apos;s harvest batch (
+                <code className="font-mono font-semibold text-frf-forest">
+                  {props.pendingMtoItems[0]?.suggestedBatchCode}
+                </code>
+                ) on dispatch.
               </span>
               <button
                 type="button"
@@ -693,10 +686,10 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
                   setError(null);
                   setPanel('harvest');
                 }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-amber-600 px-3 text-xs font-semibold text-white hover:bg-amber-700"
+                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-frf-forest/20 bg-white px-3 text-xs font-semibold text-frf-forest hover:border-frf-terracotta hover:text-frf-terracotta"
               >
                 <Sprout className="h-3.5 w-3.5" />
-                Record Harvest Batch
+                Customize Date
               </button>
             </div>
           )}
@@ -769,7 +762,7 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="submit"
-              disabled={busy || hasPendingMto}
+              disabled={busy}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-frf-terracotta px-4 text-xs font-semibold text-white transition-colors hover:bg-frf-forest disabled:cursor-not-allowed disabled:opacity-50"
             >
               {busyKey === 'dispatch' ? (

@@ -7,7 +7,10 @@ import {
   findLateMtoCapacityPlan,
   releaseHeldMtoReservations,
 } from '@/lib/checkout/made-to-order';
-import { hasUnharvestedMadeToOrderItem } from '@/lib/checkout/made-to-order-rules';
+import {
+  hasUnharvestedMadeToOrderItem,
+  suggestHarvestBatchCode,
+} from '@/lib/checkout/made-to-order-rules';
 import { schema } from '@/lib/db';
 import { getEnv } from '@/lib/env';
 import { executeGuardedMutation } from '@/lib/server/action-wrapper';
@@ -657,7 +660,7 @@ export async function dispatchOrderManually(rawInput: unknown) {
     permission: 'orders:fulfill',
     schema: manualDispatchSchema,
     rawInput,
-    handler: async ({ tx, input }) => {
+    handler: async ({ tx, input, session }) => {
       await tx.execute(sql`SELECT id FROM public.orders WHERE id = ${input.order_id} FOR UPDATE`);
       const [order] = await tx
         .select()
@@ -676,8 +679,104 @@ export async function dispatchOrderManually(rawInput: unknown) {
         tx.select().from(schema.orderItems).where(eq(schema.orderItems.orderId, order.id)),
         tx.select().from(schema.vendorOrders).where(eq(schema.vendorOrders.orderId, order.id)),
       ]);
+
+      // Auto-record today's harvest batch for any Made-to-Order items not yet stamped,
+      // keeping full batch traceability without blocking same-day manual dispatch.
+      const autoRecordedBatches: Array<{ order_item_id: string; batch_code: string }> = [];
       if (hasUnharvestedMadeToOrderItem(items)) {
-        throw new Error('MTO_BATCH_REQUIRED: Record the actual harvest batch before dispatch.');
+        const todayIst = getTodayIstIso();
+        const unharvested = items.filter((item) => item.isMadeToOrder && !item.batchId);
+
+        for (let idx = 0; idx < unharvested.length; idx++) {
+          const item = unharvested[idx]!;
+          const shelfLifeDays = item.shelfLifeDaysSnapshot ?? 7;
+          const expiryDate = addDaysIso(todayIst, shelfLifeDays);
+          let candidateCode = suggestHarvestBatchCode({
+            sku: item.skuSnapshot,
+            harvestDateIso: todayIst,
+            orderNumber: order.orderNumber,
+            itemIndex: idx,
+          });
+
+          const [collision] = await tx
+            .select({ id: schema.productBatches.id })
+            .from(schema.productBatches)
+            .where(eq(schema.productBatches.batchCode, candidateCode))
+            .limit(1);
+          if (collision) {
+            candidateCode = `${candidateCode}-${Date.now().toString(36).slice(-3).toUpperCase()}`;
+          }
+
+          const [batch] = await tx
+            .insert(schema.productBatches)
+            .values({
+              variantId: item.variantId,
+              batchCode: candidateCode,
+              harvestDate: todayIst,
+              packedDate: todayIst,
+              expiryDate,
+              onHand: 0,
+              reserved: 0,
+              status: 'DEPLETED',
+            })
+            .returning();
+
+          if (batch) {
+            await tx.insert(schema.inventoryMovements).values([
+              {
+                batchId: batch.id,
+                deltaOnHand: item.quantity,
+                deltaReserved: 0,
+                reasonCode: 'RESTOCK',
+                referenceType: 'MTO_HARVEST',
+                referenceId: item.id,
+                actorUserId: session.user.id,
+                note: `Auto-recorded harvest on dispatch for ${order.orderNumber}`,
+              },
+              {
+                batchId: batch.id,
+                deltaOnHand: -item.quantity,
+                deltaReserved: 0,
+                reasonCode: 'SALE_COMMIT',
+                referenceType: 'MTO_ORDER',
+                referenceId: order.id,
+                actorUserId: session.user.id,
+                note: `Auto-assigned harvest batch on dispatch for ${order.orderNumber}`,
+              },
+            ]);
+
+            await tx
+              .update(schema.orderItems)
+              .set({
+                batchId: batch.id,
+                batchCodeSnapshot: batch.batchCode,
+                harvestDateSnapshot: batch.harvestDate,
+              })
+              .where(
+                and(
+                  eq(schema.orderItems.id, item.id),
+                  eq(schema.orderItems.isMadeToOrder, true),
+                  isNull(schema.orderItems.batchId),
+                ),
+              );
+
+            if (item.madeToOrderWindowId) {
+              await tx
+                .update(schema.madeToOrderReservations)
+                .set({ status: 'FULFILLED' })
+                .where(
+                  and(
+                    eq(schema.madeToOrderReservations.orderId, order.id),
+                    eq(schema.madeToOrderReservations.variantId, item.variantId),
+                    eq(schema.madeToOrderReservations.windowId, item.madeToOrderWindowId),
+                    eq(schema.madeToOrderReservations.status, 'COMMITTED'),
+                  ),
+                );
+            }
+
+            autoRecordedBatches.push({ order_item_id: item.id, batch_code: batch.batchCode });
+          }
+        }
       }
 
       const variantIds = Array.from(new Set(items.map((i) => i.variantId)));
@@ -776,6 +875,7 @@ export async function dispatchOrderManually(rawInput: unknown) {
             awb_code: input.awb_code,
             tracking_url: input.tracking_url || null,
             shipping_cost_paise: input.shipping_cost_paise,
+            auto_recorded_batches: autoRecordedBatches,
           },
         },
       };
