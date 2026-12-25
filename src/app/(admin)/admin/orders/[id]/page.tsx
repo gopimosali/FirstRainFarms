@@ -73,6 +73,14 @@ export default async function AdminOrderDetailPage({
   const attr = (order.attributionJson ?? {}) as Record<string, unknown>;
   const submittedUtr =
     typeof attr.manual_utr_submitted === 'string' ? attr.manual_utr_submitted : null;
+  const assignedDispatchMode =
+    attr.shipping_dispatch_mode === 'SHIPROCKET'
+      ? 'SHIPROCKET'
+      : attr.shipping_dispatch_mode === 'MANUAL'
+        ? 'MANUAL'
+        : null;
+  const shippingDistanceKm =
+    typeof attr.shipping_distance_km === 'number' ? attr.shipping_distance_km : null;
 
   const todayIst = getTodayIstIso();
   const pendingMtoItems: PendingMtoItem[] = items
@@ -144,6 +152,8 @@ export default async function AdminOrderDetailPage({
         courierName={latestShipment?.courierName ?? null}
         awbCode={latestShipment?.awbCode ?? null}
         trackingUrl={latestShipment?.trackingUrl ?? null}
+        assignedDispatchMode={assignedDispatchMode}
+        shippingDistanceKm={shippingDistanceKm}
         pendingMtoItems={pendingMtoItems}
         canVerifyPayment={canVerifyPayment}
         canFulfill={canFulfill}

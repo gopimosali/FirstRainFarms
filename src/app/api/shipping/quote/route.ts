@@ -3,6 +3,12 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { selectExportShippingSlab } from '@/lib/checkout/engine';
 import { getDb, schema } from '@/lib/db';
+import { getDomesticShippingRules } from '@/lib/settings/storefront-settings';
+import {
+  calculateDomesticDistanceShipping,
+  normalizeDispatchMode,
+} from '@/lib/shipping/domestic-rates';
+import { lookupIndiaPincode } from '@/lib/shipping/india-pincodes';
 import { calculateBillableWeightGrams, calculateShippingGst } from '@/lib/tax/gst';
 
 export const dynamic = 'force-dynamic';
@@ -93,7 +99,20 @@ export async function POST(request: Request) {
   }
 
   if (!isExport) {
-    let pincodeInfo: { city: string; state: string; localFreshOk: boolean } | null = null;
+    const rules = await getDomesticShippingRules();
+    let pincodeInfo: {
+      city: string;
+      state: string;
+      localFreshOk: boolean;
+      dispatchMode: 'MANUAL' | 'SHIPROCKET';
+    } | null = null;
+    let shippingFeePaise = 0;
+    let freeThreshold: number | null = minFreeAbove ?? 99900;
+    let dispatchMode: 'MANUAL' | 'SHIPROCKET' | null = null;
+    let carrierLabel: string | null = null;
+    let distanceKm: number | null = null;
+    let matchedSlabLabel: string | null = null;
+
     if (pincode) {
       const [pin] = await db
         .select()
@@ -115,11 +134,45 @@ export async function POST(request: Request) {
           { status: 422 },
         );
       }
-      pincodeInfo = { city: pin.city, state: pin.state, localFreshOk: pin.localFreshOk };
+
+      const mode = normalizeDispatchMode(pin.dispatchMode);
+      const destGeo = lookupIndiaPincode(pin.pincode);
+      const originPinGeo = pin.originPincode ? lookupIndiaPincode(pin.originPincode) : null;
+      const originLatLng =
+        pin.originLat != null && pin.originLng != null
+          ? { lat: pin.originLat, lng: pin.originLng }
+          : originPinGeo
+            ? { lat: originPinGeo.lat, lng: originPinGeo.lng }
+            : null;
+
+      const calc = calculateDomesticDistanceShipping({
+        rules,
+        dispatchMode: mode,
+        destinationLatLng: destGeo ? { lat: destGeo.lat, lng: destGeo.lng } : null,
+        originLatLng,
+        subtotalPaise,
+        fallbackBaseFeePaise: maxDomesticBaseFee,
+        fallbackFreeAbovePaise: minFreeAbove,
+      });
+
+      shippingFeePaise = calc.shippingFeePaise;
+      freeThreshold = calc.freeAbovePaise;
+      dispatchMode = calc.dispatchMode;
+      carrierLabel = calc.carrierLabel;
+      distanceKm = calc.distanceKm;
+      matchedSlabLabel = calc.matchedSlabLabel;
+      pincodeInfo = {
+        city: pin.city,
+        state: pin.state,
+        localFreshOk: pin.localFreshOk,
+        dispatchMode: mode,
+      };
+    } else {
+      const previewThreshold = minFreeAbove ?? 99900;
+      freeThreshold = previewThreshold;
+      shippingFeePaise = subtotalPaise >= previewThreshold ? 0 : maxDomesticBaseFee || 6900;
     }
 
-    const freeThreshold = minFreeAbove ?? 99900;
-    const shippingFeePaise = subtotalPaise >= freeThreshold ? 0 : maxDomesticBaseFee || 6900;
     const { shippingGstRateBps, shippingTaxPaise } = calculateShippingGst({
       shippingFeePaise,
       itemGstRatesBps: gstRates,
@@ -135,6 +188,10 @@ export async function POST(request: Request) {
       shipping_gst_rate_bps: shippingGstRateBps,
       shipping_tax_paise: shippingTaxPaise,
       free_shipping_threshold_paise: freeThreshold,
+      dispatch_mode: dispatchMode,
+      carrier_label: carrierLabel,
+      distance_km: distanceKm,
+      matched_slab_label: matchedSlabLabel,
       pincode_info: pincodeInfo,
     });
   }

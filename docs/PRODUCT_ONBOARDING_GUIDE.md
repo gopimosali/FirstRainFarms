@@ -59,7 +59,7 @@ Open **Admin → Store Settings** (`/admin/settings`) and save both cards:
    - **Support Email** (e.g., `care@firstrainfarms.com`)
    - **Payment Instruction Note** shown to shoppers at checkout
 
-> When `RAZORPAY_KEY_SECRET` is not set yet, checkout automatically generates a dynamic UPI QR code using your configured UPI ID and holds stock for 24 hours.
+> When `RAZORPAY_KEY_SECRET` is not set yet, checkout automatically generates a dynamic UPI QR code (`upi://pay?pa=...&pn=...&am=...&cu=INR&tn=...`) using your configured UPI ID, pre-filling the exact order amount (`am`) and order number (`tn`), and holds stock for 24 hours for manual UTR verification. See `docs/modules/05-cart-checkout-and-payments.md` (Section 5) for full UPI URI parameter details.
 
 ---
 

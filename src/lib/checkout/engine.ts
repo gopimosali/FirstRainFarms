@@ -5,6 +5,12 @@ import { getDb, schema } from '@/lib/db';
 import { getEnv } from '@/lib/env';
 import { releaseHeldMtoReservations } from '@/lib/checkout/made-to-order';
 import { allocateFefoBatches } from '@/lib/ledger/fefo';
+import { getDomesticShippingRules } from '@/lib/settings/storefront-settings';
+import {
+  calculateDomesticDistanceShipping,
+  normalizeDispatchMode,
+} from '@/lib/shipping/domestic-rates';
+import { lookupIndiaPincode } from '@/lib/shipping/india-pincodes';
 import {
   allocateProportionalDiscount,
   calculateBillableWeightGrams,
@@ -295,6 +301,9 @@ export async function createPrepaidOrder(
   if (!isExport && !resolveGstStateCode(input.shipping_address.state)) {
     throw new Error('INVALID_INDIAN_STATE');
   }
+
+  // Load cached domestic distance-slab rules outside the DB transaction (avoids nested pool acquisition)
+  const domesticRules = isExport ? null : await getDomesticShippingRules();
 
   // 2. Short atomic PostgreSQL transaction (NO external HTTP calls inside!)
   const committed = await db.transaction(async (tx) => {
@@ -648,6 +657,7 @@ export async function createPrepaidOrder(
     // 2e. Enforce PIN/local-fresh serviceability, weight caps & export batch attachment inside tx
     let totalBillableGrams = 0;
     let maxDomesticBaseFee = 0;
+    let minFreeAbove: number | null = null;
     let requiresLocalFresh = false;
     const gstRates: number[] = [];
     for (const line of plannedLines) {
@@ -664,10 +674,23 @@ export async function createPrepaidOrder(
       if (line.meta.profile.baseFeePaise > maxDomesticBaseFee) {
         maxDomesticBaseFee = line.meta.profile.baseFeePaise;
       }
+      if (line.meta.profile.freeAbovePaise != null) {
+        minFreeAbove =
+          minFreeAbove === null
+            ? line.meta.profile.freeAbovePaise
+            : Math.max(minFreeAbove, line.meta.profile.freeAbovePaise);
+      }
     }
 
     let shippingFeePaise = 0;
     let exportBatchId: string | null = null;
+    let domesticShippingMeta: {
+      shipping_dispatch_mode: 'MANUAL' | 'SHIPROCKET';
+      shipping_carrier_label: string;
+      shipping_distance_km: number | null;
+      shipping_slab_label: string | null;
+    } | null = null;
+
     if (!isExport) {
       const normalizedPin = input.shipping_address.pincode.trim();
       const [pinRow] = await tx
@@ -683,10 +706,34 @@ export async function createPrepaidOrder(
         throw new Error(`LOCAL_FRESH_NOT_SERVICEABLE:${normalizedPin}`);
       }
 
-      shippingFeePaise =
-        appliedPromo?.type === 'FREE_SHIPPING' || subtotalPaise >= 99900
-          ? 0
-          : maxDomesticBaseFee || 6900;
+      const dispatchMode = normalizeDispatchMode(pinRow.dispatchMode);
+      const destGeo = lookupIndiaPincode(pinRow.pincode);
+      const originPinGeo = pinRow.originPincode ? lookupIndiaPincode(pinRow.originPincode) : null;
+      const originLatLng =
+        pinRow.originLat != null && pinRow.originLng != null
+          ? { lat: pinRow.originLat, lng: pinRow.originLng }
+          : originPinGeo
+            ? { lat: originPinGeo.lat, lng: originPinGeo.lng }
+            : null;
+
+      const calc = calculateDomesticDistanceShipping({
+        rules: domesticRules!,
+        dispatchMode,
+        destinationLatLng: destGeo ? { lat: destGeo.lat, lng: destGeo.lng } : null,
+        originLatLng,
+        subtotalPaise,
+        fallbackBaseFeePaise: maxDomesticBaseFee,
+        fallbackFreeAbovePaise: minFreeAbove,
+        hasFreeShippingCoupon: appliedPromo?.type === 'FREE_SHIPPING',
+      });
+
+      shippingFeePaise = calc.shippingFeePaise;
+      domesticShippingMeta = {
+        shipping_dispatch_mode: calc.dispatchMode,
+        shipping_carrier_label: calc.carrierLabel,
+        shipping_distance_km: calc.distanceKm,
+        shipping_slab_label: calc.matchedSlabLabel,
+      };
     } else {
       const zoneRates = await tx
         .select()
@@ -817,6 +864,9 @@ export async function createPrepaidOrder(
         fulfillmentStatus:
           isZeroDueWalletOrder && isExport ? 'BATCHED_FOR_EXPORT' : 'UNFULFILLED',
         paidAt: isZeroDueWalletOrder ? new Date() : null,
+        attributionJson: domesticShippingMeta
+          ? (domesticShippingMeta as unknown as typeof schema.orders.$inferInsert.attributionJson)
+          : undefined,
       })
       .returning();
 

@@ -3,6 +3,7 @@ import {
   boolean,
   check,
   date,
+  doublePrecision,
   index,
   integer,
   jsonb,
@@ -30,13 +31,26 @@ export const shippingProfiles = pgTable('shipping_profiles', {
     .default(sql`'[]'::jsonb`),
 });
 
-export const serviceablePincodes = pgTable('serviceable_pincodes', {
-  pincode: varchar('pincode', { length: 10 }).primaryKey(),
-  city: varchar('city', { length: 100 }).notNull(),
-  state: varchar('state', { length: 100 }).notNull(),
-  localFreshOk: boolean('local_fresh_ok').notNull().default(false),
-  deliverySlots: jsonb('delivery_slots').$type<string[]>(),
-});
+export const serviceablePincodes = pgTable(
+  'serviceable_pincodes',
+  {
+    pincode: varchar('pincode', { length: 10 }).primaryKey(),
+    city: varchar('city', { length: 100 }).notNull(),
+    state: varchar('state', { length: 100 }).notNull(),
+    localFreshOk: boolean('local_fresh_ok').notNull().default(false),
+    deliverySlots: jsonb('delivery_slots').$type<string[]>(),
+    dispatchMode: text('dispatch_mode').notNull().default('MANUAL'),
+    originPincode: varchar('origin_pincode', { length: 10 }),
+    originLat: doublePrecision('origin_lat'),
+    originLng: doublePrecision('origin_lng'),
+  },
+  (t) => [
+    check(
+      'chk_serviceable_pincode_dispatch_mode',
+      sql`${t.dispatchMode} IN ('MANUAL', 'SHIPROCKET')`,
+    ),
+  ],
+);
 
 export const exportDispatchBatches = pgTable(
   'export_dispatch_batches',

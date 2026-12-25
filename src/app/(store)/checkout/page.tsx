@@ -37,6 +37,8 @@ export default function CheckoutPage() {
     shipping_fee_paise: number;
     subtotal_paise: number;
     billable_weight_grams: number;
+    carrier_label?: string | null;
+    distance_km?: number | null;
     error?: string;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -72,6 +74,8 @@ export default function CheckoutPage() {
             shipping_fee_paise: data.shipping_fee_paise,
             subtotal_paise: data.subtotal_paise,
             billable_weight_grams: data.billable_weight_grams,
+            carrier_label: data.carrier_label ?? null,
+            distance_km: typeof data.distance_km === 'number' ? data.distance_km : null,
           });
           if (data.pincode_info && pincode && lastAutoFilledPinRef.current !== pincode) {
             lastAutoFilledPinRef.current = pincode;
@@ -403,7 +407,13 @@ export default function CheckoutPage() {
               </div>
               <div className="flex justify-between">
                 <span className="text-frf-forest/75">
-                  Shipping ({isExport ? 'Weekly Friday Air' : 'Eco-Safe'})
+                  Shipping (
+                  {isExport
+                    ? 'Weekly Friday Air'
+                    : quote?.carrier_label
+                      ? `${quote.carrier_label}${quote.distance_km != null ? ` · ${quote.distance_km} km` : ''}`
+                      : 'Eco-Safe'}
+                  )
                 </span>
                 <span className="font-semibold tabular-nums">
                   {shippingFee === 0 ? 'Free' : formatInrFromPaise(shippingFee)}

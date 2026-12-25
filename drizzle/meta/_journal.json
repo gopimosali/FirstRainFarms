@@ -78,6 +78,13 @@
       "when": 1798085627015,
       "tag": "0010_product_journey_steps",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798226778304,
+      "tag": "0011_shipping_dispatch_mode_and_origin",
+      "breakpoints": true
     }
   ]
 }

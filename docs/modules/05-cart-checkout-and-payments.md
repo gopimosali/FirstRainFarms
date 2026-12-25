@@ -84,3 +84,24 @@ The browser frequently lands on `/order-success/[id]` before the webhook finishe
 A daily Inngest cron (`cron.reconcile_razorpay`, 02:00 IST) fetches captured payments from Razorpay for the previous 24 hours and compares them against `orders` in Supabase PostgreSQL:
 - Flags any captured payment whose order is still `PENDING`, `EXPIRED`, or `PAID_REFUND_REQUIRED` (missed webhook or late payment).
 - Surfaces mismatches in `/(admin)/admin/finance` for one-click recovery or refund.
+
+---
+
+## 5. Direct Manual UPI & Dynamic UPI QR Codes
+
+When `RAZORPAY_KEY_SECRET` is not configured (or when staff generate custom-amount payment QR cards from `/admin/payments` or `/admin/settings`), First Rain Farms generates dynamic UPI QR codes and deep links (`buildUpiDeepLink` in `src/lib/settings/payment-links.ts`) using the store's configurable UPI ID persisted in `storefront_settings` (`manual_payment_and_support`).
+
+### UPI Deep-Link / QR URI Parameters (`upi://pay?...`)
+
+- **`pa`**: Your UPI ID / VPA (required, validated against `UPI_ID_REGEX`, e.g., `firstrainfarms@okhdfcbank`).
+- **`pn`**: Payee or business name (URL-encoded with `%20`, e.g., `First%20Rain%20Farms`).
+- **`am`**: Exact transaction amount in INR formatted from integer paise (`1299.00`, locks the amount on most UPI apps; omitted for open-amount QRs; standard UPI cap ₹1,00,000).
+- **`cu`**: Currency code (`INR`).
+- **`tn`**: Optional transaction note or order ID (URL-encoded, max 50 chars — e.g., `First%20Rain%20Farms%20FRF-2026-000104` on `/order-success/[id]`, or custom reference in the Admin QR generator).
+
+### Operational Notes & Webhooks
+
+- **No Automatic Callback Webhooks on Raw UPI Links:** Direct `upi://pay?...` transfers occur strictly between the buyer's bank and the store's bank over NPCI rails without notifying our server. Orders placed in direct UPI mode hold FEFO stock for **24 hours**, let shoppers submit their 12-digit **UPI UTR** via `POST /api/orders/[id]/manual-payment`, and require staff (`payments:verify`) to verify funds and click **Confirm Paid** in `/admin/orders/[id]`.
+- **Automatic Webhooks via Razorpay:** Setting `NEXT_PUBLIC_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` switches checkout automatically to Razorpay with HMAC-verified `POST /api/webhooks/razorpay` auto-confirmation.
+- **No `tr` / `mc` Params on Direct VPAs:** `tr` and `mc` are intentionally omitted from direct `upi://pay` links so both personal and merchant UPI IDs scan reliably across GPay, PhonePe, Paytm, and BHIM.
+- **References:** [DaySchedule UPI QR Generator](https://dayschedule.com/tools/upi-qr-generator) · [Sycago UPI QR Code Generator](https://sycago.com/tools/upi-qr-code-generator/)

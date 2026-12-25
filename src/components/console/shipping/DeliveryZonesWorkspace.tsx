@@ -8,12 +8,15 @@ import {
   MapPin,
   Plus,
   Search,
+  SlidersHorizontal,
   Sprout,
   Trash2,
   Truck,
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { DispatchMode, DomesticShippingRules } from '@/lib/shipping/domestic-rates';
+import { DistanceSlabsEditor } from './DistanceSlabsEditor';
 import type { RadiusMapPoint } from './RadiusZoneMap';
 
 const RadiusZoneMap = dynamic(
@@ -34,6 +37,11 @@ export interface ActivePincodeRow {
   city: string;
   state: string;
   localFreshOk: boolean;
+  dispatchMode: DispatchMode;
+  originPincode: string | null;
+  originLat: number | null;
+  originLng: number | null;
+  distanceKm: number | null;
   deliverySlots: string[];
   lat: number | null;
   lng: number | null;
@@ -61,15 +69,21 @@ const RADIUS_PRESETS = [5, 10, 15, 25, 50];
 export function DeliveryZonesWorkspace({
   initialPincodes,
   vendorHubs,
+  initialRules,
 }: {
   initialPincodes: ActivePincodeRow[];
   vendorHubs: VendorHubShortcut[];
+  initialRules: DomesticShippingRules;
 }) {
-  const [tab, setTab] = useState<'radius' | 'active'>('radius');
+  const [tab, setTab] = useState<'radius' | 'active' | 'slabs'>('radius');
   const [activePincodes, setActivePincodes] = useState<ActivePincodeRow[]>(initialPincodes);
+  const [rules, setRules] = useState<DomesticShippingRules>(initialRules);
 
   const initialPinCandidate =
-    vendorHubs[0]?.pickupPincode || initialPincodes[0]?.pincode || '500081';
+    vendorHubs[0]?.pickupPincode ||
+    initialRules.default_origin_pincode ||
+    initialPincodes[0]?.pincode ||
+    '500081';
   const defaultPin = /^\d{6}$/.test(initialPinCandidate) ? initialPinCandidate : '';
 
   // Radius finder state
@@ -85,6 +99,8 @@ export function DeliveryZonesWorkspace({
   } | null>(null);
   const [matches, setMatches] = useState<RadiusMapPoint[]>([]);
   const [selectedPins, setSelectedPins] = useState<Set<string>>(new Set());
+  const [dispatchMode, setDispatchMode] = useState<DispatchMode>('MANUAL');
+  const [saveZoneOrigin, setSaveZoneOrigin] = useState(true);
   const [localFreshFlag, setLocalFreshFlag] = useState(true);
   const [showBufferRows, setShowBufferRows] = useState(false);
 
@@ -98,8 +114,10 @@ export function DeliveryZonesWorkspace({
   // Active PINs tab state
   const [activeFilter, setActiveFilter] = useState('');
   const [freshFilter, setFreshFilter] = useState<'all' | 'fresh' | 'standard'>('all');
+  const [modeFilter, setModeFilter] = useState<'all' | 'MANUAL' | 'SHIPROCKET'>('all');
   const [selectedActivePins, setSelectedActivePins] = useState<Set<string>>(new Set());
   const [manualPin, setManualPin] = useState('');
+  const [manualDispatchMode, setManualDispatchMode] = useState<DispatchMode>('MANUAL');
   const [manualLocalFresh, setManualLocalFresh] = useState(true);
 
   const searchAbortRef = useRef<AbortController | null>(null);
@@ -246,6 +264,21 @@ export function DeliveryZonesWorkspace({
       void runRadiusSearch({ pincode: cleaned, radiusKm });
       return;
     }
+    // Support direct "lat, lng" input (e.g. "17.4486, 78.3908")
+    const coordMatch = /^(\d{1,2}(?:\.\d+)?)\s*,\s*(\d{1,2}(?:\.\d+)?)$/.exec(cleaned);
+    if (coordMatch) {
+      const lat = Number(coordMatch[1]);
+      const lng = Number(coordMatch[2]);
+      if (lat >= 6 && lat <= 38 && lng >= 68 && lng <= 98) {
+        void runRadiusSearch({ lat, lng, radiusKm });
+        return;
+      }
+      setStatusMessage({
+        type: 'error',
+        text: 'Coordinates must be within India (lat 6–38, lng 68–98).',
+      });
+      return;
+    }
     if (visibleSuggestions.length > 0) {
       const top = visibleSuggestions[0]!;
       setSearchQuery(top.pincode);
@@ -253,7 +286,7 @@ export function DeliveryZonesWorkspace({
     } else {
       setStatusMessage({
         type: 'error',
-        text: 'Enter a 6-digit Indian PIN code or pick a village/city from the suggestions.',
+        text: 'Enter a 6-digit PIN code, "lat, lng" coordinates, or pick a village/city suggestion.',
       });
     }
   }
@@ -298,7 +331,14 @@ export function DeliveryZonesWorkspace({
         body: JSON.stringify({
           pincodes: payload,
           local_fresh_ok: localFreshFlag,
-          source_note: center ? `${radiusKm} km radius around ${center.label}` : undefined,
+          dispatch_mode: dispatchMode,
+          save_origin: Boolean(saveZoneOrigin && center),
+          origin_pincode: center?.pincode ?? null,
+          origin_lat: center?.lat ?? null,
+          origin_lng: center?.lng ?? null,
+          source_note: center
+            ? `${radiusKm} km ${dispatchMode} radius around ${center.label}`
+            : undefined,
         }),
       });
       const data = await res.json();
@@ -309,9 +349,9 @@ export function DeliveryZonesWorkspace({
 
       setStatusMessage({
         type: 'success',
-        text: `Saved ${data.saved_count} serviceable PIN code${data.saved_count === 1 ? '' : 's'} (${
-          localFreshFlag ? 'Local Fresh 1–2 days enabled' : 'Standard 3–5 days'
-        }).`,
+        text: `Saved ${data.saved_count} PIN code${data.saved_count === 1 ? '' : 's'} as ${
+          dispatchMode === 'SHIPROCKET' ? 'Shiprocket Courier' : 'Manual (Farmer / Local Rider)'
+        } (${localFreshFlag ? 'Local Fresh ON' : 'Standard Only'}).`,
       });
 
       await refreshActivePincodes();
@@ -319,7 +359,7 @@ export function DeliveryZonesWorkspace({
       setMatches((prev) =>
         prev.map((m) =>
           selectedPins.has(m.pincode)
-            ? { ...m, isActive: true, localFreshOk: localFreshFlag }
+            ? { ...m, isActive: true, localFreshOk: localFreshFlag, dispatchMode }
             : m,
         ),
       );
@@ -346,7 +386,8 @@ export function DeliveryZonesWorkspace({
         body: JSON.stringify({
           pincodes: [{ pincode: cleaned }],
           local_fresh_ok: manualLocalFresh,
-          source_note: 'Manual single PIN add',
+          dispatch_mode: manualDispatchMode,
+          source_note: `Single PIN add (${manualDispatchMode})`,
         }),
       });
       const data = await res.json();
@@ -355,14 +396,22 @@ export function DeliveryZonesWorkspace({
         return;
       }
       setManualPin('');
-      setStatusMessage({ type: 'success', text: `Enabled PIN code ${cleaned}.` });
+      setStatusMessage({
+        type: 'success',
+        text: `Enabled PIN code ${cleaned} (${
+          manualDispatchMode === 'SHIPROCKET' ? 'Shiprocket' : 'Manual — Farmer / Rider'
+        }).`,
+      });
       await refreshActivePincodes();
     } finally {
       setSaving(false);
     }
   }
 
-  async function handleBulkUpdateActive(pincodes: string[], localFreshOk: boolean) {
+  async function handleBulkUpdateActive(
+    pincodes: string[],
+    patch: { localFreshOk?: boolean; dispatchMode?: DispatchMode },
+  ) {
     if (pincodes.length === 0) return;
     setSaving(true);
     setStatusMessage(null);
@@ -377,8 +426,13 @@ export function DeliveryZonesWorkspace({
             city: rowMap.get(pin)?.city,
             state: rowMap.get(pin)?.state,
           })),
-          local_fresh_ok: localFreshOk,
-          source_note: localFreshOk ? 'Marked Local Fresh OK' : 'Switched to Standard Delivery',
+          ...(patch.localFreshOk !== undefined ? { local_fresh_ok: patch.localFreshOk } : {}),
+          ...(patch.dispatchMode !== undefined ? { dispatch_mode: patch.dispatchMode } : {}),
+          source_note: patch.dispatchMode
+            ? `Switched dispatch mode to ${patch.dispatchMode}`
+            : patch.localFreshOk
+              ? 'Marked Local Fresh OK'
+              : 'Switched to Standard Delivery',
         }),
       });
       const data = await res.json();
@@ -437,12 +491,13 @@ export function DeliveryZonesWorkspace({
 
   const stats = useMemo(() => {
     const localFresh = activePincodes.filter((p) => p.localFreshOk).length;
-    const states = new Set(activePincodes.map((p) => p.state)).size;
+    const manual = activePincodes.filter((p) => p.dispatchMode === 'MANUAL').length;
+    const shiprocket = activePincodes.filter((p) => p.dispatchMode === 'SHIPROCKET').length;
     return {
       total: activePincodes.length,
+      manual,
+      shiprocket,
       localFresh,
-      standard: activePincodes.length - localFresh,
-      states,
     };
   }, [activePincodes]);
 
@@ -451,6 +506,7 @@ export function DeliveryZonesWorkspace({
     return activePincodes.filter((row) => {
       if (freshFilter === 'fresh' && !row.localFreshOk) return false;
       if (freshFilter === 'standard' && row.localFreshOk) return false;
+      if (modeFilter !== 'all' && row.dispatchMode !== modeFilter) return false;
       if (!q) return true;
       return (
         row.pincode.includes(q) ||
@@ -459,7 +515,7 @@ export function DeliveryZonesWorkspace({
         row.places.toLowerCase().includes(q)
       );
     });
-  }, [activePincodes, activeFilter, freshFilter]);
+  }, [activePincodes, activeFilter, freshFilter, modeFilter]);
 
   return (
     <div className="space-y-6">
@@ -473,29 +529,29 @@ export function DeliveryZonesWorkspace({
         </div>
         <div className="rounded-xl border border-stone-200 bg-white p-4 shadow-2xs">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+            Manual (Farmer / Rider)
+          </p>
+          <p className="mt-1 font-heading text-2xl font-bold text-emerald-700">{stats.manual}</p>
+        </div>
+        <div className="rounded-xl border border-stone-200 bg-white p-4 shadow-2xs">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
+            Shiprocket (Courier)
+          </p>
+          <p className="mt-1 font-heading text-2xl font-bold text-frf-terracotta">
+            {stats.shiprocket}
+          </p>
+        </div>
+        <div className="rounded-xl border border-stone-200 bg-white p-4 shadow-2xs">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
             Local Fresh (1–2d)
           </p>
-          <p className="mt-1 font-heading text-2xl font-bold text-emerald-700">
-            {stats.localFresh}
-          </p>
-        </div>
-        <div className="rounded-xl border border-stone-200 bg-white p-4 shadow-2xs">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-            Standard (3–5d)
-          </p>
-          <p className="mt-1 font-heading text-2xl font-bold text-stone-800">{stats.standard}</p>
-        </div>
-        <div className="rounded-xl border border-stone-200 bg-white p-4 shadow-2xs">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500">
-            States Covered
-          </p>
-          <p className="mt-1 font-heading text-2xl font-bold text-frf-terracotta">{stats.states}</p>
+          <p className="mt-1 font-heading text-2xl font-bold text-stone-800">{stats.localFresh}</p>
         </div>
       </div>
 
       {/* Mode Switcher Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-xl border border-stone-200 bg-white p-1 shadow-2xs">
+        <div className="inline-flex flex-wrap rounded-xl border border-stone-200 bg-white p-1 shadow-2xs">
           <button
             type="button"
             onClick={() => setTab('radius')}
@@ -519,6 +575,18 @@ export function DeliveryZonesWorkspace({
           >
             <MapPin className="h-3.5 w-3.5" />
             Active Serviceable PINs ({stats.total})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('slabs')}
+            className={`inline-flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors ${
+              tab === 'slabs'
+                ? 'bg-frf-forest text-frf-cream'
+                : 'text-stone-600 hover:bg-stone-100 hover:text-stone-900'
+            }`}
+          >
+            <SlidersHorizontal className="h-3.5 w-3.5" />
+            Distance Slabs &amp; Rates (km)
           </button>
         </div>
 
@@ -545,7 +613,7 @@ export function DeliveryZonesWorkspace({
             <form onSubmit={handleSearchSubmit} className="grid gap-4 lg:grid-cols-12">
               <div className="relative lg:col-span-6">
                 <label className="mb-1.5 block text-xs font-semibold text-stone-700">
-                  Center PIN Code, Village, or City
+                  Center PIN Code, Village, City, or Lat/Lng
                 </label>
                 <div className="relative flex gap-2">
                   <div className="relative flex-1">
@@ -559,7 +627,7 @@ export function DeliveryZonesWorkspace({
                         setSearchQuery(e.target.value);
                         setShowSuggestions(true);
                       }}
-                      placeholder="e.g. 500081, Ambaripet, Hyderabad, Vijayawada..."
+                      placeholder="e.g. 500081, Ambaripet, or 17.4486, 78.3908"
                       className="h-10 w-full rounded-lg border border-stone-300 bg-white pl-9 pr-3 text-sm text-stone-900 placeholder:text-stone-400 focus:border-frf-forest focus:outline-none"
                     />
                   </div>
@@ -766,12 +834,13 @@ export function DeliveryZonesWorkspace({
                             {m.isActive && (
                               <span
                                 className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
-                                  m.localFreshOk
-                                    ? 'bg-emerald-50 text-emerald-700'
-                                    : 'bg-stone-100 text-stone-600'
+                                  m.dispatchMode === 'SHIPROCKET'
+                                    ? 'bg-amber-50 text-amber-800'
+                                    : 'bg-emerald-50 text-emerald-700'
                                 }`}
                               >
-                                {m.localFreshOk ? 'Active · Fresh' : 'Active'}
+                                {m.dispatchMode === 'SHIPROCKET' ? 'Shiprocket' : 'Manual'}
+                                {m.localFreshOk ? ' · Fresh' : ''}
                               </span>
                             )}
                           </div>
@@ -843,6 +912,56 @@ export function DeliveryZonesWorkspace({
 
               {/* Save Footer */}
               <div className="space-y-3 border-t border-stone-200 bg-stone-50/80 p-4">
+                <div>
+                  <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-stone-600">
+                    Assign Dispatch Mode
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setDispatchMode('MANUAL')}
+                      className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors ${
+                        dispatchMode === 'MANUAL'
+                          ? 'border-frf-forest bg-frf-forest text-frf-cream'
+                          : 'border-stone-200 bg-white text-stone-700 hover:border-frf-terracotta'
+                      }`}
+                    >
+                      <Sprout className="h-3.5 w-3.5" />
+                      Manual (Farmer / Rider)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setDispatchMode('SHIPROCKET')}
+                      className={`flex items-center justify-center gap-1.5 rounded-lg border px-2.5 py-2 text-xs font-semibold transition-colors ${
+                        dispatchMode === 'SHIPROCKET'
+                          ? 'border-frf-terracotta bg-frf-terracotta text-white'
+                          : 'border-stone-200 bg-white text-stone-700 hover:border-frf-terracotta'
+                      }`}
+                    >
+                      <Truck className="h-3.5 w-3.5" />
+                      Shiprocket
+                    </button>
+                  </div>
+                </div>
+
+                <label className="flex cursor-pointer items-start gap-2.5 text-xs">
+                  <input
+                    type="checkbox"
+                    checked={saveZoneOrigin}
+                    onChange={(e) => setSaveZoneOrigin(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-stone-300 text-frf-forest focus:ring-frf-forest"
+                  />
+                  <span>
+                    <strong className="text-stone-900">
+                      Save map center as origin for km distance slabs
+                    </strong>
+                    <span className="block text-[11px] text-stone-500">
+                      Measures delivery distance from this exact hub/farm point instead of the
+                      default store hub.
+                    </span>
+                  </span>
+                </label>
+
                 <label className="flex cursor-pointer items-start gap-2.5 text-xs">
                   <input
                     type="checkbox"
@@ -872,8 +991,8 @@ export function DeliveryZonesWorkspace({
                   ) : (
                     <Check className="h-4 w-4" />
                   )}
-                  Enable {selectedPins.size} Selected PIN Code
-                  {selectedPins.size === 1 ? '' : 's'}
+                  Enable {selectedPins.size} PIN{selectedPins.size === 1 ? '' : 's'} as{' '}
+                  {dispatchMode === 'SHIPROCKET' ? 'Shiprocket' : 'Manual'}
                 </button>
               </div>
             </div>
@@ -919,6 +1038,28 @@ export function DeliveryZonesWorkspace({
                   </button>
                 ))}
               </div>
+              <div className="inline-flex rounded-lg border border-stone-200 bg-stone-50 p-0.5 text-xs font-semibold">
+                {(
+                  [
+                    ['all', 'All Modes'],
+                    ['MANUAL', 'Manual'],
+                    ['SHIPROCKET', 'Shiprocket'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setModeFilter(key)}
+                    className={`rounded-md px-2.5 py-1.5 transition-colors ${
+                      modeFilter === key
+                        ? 'bg-white text-frf-forest shadow-2xs'
+                        : 'text-stone-600 hover:text-stone-900'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
 
             <form
@@ -932,8 +1073,17 @@ export function DeliveryZonesWorkspace({
                 value={manualPin}
                 onChange={(e) => setManualPin(e.target.value.replace(/\D/g, ''))}
                 placeholder="Add 6-digit PIN"
-                className="h-10 w-36 rounded-lg border border-stone-300 px-3 font-mono text-xs text-stone-900 focus:border-frf-forest focus:outline-none"
+                className="h-10 w-32 rounded-lg border border-stone-300 px-3 font-mono text-xs text-stone-900 focus:border-frf-forest focus:outline-none"
               />
+              <select
+                aria-label="Dispatch mode"
+                value={manualDispatchMode}
+                onChange={(e) => setManualDispatchMode(e.target.value as DispatchMode)}
+                className="h-10 rounded-lg border border-stone-300 bg-white px-2.5 text-xs font-semibold text-stone-800 focus:border-frf-forest focus:outline-none"
+              >
+                <option value="MANUAL">Manual (Farmer/Rider)</option>
+                <option value="SHIPROCKET">Shiprocket</option>
+              </select>
               <label className="inline-flex items-center gap-1.5 text-xs text-stone-700">
                 <input
                   type="checkbox"
@@ -965,18 +1115,46 @@ export function DeliveryZonesWorkspace({
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => handleBulkUpdateActive(Array.from(selectedActivePins), true)}
+                  onClick={() =>
+                    handleBulkUpdateActive(Array.from(selectedActivePins), {
+                      dispatchMode: 'MANUAL',
+                    })
+                  }
                   className="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 font-semibold text-emerald-700 hover:bg-emerald-50"
                 >
-                  Set Local Fresh
+                  Set Manual (Farmer/Rider)
                 </button>
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => handleBulkUpdateActive(Array.from(selectedActivePins), false)}
+                  onClick={() =>
+                    handleBulkUpdateActive(Array.from(selectedActivePins), {
+                      dispatchMode: 'SHIPROCKET',
+                    })
+                  }
+                  className="rounded-lg border border-amber-200 bg-white px-3 py-1.5 font-semibold text-amber-800 hover:bg-amber-50"
+                >
+                  Set Shiprocket
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() =>
+                    handleBulkUpdateActive(Array.from(selectedActivePins), { localFreshOk: true })
+                  }
                   className="rounded-lg border border-stone-200 bg-white px-3 py-1.5 font-semibold text-stone-700 hover:bg-stone-50"
                 >
-                  Set Standard Only
+                  Local Fresh ON
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() =>
+                    handleBulkUpdateActive(Array.from(selectedActivePins), { localFreshOk: false })
+                  }
+                  className="rounded-lg border border-stone-200 bg-white px-3 py-1.5 font-semibold text-stone-700 hover:bg-stone-50"
+                >
+                  Standard Only
                 </button>
                 <button
                   type="button"
@@ -1017,7 +1195,8 @@ export function DeliveryZonesWorkspace({
                     </th>
                     <th className="px-4 py-3">PIN Code</th>
                     <th className="px-4 py-3">City / District &amp; Areas</th>
-                    <th className="px-4 py-3">State</th>
+                    <th className="px-4 py-3">Dispatch Mode</th>
+                    <th className="px-4 py-3">Est. Distance</th>
                     <th className="px-4 py-3">Delivery Tier</th>
                     <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
@@ -1025,7 +1204,7 @@ export function DeliveryZonesWorkspace({
                 <tbody className="divide-y divide-stone-100">
                   {filteredActive.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-10 text-center text-stone-500">
+                      <td colSpan={7} className="px-4 py-10 text-center text-stone-500">
                         {activePincodes.length === 0
                           ? 'No serviceable PIN codes enabled yet. Use the PIN Radius Finder tab to grab PINs around your farm or city.'
                           : 'No active PIN codes match your filter.'}
@@ -1053,20 +1232,61 @@ export function DeliveryZonesWorkspace({
                           {row.pincode}
                         </td>
                         <td className="px-4 py-3">
-                          <p className="font-semibold text-stone-800">{row.city}</p>
+                          <p className="font-semibold text-stone-800">
+                            {row.city}, <span className="font-normal text-stone-500">{row.state}</span>
+                          </p>
                           {row.places && (
                             <p className="max-w-xs truncate text-[11px] text-stone-500">
                               {row.places}
                             </p>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-stone-600">{row.state}</td>
                         <td className="px-4 py-3">
                           <button
                             type="button"
                             disabled={saving}
                             onClick={() =>
-                              handleBulkUpdateActive([row.pincode], !row.localFreshOk)
+                              handleBulkUpdateActive([row.pincode], {
+                                dispatchMode:
+                                  row.dispatchMode === 'SHIPROCKET' ? 'MANUAL' : 'SHIPROCKET',
+                              })
+                            }
+                            title="Click to switch between Manual (Farmer/Rider) and Shiprocket"
+                            className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                              row.dispatchMode === 'SHIPROCKET'
+                                ? 'bg-amber-50 text-amber-800 hover:bg-amber-100'
+                                : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100'
+                            }`}
+                          >
+                            {row.dispatchMode === 'SHIPROCKET' ? (
+                              <>
+                                <Truck className="h-3 w-3" />
+                                Shiprocket
+                              </>
+                            ) : (
+                              <>
+                                <Sprout className="h-3 w-3" />
+                                Manual (Farmer/Rider)
+                              </>
+                            )}
+                          </button>
+                        </td>
+                        <td className="px-4 py-3 font-mono text-xs text-stone-700">
+                          {row.distanceKm !== null ? `${row.distanceKm} km` : '—'}
+                          {row.originPincode && (
+                            <span className="block text-[10px] text-stone-400">
+                              from {row.originPincode}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() =>
+                              handleBulkUpdateActive([row.pincode], {
+                                localFreshOk: !row.localFreshOk,
+                              })
                             }
                             title="Click to toggle Local Fresh eligibility"
                             className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-colors ${
@@ -1107,6 +1327,17 @@ export function DeliveryZonesWorkspace({
             </div>
           </div>
         </div>
+      )}
+
+      {/* TAB 3: DISTANCE SLABS & RATES (KM) */}
+      {tab === 'slabs' && (
+        <DistanceSlabsEditor
+          initialRules={rules}
+          onSaved={(nextRules) => {
+            setRules(nextRules);
+            void refreshActivePincodes();
+          }}
+        />
       )}
     </div>
   );

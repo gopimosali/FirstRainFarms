@@ -2,6 +2,12 @@ import { eq } from 'drizzle-orm';
 import { unstable_cache } from 'next/cache';
 import { getDb, schema } from '@/lib/db';
 import {
+  DEFAULT_DOMESTIC_SHIPPING_RULES,
+  DOMESTIC_SHIPPING_RULES_KEY,
+  domesticShippingRulesSchema,
+  type DomesticShippingRules,
+} from '@/lib/shipping/domestic-rates';
+import {
   ANNOUNCEMENT_BAR_SETTINGS_KEY,
   announcementBarSettingsSchema,
   DEFAULT_ANNOUNCEMENT_BAR_SETTINGS,
@@ -121,5 +127,34 @@ export async function getPlatformComplianceSettingsUncached(): Promise<PlatformC
 export const getPlatformComplianceSettings = unstable_cache(
   async () => getPlatformComplianceSettingsUncached(),
   ['storefront-platform-compliance'],
+  { tags: ['storefront-settings'], revalidate: 300 },
+);
+
+export async function getDomesticShippingRulesUncached(): Promise<DomesticShippingRules> {
+  if (!process.env.DATABASE_URL) {
+    return DEFAULT_DOMESTIC_SHIPPING_RULES;
+  }
+  try {
+    const db = getDb();
+    const [row] = await db
+      .select({ valueJson: schema.storefrontSettings.valueJson })
+      .from(schema.storefrontSettings)
+      .where(eq(schema.storefrontSettings.key, DOMESTIC_SHIPPING_RULES_KEY))
+      .limit(1);
+
+    if (!row?.valueJson) return DEFAULT_DOMESTIC_SHIPPING_RULES;
+    const parsed = domesticShippingRulesSchema.safeParse({
+      ...DEFAULT_DOMESTIC_SHIPPING_RULES,
+      ...row.valueJson,
+    });
+    return parsed.success ? parsed.data : DEFAULT_DOMESTIC_SHIPPING_RULES;
+  } catch {
+    return DEFAULT_DOMESTIC_SHIPPING_RULES;
+  }
+}
+
+export const getDomesticShippingRules = unstable_cache(
+  async () => getDomesticShippingRulesUncached(),
+  ['storefront-domestic-shipping-rules'],
   { tags: ['storefront-settings'], revalidate: 300 },
 );

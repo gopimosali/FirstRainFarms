@@ -74,6 +74,9 @@ const { POST: recordAdminMtoHarvest } = await import('@/app/api/admin/orders/mto
 const { GET: getOrderStatus } = await import('@/app/api/orders/[id]/status/route');
 const { GET: getShippingRadius } = await import('@/app/api/admin/shipping/radius/route');
 const { POST: upsertShippingPincodes } = await import('@/app/api/admin/shipping/pincodes/route');
+const { GET: getShippingRules, PUT: updateShippingRules } = await import(
+  '@/app/api/admin/shipping/rules/route'
+);
 
 const ORDER_ID = '00000000-0000-4000-8000-000000000001';
 const vendor: FakeAccount = { vendorId: 'vendor-1', permissions: ROLE_TEMPLATES.vendor!.permissions };
@@ -217,19 +220,48 @@ describe('Permission gates', () => {
         body: JSON.stringify({ pincodes: [{ pincode: '500081' }] }),
       }),
     );
-    expect([vendorRadius.status, vendorPost.status]).toEqual([403, 403]);
+    const vendorRulesGet = await getShippingRules();
+    const vendorRulesPut = await updateShippingRules(
+      new Request('http://test/api/admin/shipping/rules', {
+        method: 'PUT',
+        body: JSON.stringify({ bad: true }),
+      }),
+    );
+    expect([
+      vendorRadius.status,
+      vendorPost.status,
+      vendorRulesGet.status,
+      vendorRulesPut.status,
+    ]).toEqual([403, 403, 403, 403]);
+
+    // Unauthenticated gets 401 before Zod validation
+    state.account = null;
+    const unauthRulesPut = await updateShippingRules(
+      new Request('http://test/api/admin/shipping/rules', {
+        method: 'PUT',
+        body: JSON.stringify({ bad: true }),
+      }),
+    );
+    expect(unauthRulesPut.status).toBe(401);
 
     state.account = { vendorId: null, permissions: ['orders:read'] };
     const noPermRadius = await getShippingRadius(
       new Request('http://test/api/admin/shipping/radius?q=5000'),
     );
-    expect(noPermRadius.status).toBe(403);
+    const noPermRulesPut = await updateShippingRules(
+      new Request('http://test/api/admin/shipping/rules', {
+        method: 'PUT',
+        body: JSON.stringify({ bad: true }),
+      }),
+    );
+    expect([noPermRadius.status, noPermRulesPut.status]).toEqual([403, 403]);
 
-    // Platform staff with shipping:manage succeeds on autocomplete lookup
+    // Platform staff with shipping:manage succeeds on autocomplete lookup and rules read
     state.account = fulfillmentStaff;
     const allowedSearch = await getShippingRadius(
       new Request('http://test/api/admin/shipping/radius?q=500081'),
     );
-    expect(allowedSearch.status).toBe(200);
+    const allowedRules = await getShippingRules();
+    expect([allowedSearch.status, allowedRules.status]).toEqual([200, 200]);
   });
 });

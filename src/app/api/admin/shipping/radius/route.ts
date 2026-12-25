@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requirePermission } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
+import { normalizeDispatchMode, type DispatchMode } from '@/lib/shipping/domestic-rates';
 import {
   findPincodesInRadius,
   lookupIndiaPincode,
@@ -89,7 +90,7 @@ export async function GET(request: Request) {
   // Annotate which matching PIN codes are already active in serviceable_pincodes
   const activeMap = new Map<
     string,
-    { localFreshOk: boolean; deliverySlots: string[] | null }
+    { localFreshOk: boolean; dispatchMode: DispatchMode; deliverySlots: string[] | null }
   >();
 
   if (matches.length > 0) {
@@ -98,6 +99,7 @@ export async function GET(request: Request) {
       .select({
         pincode: schema.serviceablePincodes.pincode,
         localFreshOk: schema.serviceablePincodes.localFreshOk,
+        dispatchMode: schema.serviceablePincodes.dispatchMode,
         deliverySlots: schema.serviceablePincodes.deliverySlots,
       })
       .from(schema.serviceablePincodes)
@@ -110,6 +112,7 @@ export async function GET(request: Request) {
     for (const row of existing) {
       activeMap.set(row.pincode, {
         localFreshOk: row.localFreshOk,
+        dispatchMode: normalizeDispatchMode(row.dispatchMode),
         deliverySlots: row.deliverySlots,
       });
     }
@@ -130,6 +133,7 @@ export async function GET(request: Request) {
         ...m,
         isActive: Boolean(existing),
         localFreshOk: existing?.localFreshOk ?? false,
+        dispatchMode: existing?.dispatchMode ?? null,
         deliverySlots: existing?.deliverySlots ?? [],
       };
     }),

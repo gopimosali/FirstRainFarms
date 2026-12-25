@@ -3,6 +3,13 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getDb, schema } from '@/lib/db';
 import { getRedisClient } from '@/lib/security/rate-limit';
+import { getDomesticShippingRules } from '@/lib/settings/storefront-settings';
+import {
+  computeEstimatedRoadKm,
+  formatDispatchModeLabel,
+  normalizeDispatchMode,
+} from '@/lib/shipping/domestic-rates';
+import { lookupIndiaPincode } from '@/lib/shipping/india-pincodes';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,27 +36,53 @@ export async function GET(request: Request) {
 
   try {
     const db = getDb();
-    const [row] = await db
-      .select()
-      .from(schema.serviceablePincodes)
-      .where(eq(schema.serviceablePincodes.pincode, pincode))
-      .limit(1);
+    const [[row], rules] = await Promise.all([
+      db
+        .select()
+        .from(schema.serviceablePincodes)
+        .where(eq(schema.serviceablePincodes.pincode, pincode))
+        .limit(1),
+      getDomesticShippingRules(),
+    ]);
 
-    const payload = row
-      ? {
-          serviceable: true,
-          pincode: row.pincode,
-          city: row.city,
-          state: row.state,
-          local_fresh_ok: row.localFreshOk,
-          delivery_slots: row.deliverySlots ?? [],
-          eta_days: row.localFreshOk ? '1–2 days' : '3–5 days',
-        }
-      : {
-          serviceable: false,
-          pincode,
-          error: 'This PIN code is not yet in our serviceable courier network.',
-        };
+    let payload: Record<string, unknown>;
+    if (row) {
+      const dispatchMode = normalizeDispatchMode(row.dispatchMode);
+      const destGeo = lookupIndiaPincode(row.pincode);
+      const originPinGeo = row.originPincode ? lookupIndiaPincode(row.originPincode) : null;
+      const originCoords =
+        row.originLat != null && row.originLng != null
+          ? { lat: row.originLat, lng: row.originLng }
+          : originPinGeo
+            ? { lat: originPinGeo.lat, lng: originPinGeo.lng }
+            : { lat: rules.default_origin_lat, lng: rules.default_origin_lng };
+      const distanceKm = destGeo
+        ? computeEstimatedRoadKm(
+            originCoords,
+            { lat: destGeo.lat, lng: destGeo.lng },
+            rules.road_distance_factor,
+          )
+        : null;
+
+      payload = {
+        serviceable: true,
+        pincode: row.pincode,
+        city: row.city,
+        state: row.state,
+        local_fresh_ok: row.localFreshOk,
+        dispatch_mode: dispatchMode,
+        carrier_label: formatDispatchModeLabel(dispatchMode),
+        distance_km: distanceKm,
+        delivery_slots: row.deliverySlots ?? [],
+        eta_days: row.localFreshOk || dispatchMode === 'MANUAL' ? '1–2 days' : '3–5 days',
+      };
+    } else {
+      payload = {
+        serviceable: false,
+        pincode,
+        error: 'This PIN code is not yet in our serviceable delivery network.',
+      };
+    }
 
     if (redis) {
       await redis.set(cacheKey, payload, { ex: 3600 }).catch(() => {});

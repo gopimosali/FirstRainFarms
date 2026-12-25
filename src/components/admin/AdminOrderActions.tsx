@@ -17,11 +17,12 @@ import { formatInrFromPaise } from '@/lib/tax/gst';
 import { addDaysIso } from '@/lib/time/ist';
 
 const COURIER_PRESETS = [
+  'Local Farm Rider',
+  'Shiprocket',
   'India Post (Speed Post)',
   'DTDC',
   'Blue Dart',
   'Delhivery',
-  'Local Farm Rider',
   'DHL Express',
   'FedEx International',
 ];
@@ -55,6 +56,8 @@ export interface AdminOrderActionsProps {
   courierName: string | null;
   awbCode: string | null;
   trackingUrl: string | null;
+  assignedDispatchMode?: 'MANUAL' | 'SHIPROCKET' | null;
+  shippingDistanceKm?: number | null;
   pendingMtoItems: PendingMtoItem[];
   canVerifyPayment: boolean;
   canFulfill: boolean;
@@ -82,7 +85,9 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
 
   const [panel, setPanel] = useState<'none' | 'confirm' | 'harvest' | 'ship' | 'refund'>('none');
   const [utr, setUtr] = useState(props.submittedUtr ?? '');
-  const [courier, setCourier] = useState('India Post (Speed Post)');
+  const [courier, setCourier] = useState(
+    props.assignedDispatchMode === 'SHIPROCKET' ? 'Shiprocket' : 'Local Farm Rider',
+  );
   const [awb, setAwb] = useState('');
   const [trackUrl, setTrackUrl] = useState('');
   const [shipCostRupees, setShipCostRupees] = useState('0');
@@ -294,9 +299,25 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
       {/* Top Header Row: Title on Left, Action Pills on Right */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0 space-y-0.5 text-xs">
-          <p className="text-sm font-bold text-frf-forest">
-            Order Operations &amp; Payment Verification
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-sm font-bold text-frf-forest">
+              Order Operations &amp; Payment Verification
+            </p>
+            {props.assignedDispatchMode && (
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  props.assignedDispatchMode === 'SHIPROCKET'
+                    ? 'bg-amber-50 text-amber-800'
+                    : 'bg-emerald-50 text-emerald-700'
+                }`}
+              >
+                {props.assignedDispatchMode === 'SHIPROCKET'
+                  ? 'Zone: Shiprocket'
+                  : 'Zone: Manual (Farmer / Rider)'}
+                {props.shippingDistanceKm != null ? ` · ${props.shippingDistanceKm} km` : ''}
+              </span>
+            )}
+          </div>
           <p className="text-frf-forest/70">{subtitle}</p>
         </div>
 
