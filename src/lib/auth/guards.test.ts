@@ -71,6 +71,8 @@ const { executeGuardedMutation } = await import('@/lib/server/action-wrapper');
 const { GET: getInvoice } = await import('@/app/api/admin/orders/[id]/invoice/route');
 const { POST: dispatchOrder } = await import('@/app/api/admin/orders/dispatch/route');
 const { GET: getOrderStatus } = await import('@/app/api/orders/[id]/status/route');
+const { GET: getShippingRadius } = await import('@/app/api/admin/shipping/radius/route');
+const { POST: upsertShippingPincodes } = await import('@/app/api/admin/shipping/pincodes/route');
 
 const ORDER_ID = '00000000-0000-4000-8000-000000000001';
 const vendor: FakeAccount = { vendorId: 'vendor-1', permissions: ROLE_TEMPLATES.vendor!.permissions };
@@ -186,5 +188,43 @@ describe('Permission gates', () => {
     await expect(requireAnyVendorScope(['products:read', 'media:manage'])).rejects.toThrow(
       'VENDOR_SCOPE_REQUIRED',
     );
+  });
+
+  it('gates Delivery Zones (/admin/shipping & shipping APIs) strictly to platform shipping:manage staff', async () => {
+    const shippingAdminHrefs = buildAdminNavGroups(new Set<Permission>(['shipping:manage'])).flatMap(
+      (g) => g.items.map((i) => i.href),
+    );
+    expect(shippingAdminHrefs).toContain('/admin/shipping');
+
+    const supportHrefs = buildAdminNavGroups(
+      new Set<Permission>(ROLE_TEMPLATES.customer_support!.permissions),
+    ).flatMap((g) => g.items.map((i) => i.href));
+    expect(supportHrefs).not.toContain('/admin/shipping');
+
+    // Vendor and non-shipping staff get 403 before Zod validation
+    state.account = vendor;
+    const vendorRadius = await getShippingRadius(
+      new Request('http://test/api/admin/shipping/radius?pincode=500081&radius_km=10'),
+    );
+    const vendorPost = await upsertShippingPincodes(
+      new Request('http://test/api/admin/shipping/pincodes', {
+        method: 'POST',
+        body: JSON.stringify({ pincodes: [{ pincode: '500081' }] }),
+      }),
+    );
+    expect([vendorRadius.status, vendorPost.status]).toEqual([403, 403]);
+
+    state.account = { vendorId: null, permissions: ['orders:read'] };
+    const noPermRadius = await getShippingRadius(
+      new Request('http://test/api/admin/shipping/radius?q=5000'),
+    );
+    expect(noPermRadius.status).toBe(403);
+
+    // Platform staff with shipping:manage succeeds on autocomplete lookup
+    state.account = fulfillmentStaff;
+    const allowedSearch = await getShippingRadius(
+      new Request('http://test/api/admin/shipping/radius?q=500081'),
+    );
+    expect(allowedSearch.status).toBe(200);
   });
 });

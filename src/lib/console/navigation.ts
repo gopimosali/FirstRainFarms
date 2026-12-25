@@ -9,6 +9,7 @@ export type ConsoleIconKey =
   | 'returns'
   | 'payments'
   | 'vendors'
+  | 'shipping'
   | 'customers'
   | 'inventory'
   | 'marketing'
@@ -115,6 +116,12 @@ export function buildAdminNavGroups(
           label: 'Vendors',
           icon: 'vendors',
           requiredPermission: 'vendors:manage',
+        },
+        {
+          href: '/admin/shipping',
+          label: 'Delivery Zones',
+          icon: 'shipping',
+          requiredPermission: 'shipping:manage',
         },
         {
           href: '/admin/customers',
