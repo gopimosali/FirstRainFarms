@@ -621,6 +621,19 @@ export async function cancelUnpaidOrder(rawInput: unknown) {
         });
       }
 
+      // Release any held coupon redemption so the customer isn't locked out of single-use promos
+      const cancelledRedemptions = await tx
+        .delete(schema.promotionRedemptions)
+        .where(eq(schema.promotionRedemptions.orderId, order.id))
+        .returning({ promotionId: schema.promotionRedemptions.promotionId });
+
+      for (const r of cancelledRedemptions) {
+        await tx
+          .update(schema.promotions)
+          .set({ currentUses: sql`GREATEST(0, ${schema.promotions.currentUses} - 1)` })
+          .where(eq(schema.promotions.id, r.promotionId));
+      }
+
       await tx
         .update(schema.orders)
         .set({
@@ -673,6 +686,16 @@ export async function dispatchOrderManually(rawInput: unknown) {
       }
       if (order.paymentStatus !== 'PAID' && order.paymentStatus !== 'PARTIALLY_REFUNDED') {
         throw new Error(`UNPAID_ORDER: Confirm payment before dispatching (status: ${order.paymentStatus})`);
+      }
+      if (
+        order.fulfillmentStatus === 'CANCELLED' ||
+        order.fulfillmentStatus === 'DELIVERED' ||
+        order.fulfillmentStatus === 'RTO' ||
+        order.fulfillmentStatus === 'SHIPPED'
+      ) {
+        throw new Error(
+          `INVALID_FULFILLMENT_STATUS: Order is already ${order.fulfillmentStatus} and cannot be dispatched again.`,
+        );
       }
 
       const [items, vos] = await Promise.all([
@@ -905,6 +928,14 @@ export async function markOrderDelivered(rawInput: unknown) {
       }
       if (order.paymentStatus !== 'PAID' && order.paymentStatus !== 'PARTIALLY_REFUNDED') {
         throw new Error(`UNPAID_ORDER: Cannot mark an unpaid order delivered (${order.paymentStatus})`);
+      }
+      if (order.fulfillmentStatus === 'DELIVERED') {
+        throw new Error('ALREADY_DELIVERED: This order is already marked DELIVERED.');
+      }
+      if (order.fulfillmentStatus === 'CANCELLED' || order.fulfillmentStatus === 'RTO') {
+        throw new Error(
+          `INVALID_FULFILLMENT_STATUS: Cannot mark a ${order.fulfillmentStatus} order as delivered.`,
+        );
       }
 
       const now = new Date();

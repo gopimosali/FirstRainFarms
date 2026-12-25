@@ -27,6 +27,26 @@ describe('Domestic Distance-Slab Shipping Calculator (km)', () => {
       ],
     });
     expect(invalidRange.success).toBe(false);
+
+    // Rejects overlapping distance slabs
+    const overlapping = domesticShippingRulesSchema.safeParse({
+      ...DEFAULT_DOMESTIC_SHIPPING_RULES,
+      manual_slabs: [
+        { id: 's1', label: '0-10', min_km: 0, max_km: 10, fee_paise: 2900, free_above_paise: null },
+        { id: 's2', label: '8-20', min_km: 8, max_km: 20, fee_paise: 4900, free_above_paise: null },
+      ],
+    });
+    expect(overlapping.success).toBe(false);
+
+    // Rejects slabs placed after an open-ended slab
+    const afterOpenEnded = domesticShippingRulesSchema.safeParse({
+      ...DEFAULT_DOMESTIC_SHIPPING_RULES,
+      manual_slabs: [
+        { id: 's1', label: '0+', min_km: 0, max_km: null, fee_paise: 2900, free_above_paise: null },
+        { id: 's2', label: '10-20', min_km: 10, max_km: 20, fee_paise: 4900, free_above_paise: null },
+      ],
+    });
+    expect(afterOpenEnded.success).toBe(false);
   });
 
   it('selects matching manual vs shiprocket km slabs in exact integer paise', () => {
@@ -116,6 +136,17 @@ describe('Domestic Distance-Slab Shipping Calculator (km)', () => {
       hasFreeShippingCoupon: true,
     });
     expect(couponFree.shippingFeePaise).toBe(0);
+
+    // If distance falls in a gap between slabs (5..10), pick the next slab above (not the very last!)
+    const gapMatch = selectDistanceSlab(
+      [
+        { id: 's1', label: '0-5', min_km: 0, max_km: 5, fee_paise: 2900, free_above_paise: null },
+        { id: 's2', label: '10-20', min_km: 10, max_km: 20, fee_paise: 6000, free_above_paise: null },
+        { id: 's3', label: '20+', min_km: 20, max_km: null, fee_paise: 12000, free_above_paise: null },
+      ],
+      7,
+    );
+    expect(gapMatch?.id).toBe('s2');
 
     // If all slabs are finite, distances beyond max fall back to highest slab
     const highest = selectDistanceSlab(

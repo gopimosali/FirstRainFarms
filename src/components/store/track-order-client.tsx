@@ -312,7 +312,23 @@ export function TrackOrderClient() {
       </div>
 
       {/* Tracked Order Result Card */}
-      {tracked && (
+      {tracked && (() => {
+        const isCancelledOrExpired =
+          tracked.fulfillment_status === 'CANCELLED' ||
+          tracked.payment_status === 'EXPIRED' ||
+          tracked.payment_status === 'FAILED';
+        const paymentBadgeClass =
+          tracked.payment_status === 'PAID'
+            ? 'bg-emerald-50 text-emerald-800'
+            : isCancelledOrExpired
+              ? 'bg-rose-50 text-rose-700'
+              : 'bg-amber-50 text-amber-800';
+        const fulfillmentBadgeClass =
+          tracked.fulfillment_status === 'CANCELLED'
+            ? 'bg-rose-50 text-rose-700'
+            : 'bg-frf-cream text-frf-forest';
+
+        return (
         <div className="mt-6 rounded-2xl border border-frf-forest/12 bg-white p-5 shadow-2xs sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-frf-forest/10 pb-4">
             <div>
@@ -325,14 +341,26 @@ export function TrackOrderClient() {
               </p>
             </div>
             <div className="flex gap-2 text-[11px] font-bold">
-              <span className="rounded-md bg-frf-sage/15 px-2.5 py-1 text-frf-sage">
+              <span className={`rounded-md px-2.5 py-1 ${paymentBadgeClass}`}>
                 {tracked.payment_status}
               </span>
-              <span className="rounded-md bg-frf-cream px-2.5 py-1 text-frf-forest">
+              <span className={`rounded-md px-2.5 py-1 ${fulfillmentBadgeClass}`}>
                 {tracked.fulfillment_status}
               </span>
             </div>
           </div>
+
+          {isCancelledOrExpired && (
+            <div className="mt-4 rounded-xl border border-rose-200 bg-rose-50/80 px-4 py-3 text-xs text-rose-900">
+              <strong>
+                {tracked.fulfillment_status === 'CANCELLED'
+                  ? 'This order was cancelled.'
+                  : 'Payment for this order expired or failed.'}
+              </strong>{' '}
+              No payment is required and this order will not be dispatched. Please place a fresh
+              order from our shop if you still need these items.
+            </div>
+          )}
 
           {tracked.shipments.length > 0 && (
             <div className="mt-4 space-y-2.5">
@@ -391,6 +419,10 @@ export function TrackOrderClient() {
                   >
                     {item.batchCode}
                   </Link>
+                ) : isCancelledOrExpired ? (
+                  <span className="text-right text-[11px] font-medium text-frf-forest/55">
+                    Cancelled
+                  </span>
                 ) : (
                   <span className="text-right text-[11px] font-medium text-frf-terracotta">
                     {item.isMadeToOrder
@@ -402,7 +434,8 @@ export function TrackOrderClient() {
             ))}
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }

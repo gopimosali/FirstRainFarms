@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { selectExportShippingSlab } from '@/lib/checkout/engine';
 import { getDb, schema } from '@/lib/db';
+import { checkSlidingLimit } from '@/lib/security/rate-limit';
 import { getDomesticShippingRules } from '@/lib/settings/storefront-settings';
 import {
   calculateDomesticDistanceShipping,
@@ -27,6 +28,24 @@ const quoteSchema = z.object({
 });
 
 export async function POST(request: Request) {
+  const ip =
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
+    request.headers.get('x-real-ip') ??
+    'unknown';
+  const rl = await checkSlidingLimit({
+    prefix: 'shipping:quote',
+    identifier: ip,
+    requests: 60,
+    window: '1 m',
+    failOpen: true,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { serviceable: false, error: 'Too many shipping quote requests. Please wait a moment.' },
+      { status: 429 },
+    );
+  }
+
   const body = await request.json().catch(() => null);
   const parsed = quoteSchema.safeParse(body);
   if (!parsed.success) {
@@ -53,7 +72,13 @@ export async function POST(request: Request) {
       schema.shippingProfiles,
       eq(schema.productVariants.shippingProfileId, schema.shippingProfiles.id),
     )
-    .where(and(inArray(schema.productVariants.id, variantIds), eq(schema.productVariants.isActive, true)));
+    .where(
+      and(
+        inArray(schema.productVariants.id, variantIds),
+        eq(schema.productVariants.isActive, true),
+        eq(schema.products.approvalStatus, 'APPROVED'),
+      ),
+    );
 
   const byId = new Map(rows.map((r) => [r.variant.id, r]));
   let subtotalPaise = 0;
@@ -69,10 +94,22 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: `Unknown variant ${item.variant_id}` }, { status: 400 });
     }
     if (isExport) {
+      if (rec.variant.isMadeToOrder) {
+        return NextResponse.json(
+          {
+            serviceable: false,
+            error: `${rec.product.title} is freshly picked to order and currently ships within India only.`,
+          },
+          { status: 422 },
+        );
+      }
       const restricted = rec.product.restrictedCountryCodes ?? [];
       if (!rec.product.isExportEligible || restricted.includes(destination_country_code)) {
         return NextResponse.json(
-          { error: `${rec.product.title} is not eligible for export to ${destination_country_code}.` },
+          {
+            serviceable: false,
+            error: `${rec.product.title} is not eligible for export to ${destination_country_code}.`,
+          },
           { status: 422 },
         );
       }
@@ -254,6 +291,16 @@ export async function POST(request: Request) {
     .orderBy(asc(schema.exportDispatchBatches.cutoffAt))
     .limit(1);
 
+  if (!openBatch) {
+    return NextResponse.json(
+      {
+        serviceable: false,
+        error: `No open weekly export batch is scheduled for ${destination_country_code} right now. Please check back shortly.`,
+      },
+      { status: 422 },
+    );
+  }
+
   return NextResponse.json({
     serviceable: true,
     is_export: true,
@@ -264,13 +311,11 @@ export async function POST(request: Request) {
     shipping_gst_rate_bps: 0,
     shipping_tax_paise: 0,
     estimated_transit_days: slab.estimatedTransitDays,
-    export_batch: openBatch
-      ? {
-          id: openBatch.id,
-          batch_code: openBatch.batchCode,
-          cutoff_at: openBatch.cutoffAt.toISOString(),
-          scheduled_dispatch_date: openBatch.scheduledDispatchDate,
-        }
-      : null,
+    export_batch: {
+      id: openBatch.id,
+      batch_code: openBatch.batchCode,
+      cutoff_at: openBatch.cutoffAt.toISOString(),
+      scheduled_dispatch_date: openBatch.scheduledDispatchDate,
+    },
   });
 }

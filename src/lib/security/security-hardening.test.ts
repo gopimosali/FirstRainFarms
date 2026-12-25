@@ -33,6 +33,7 @@ import { serializeJsonLd, stripMarkdownToPlainText } from '@/lib/security/safe-j
 import {
   buildUpiDeepLink,
   buildWhatsAppLink,
+  canOrderAcceptManualPayment,
   isPlaceholderUpiId,
   parseRupeesToPaise,
   paymentSupportSettingsSchema,
@@ -291,6 +292,62 @@ describe('Principal Security Review Regression Suite', () => {
         support_email: 'care@firstrainfarms.com',
       });
       expect(invalidUpi.success).toBe(false);
+
+      // Manual UPI payment prompt must ONLY appear for active PENDING non-cancelled orders
+      expect(
+        canOrderAcceptManualPayment({
+          paymentStatus: 'PENDING',
+          fulfillmentStatus: 'UNFULFILLED',
+          paymentMethod: 'MANUAL_UPI',
+          razorpayOrderId: null,
+          amountDuePaise: 49900,
+        }),
+      ).toBe(true);
+      expect(
+        canOrderAcceptManualPayment({
+          paymentStatus: 'EXPIRED',
+          fulfillmentStatus: 'CANCELLED',
+          paymentMethod: 'MANUAL_UPI',
+          razorpayOrderId: null,
+          amountDuePaise: 49900,
+        }),
+      ).toBe(false);
+      expect(
+        canOrderAcceptManualPayment({
+          paymentStatus: 'PENDING',
+          fulfillmentStatus: 'CANCELLED',
+          paymentMethod: 'MANUAL_UPI',
+          razorpayOrderId: null,
+          amountDuePaise: 49900,
+        }),
+      ).toBe(false);
+      expect(
+        canOrderAcceptManualPayment({
+          paymentStatus: 'FAILED',
+          fulfillmentStatus: 'UNFULFILLED',
+          paymentMethod: 'MANUAL_UPI',
+          razorpayOrderId: null,
+          amountDuePaise: 49900,
+        }),
+      ).toBe(false);
+      expect(
+        canOrderAcceptManualPayment({
+          paymentStatus: 'PAID',
+          fulfillmentStatus: 'UNFULFILLED',
+          paymentMethod: 'MANUAL_UPI',
+          razorpayOrderId: null,
+          amountDuePaise: 49900,
+        }),
+      ).toBe(false);
+      expect(
+        canOrderAcceptManualPayment({
+          paymentStatus: 'REFUNDED',
+          fulfillmentStatus: 'DELIVERED',
+          paymentMethod: 'MANUAL_UPI',
+          razorpayOrderId: null,
+          amountDuePaise: 49900,
+        }),
+      ).toBe(false);
     });
 
     it('filters Admin & Staff console navigation strictly by granted permissions', () => {

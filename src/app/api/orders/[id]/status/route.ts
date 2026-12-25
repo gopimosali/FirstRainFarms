@@ -6,6 +6,7 @@ import { getDb, schema } from '@/lib/db';
 import { getGuestCookieSecrets } from '@/lib/env';
 import {
   buildUpiDeepLink,
+  canOrderAcceptManualPayment,
   getPaymentSupportSettings,
 } from '@/lib/settings/storefront-settings';
 
@@ -68,6 +69,13 @@ export async function GET(
     !order.razorpayOrderId &&
     order.amountDuePaise > 0 &&
     (order.paymentMethod === 'MANUAL_UPI' || order.paymentMethod === 'MANUAL_BANK');
+  const canAcceptManualPayment = canOrderAcceptManualPayment({
+    paymentStatus: order.paymentStatus,
+    fulfillmentStatus: order.fulfillmentStatus,
+    paymentMethod: order.paymentMethod,
+    razorpayOrderId: order.razorpayOrderId,
+    amountDuePaise: order.amountDuePaise,
+  });
 
   return NextResponse.json({
     id: order.id,
@@ -85,7 +93,7 @@ export async function GET(
     paid_at: order.paidAt?.toISOString() ?? null,
     manual_utr_submitted:
       typeof attr.manual_utr_submitted === 'string' ? attr.manual_utr_submitted : null,
-    manual_payment_info: isManualPayment
+    manual_payment_info: canAcceptManualPayment
       ? {
           upi_id: settings.upi_id,
           upi_payee_name: settings.upi_payee_name,

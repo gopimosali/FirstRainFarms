@@ -164,6 +164,19 @@ async function compensateFailedOrderCreation(orderId: string) {
       });
     }
 
+    // Release any held coupon redemption so a failed Razorpay attempt doesn't burn the customer's coupon
+    const failedRedemptions = await tx
+      .delete(schema.promotionRedemptions)
+      .where(eq(schema.promotionRedemptions.orderId, orderId))
+      .returning({ promotionId: schema.promotionRedemptions.promotionId });
+
+    for (const r of failedRedemptions) {
+      await tx
+        .update(schema.promotions)
+        .set({ currentUses: sql`GREATEST(0, ${schema.promotions.currentUses} - 1)` })
+        .where(eq(schema.promotions.id, r.promotionId));
+    }
+
     await tx
       .update(schema.orders)
       .set({ paymentStatus: 'FAILED', fulfillmentStatus: 'CANCELLED' })
@@ -259,6 +272,15 @@ export async function createPrepaidOrder(
   const razorpayEnabled = isRazorpayConfigured();
 
   if (existingOrder) {
+    // Never return a closed/failed/cancelled order on idempotent retry — force a fresh attempt
+    if (
+      existingOrder.paymentStatus === 'FAILED' ||
+      existingOrder.paymentStatus === 'EXPIRED' ||
+      existingOrder.fulfillmentStatus === 'CANCELLED'
+    ) {
+      throw new Error('ORDER_IDEMPOTENCY_CLOSED: Previous checkout attempt expired or failed. Please try again.');
+    }
+
     let rzpId = existingOrder.razorpayOrderId;
     if (
       razorpayEnabled &&

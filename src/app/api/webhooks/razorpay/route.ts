@@ -312,37 +312,50 @@ export async function POST(request: Request) {
         })
         .where(eq(schema.vendorOrders.orderId, order.id));
 
-      // Issue gap-free statutory invoice number
-      const docType = order.isExport ? 'EXPORT_INVOICE' : 'TAX_INVOICE';
-      const { fiscalYear, documentNumber } = await nextStatutoryDocumentNumber(tx, docType);
-      const shippingState = String((order.shippingAddressJson as { state?: string })?.state ?? '');
-      const taxableSum = items.reduce((s, i) => s + i.taxableValuePaise, 0);
-      const cgstSum = items.reduce((s, i) => s + i.cgstPaise, 0);
-      const sgstSum = items.reduce((s, i) => s + i.sgstPaise, 0);
-      const igstSum = items.reduce((s, i) => s + i.igstPaise, 0);
+      // Issue gap-free statutory invoice number only if one does not already exist
+      const [existingInvoice] = await tx
+        .select({ documentNumber: schema.invoicesAndCreditNotes.documentNumber })
+        .from(schema.invoicesAndCreditNotes)
+        .where(eq(schema.invoicesAndCreditNotes.orderId, order.id))
+        .limit(1);
 
-      await tx.insert(schema.invoicesAndCreditNotes).values({
-        documentType: docType,
-        documentNumber,
-        fiscalYear,
-        orderId: order.id,
-        destinationCountryCode: order.destinationCountryCode,
-        placeOfSupplyState: shippingState || order.destinationCountryCode,
-        placeOfSupplyStateCode: order.isExport ? null : resolveGstStateCode(shippingState),
-        originState: 'Andhra Pradesh',
-        originStateCode: '37',
-        iecCode: order.isExport ? (env.EXPORT_IEC_CODE ?? null) : null,
-        lutNumber: order.isExport ? (env.EXPORT_LUT_NUMBER ?? null) : null,
-        taxableTotalPaise: taxableSum,
-        cgstTotalPaise: cgstSum,
-        sgstTotalPaise: sgstSum,
-        igstTotalPaise: igstSum,
-        grandTotalPaise: order.grandTotalPaise,
-        pdfR2Key: `invoices/${fiscalYear}/${documentNumber.replace(/\//g, '-')}.pdf`,
-        commercialInvoiceR2Key: order.isExport
-          ? `invoices/${fiscalYear}/${documentNumber.replace(/\//g, '-')}-commercial.pdf`
-          : null,
-      });
+      let documentNumber = existingInvoice?.documentNumber ?? null;
+      if (!documentNumber) {
+        const docType = order.isExport ? 'EXPORT_INVOICE' : 'TAX_INVOICE';
+        const { fiscalYear, documentNumber: issuedNumber } = await nextStatutoryDocumentNumber(
+          tx,
+          docType,
+        );
+        documentNumber = issuedNumber;
+        const shippingState = String((order.shippingAddressJson as { state?: string })?.state ?? '');
+        const taxableSum = items.reduce((s, i) => s + i.taxableValuePaise, 0);
+        const cgstSum = items.reduce((s, i) => s + i.cgstPaise, 0);
+        const sgstSum = items.reduce((s, i) => s + i.sgstPaise, 0);
+        const igstSum = items.reduce((s, i) => s + i.igstPaise, 0);
+
+        await tx.insert(schema.invoicesAndCreditNotes).values({
+          documentType: docType,
+          documentNumber,
+          fiscalYear,
+          orderId: order.id,
+          destinationCountryCode: order.destinationCountryCode,
+          placeOfSupplyState: shippingState || order.destinationCountryCode,
+          placeOfSupplyStateCode: order.isExport ? null : resolveGstStateCode(shippingState),
+          originState: 'Andhra Pradesh',
+          originStateCode: '37',
+          iecCode: order.isExport ? (env.EXPORT_IEC_CODE ?? null) : null,
+          lutNumber: order.isExport ? (env.EXPORT_LUT_NUMBER ?? null) : null,
+          taxableTotalPaise: taxableSum,
+          cgstTotalPaise: cgstSum,
+          sgstTotalPaise: sgstSum,
+          igstTotalPaise: igstSum,
+          grandTotalPaise: order.grandTotalPaise,
+          pdfR2Key: `invoices/${fiscalYear}/${documentNumber.replace(/\//g, '-')}.pdf`,
+          commercialInvoiceR2Key: order.isExport
+            ? `invoices/${fiscalYear}/${documentNumber.replace(/\//g, '-')}-commercial.pdf`
+            : null,
+        });
+      }
 
       await tx.insert(schema.domainOutboxEvents).values({
         eventName: 'order/paid',
@@ -359,8 +372,12 @@ export async function POST(request: Request) {
       return { ok: true };
     }
 
-    // 2. payment.dispute.created -> freeze unsettled vendor payouts with DISPUTE_HOLD
-    if (eventType === 'payment.dispute.created') {
+    // 2. payment.dispute.created / won / lost -> freeze or release vendor payout holds
+    if (
+      eventType === 'payment.dispute.created' ||
+      eventType === 'payment.dispute.won' ||
+      eventType === 'payment.dispute.lost'
+    ) {
       const dispute = payload.payload?.dispute?.entity;
       if (dispute?.payment_id) {
         await tx.execute(
@@ -373,24 +390,83 @@ export async function POST(request: Request) {
           .limit(1);
         if (!order) return { ok: true };
 
-        await tx
-          .update(schema.orders)
-          .set({ hasActiveDispute: true })
-          .where(eq(schema.orders.id, order.id));
-
         const vos = await tx
           .select()
           .from(schema.vendorOrders)
           .where(eq(schema.vendorOrders.orderId, order.id));
 
-        for (const vo of vos) {
-          await tx.insert(schema.vendorLedgerEntries).values({
-            vendorId: vo.vendorId,
-            vendorOrderId: vo.id,
-            entryType: 'DISPUTE_HOLD',
-            amountPaise: -vo.netPayablePaise,
-            note: `Chargeback dispute ${dispute.id ?? 'unknown'} opened`,
-          });
+        if (eventType === 'payment.dispute.created') {
+          await tx
+            .update(schema.orders)
+            .set({ hasActiveDispute: true })
+            .where(eq(schema.orders.id, order.id));
+
+          for (const vo of vos) {
+            const [existingHold] = await tx
+              .select({ id: schema.vendorLedgerEntries.id })
+              .from(schema.vendorLedgerEntries)
+              .where(
+                and(
+                  eq(schema.vendorLedgerEntries.vendorOrderId, vo.id),
+                  eq(schema.vendorLedgerEntries.entryType, 'DISPUTE_HOLD'),
+                ),
+              )
+              .limit(1);
+            if (!existingHold) {
+              await tx.insert(schema.vendorLedgerEntries).values({
+                vendorId: vo.vendorId,
+                vendorOrderId: vo.id,
+                entryType: 'DISPUTE_HOLD',
+                amountPaise: -vo.netPayablePaise,
+                note: `Chargeback dispute ${dispute.id ?? 'unknown'} opened`,
+              });
+            }
+          }
+        } else if (eventType === 'payment.dispute.won') {
+          await tx
+            .update(schema.orders)
+            .set({ hasActiveDispute: false })
+            .where(eq(schema.orders.id, order.id));
+
+          for (const vo of vos) {
+            const [existingHold] = await tx
+              .select({ amountPaise: schema.vendorLedgerEntries.amountPaise })
+              .from(schema.vendorLedgerEntries)
+              .where(
+                and(
+                  eq(schema.vendorLedgerEntries.vendorOrderId, vo.id),
+                  eq(schema.vendorLedgerEntries.entryType, 'DISPUTE_HOLD'),
+                ),
+              )
+              .limit(1);
+            const [existingRelease] = await tx
+              .select({ id: schema.vendorLedgerEntries.id })
+              .from(schema.vendorLedgerEntries)
+              .where(
+                and(
+                  eq(schema.vendorLedgerEntries.vendorOrderId, vo.id),
+                  eq(schema.vendorLedgerEntries.entryType, 'ADJUSTMENT'),
+                  sql`${schema.vendorLedgerEntries.note} LIKE 'DISPUTE_RELEASE:%'`,
+                ),
+              )
+              .limit(1);
+
+            if (existingHold && !existingRelease) {
+              await tx.insert(schema.vendorLedgerEntries).values({
+                vendorId: vo.vendorId,
+                vendorOrderId: vo.id,
+                entryType: 'ADJUSTMENT',
+                amountPaise: Math.abs(existingHold.amountPaise),
+                note: `DISPUTE_RELEASE: Chargeback dispute ${dispute.id ?? 'unknown'} won`,
+              });
+            }
+          }
+        } else {
+          // payment.dispute.lost: clear active flag while retaining DISPUTE_HOLD clawback
+          await tx
+            .update(schema.orders)
+            .set({ hasActiveDispute: false })
+            .where(eq(schema.orders.id, order.id));
         }
       }
       return { ok: true };

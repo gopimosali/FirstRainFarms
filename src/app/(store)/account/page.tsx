@@ -131,28 +131,43 @@ export default async function AccountPage() {
           </div>
         ) : (
           <div className="mt-4 space-y-3">
-            {recentOrders.map((o) => (
-              <Link
-                key={o.id}
-                href={`/order-success/${o.id}`}
-                className="frf-paper-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 hover:shadow-md"
-              >
-                <div>
-                  <p className="font-mono text-sm font-bold text-frf-forest">{o.orderNumber}</p>
-                  <p className="text-xs text-frf-forest/65">
-                    {o.createdAt.toISOString().slice(0, 10)} · {o.destinationCountryCode}
-                  </p>
-                </div>
-                <div className="flex items-center gap-3">
-                  <span className="rounded-full bg-frf-forest/10 px-2.5 py-1 text-[11px] font-semibold text-frf-forest">
-                    {o.paymentStatus} · {o.fulfillmentStatus}
-                  </span>
-                  <span className="font-heading text-base font-bold tabular-nums text-frf-forest">
-                    {formatInrFromPaise(o.grandTotalPaise)}
-                  </span>
-                </div>
-              </Link>
-            ))}
+            {recentOrders.map((o) => {
+              const isCancelled = o.fulfillmentStatus === 'CANCELLED';
+              const isExpired = !isCancelled && o.paymentStatus === 'EXPIRED';
+              const badgeClass = isCancelled || isExpired
+                ? 'bg-rose-50 text-rose-700'
+                : o.paymentStatus === 'PAID'
+                  ? 'bg-emerald-50 text-emerald-800'
+                  : 'bg-amber-50 text-amber-800';
+              const badgeText = isCancelled
+                ? 'Cancelled'
+                : isExpired
+                  ? 'Payment Expired'
+                  : `${o.paymentStatus} · ${o.fulfillmentStatus}`;
+
+              return (
+                <Link
+                  key={o.id}
+                  href={`/order-success/${o.id}`}
+                  className="frf-paper-card flex flex-wrap items-center justify-between gap-3 rounded-2xl p-4 hover:shadow-md"
+                >
+                  <div>
+                    <p className="font-mono text-sm font-bold text-frf-forest">{o.orderNumber}</p>
+                    <p className="text-xs text-frf-forest/65">
+                      {o.createdAt.toISOString().slice(0, 10)} · {o.destinationCountryCode}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <span className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${badgeClass}`}>
+                      {badgeText}
+                    </span>
+                    <span className="font-heading text-base font-bold tabular-nums text-frf-forest">
+                      {formatInrFromPaise(o.grandTotalPaise)}
+                    </span>
+                  </div>
+                </Link>
+              );
+            })}
           </div>
         )}
       </section>

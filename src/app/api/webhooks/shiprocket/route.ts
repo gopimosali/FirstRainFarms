@@ -15,7 +15,10 @@ const STATUS_MAP: Record<string, string> = {
   'RTO INITIATED': 'RTO_IN_TRANSIT',
   'RTO DELIVERED': 'RTO_DELIVERED',
   CANCELED: 'CANCELLED',
+  CANCELLED: 'CANCELLED',
 };
+
+const TERMINAL_FULFILLMENT = new Set(['DELIVERED', 'RTO', 'CANCELLED']);
 
 export async function POST(request: Request) {
   const env = getEnv();
@@ -48,7 +51,7 @@ export async function POST(request: Request) {
   }
 
   const eventId = crypto.createHash('sha256').update(rawBody).digest('hex');
-  const mappedStatus = STATUS_MAP[payload.current_status.toUpperCase()] ?? 'IN_TRANSIT';
+  const mappedStatus = STATUS_MAP[payload.current_status.trim().toUpperCase()] ?? null;
   const db = getDb();
 
   // Deduplication and shipment state mutation happen atomically in one transaction
@@ -78,21 +81,62 @@ export async function POST(request: Request) {
       .limit(1);
     if (!shipment) return { ignored: 'unknown_awb' };
 
+    const eventStatusLabel = mappedStatus ?? payload.current_status!.trim().toUpperCase().slice(0, 50);
     await tx.insert(schema.shipmentEvents).values({
       shipmentId: shipment.id,
-      status: mappedStatus,
+      status: eventStatusLabel,
       location: payload.location ?? null,
       rawPayload: payload as Record<string, unknown>,
       occurredAt: payload.current_timestamp ? new Date(payload.current_timestamp) : new Date(),
     });
+
+    // Unknown informational Shiprocket statuses are logged as events without mutating order state
+    if (!mappedStatus) {
+      return { ok: true, unmapped_status: payload.current_status };
+    }
+
+    // Lock parent order row before mutating shipment / vendor_orders / parent order
+    await tx.execute(sql`SELECT id FROM public.orders WHERE id = ${shipment.orderId} FOR UPDATE`);
+    const [parentOrder] = await tx
+      .select()
+      .from(schema.orders)
+      .where(eq(schema.orders.id, shipment.orderId))
+      .limit(1);
 
     await tx
       .update(schema.shipments)
       .set({ status: mappedStatus })
       .where(eq(schema.shipments.id, shipment.id));
 
-    if (shipment.vendorOrderId) {
-      if (mappedStatus === 'DELIVERED') {
+    if (!parentOrder || parentOrder.fulfillmentStatus === 'CANCELLED') {
+      return { ok: true };
+    }
+
+    // Target either the specific vendor_order or all vendor_orders in a HUB-consolidated shipment
+    const vendorTargetWhere = shipment.vendorOrderId
+      ? eq(schema.vendorOrders.id, shipment.vendorOrderId)
+      : eq(schema.vendorOrders.orderId, shipment.orderId);
+
+    const existingVendorOrders = await tx
+      .select({
+        id: schema.vendorOrders.id,
+        fulfillmentStatus: schema.vendorOrders.fulfillmentStatus,
+      })
+      .from(schema.vendorOrders)
+      .where(eq(schema.vendorOrders.orderId, shipment.orderId));
+
+    const targetedIds = new Set(
+      shipment.vendorOrderId
+        ? [shipment.vendorOrderId]
+        : existingVendorOrders.map((vo) => vo.id),
+    );
+
+    if (mappedStatus === 'DELIVERED') {
+      const alreadyDelivered = existingVendorOrders
+        .filter((vo) => targetedIds.has(vo.id))
+        .every((vo) => vo.fulfillmentStatus === 'DELIVERED');
+
+      if (!alreadyDelivered) {
         const now = new Date();
         // Domestic settlement becomes eligible 48 hours post-delivery
         const eligibleAt = new Date(now.getTime() + 48 * 60 * 60 * 1000);
@@ -101,9 +145,17 @@ export async function POST(request: Request) {
           .set({
             fulfillmentStatus: 'DELIVERED',
             deliveredAt: now,
-            settlementEligibleAt: shipment.isInternational ? undefined : eligibleAt,
+            ...(shipment.isInternational ? {} : { settlementEligibleAt: eligibleAt }),
           })
-          .where(eq(schema.vendorOrders.id, shipment.vendorOrderId));
+          .where(vendorTargetWhere);
+
+        const allDelivered = existingVendorOrders.every(
+          (vo) => targetedIds.has(vo.id) || vo.fulfillmentStatus === 'DELIVERED',
+        );
+        await tx
+          .update(schema.orders)
+          .set({ fulfillmentStatus: allDelivered ? 'DELIVERED' : 'PARTIALLY_SHIPPED' })
+          .where(eq(schema.orders.id, shipment.orderId));
 
         await tx.insert(schema.domainOutboxEvents).values({
           eventName: 'shipment/delivered',
@@ -111,17 +163,40 @@ export async function POST(request: Request) {
           aggregateId: shipment.orderId,
           payloadJson: { order_id: shipment.orderId, awb: payload.awb },
         });
-      } else if (mappedStatus === 'RTO_DELIVERED') {
-        // NEVER auto-restock RTO food packages (AGENTS.md Invariant #5)
+      }
+    } else if (mappedStatus === 'RTO_DELIVERED') {
+      // NEVER auto-restock RTO food packages (AGENTS.md Invariant #5)
+      await tx
+        .update(schema.vendorOrders)
+        .set({ fulfillmentStatus: 'RTO' })
+        .where(vendorTargetWhere);
+
+      const allRto = existingVendorOrders.every(
+        (vo) => targetedIds.has(vo.id) || vo.fulfillmentStatus === 'RTO',
+      );
+      if (allRto) {
         await tx
-          .update(schema.vendorOrders)
+          .update(schema.orders)
           .set({ fulfillmentStatus: 'RTO' })
-          .where(eq(schema.vendorOrders.id, shipment.vendorOrderId));
-      } else if (mappedStatus === 'IN_TRANSIT') {
+          .where(eq(schema.orders.id, shipment.orderId));
+      }
+    } else if (mappedStatus === 'IN_TRANSIT' || mappedStatus === 'OUT_FOR_DELIVERY') {
+      const canAdvance = existingVendorOrders
+        .filter((vo) => targetedIds.has(vo.id))
+        .some((vo) => !TERMINAL_FULFILLMENT.has(vo.fulfillmentStatus) && vo.fulfillmentStatus !== 'SHIPPED');
+
+      if (canAdvance) {
         await tx
           .update(schema.vendorOrders)
           .set({ fulfillmentStatus: 'SHIPPED' })
-          .where(eq(schema.vendorOrders.id, shipment.vendorOrderId));
+          .where(vendorTargetWhere);
+      }
+
+      if (!TERMINAL_FULFILLMENT.has(parentOrder.fulfillmentStatus) && parentOrder.fulfillmentStatus !== 'SHIPPED') {
+        await tx
+          .update(schema.orders)
+          .set({ fulfillmentStatus: 'SHIPPED' })
+          .where(eq(schema.orders.id, shipment.orderId));
       }
     }
 

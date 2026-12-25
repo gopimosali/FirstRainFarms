@@ -27,6 +27,7 @@ export {
   announcementBarSettingsSchema,
   buildUpiDeepLink,
   buildWhatsAppLink,
+  canOrderAcceptManualPayment,
   DEFAULT_ANNOUNCEMENT_BAR_SETTINGS,
   DEFAULT_PAYMENT_SUPPORT_SETTINGS,
   DEFAULT_PLATFORM_COMPLIANCE_SETTINGS,

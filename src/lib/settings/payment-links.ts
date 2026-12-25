@@ -144,3 +144,22 @@ export function buildWhatsAppLink(phone: string, message: string): string {
   const normalized = digits.length === 10 ? `91${digits}` : digits;
   return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
 }
+
+/**
+ * Single source of truth for whether an order may display UPI QR payment instructions
+ * and accept manual UTR submissions. Explicitly blocks CANCELLED, EXPIRED, FAILED,
+ * PAID, and REFUNDED orders.
+ */
+export function canOrderAcceptManualPayment(order: {
+  paymentStatus: string;
+  fulfillmentStatus: string;
+  paymentMethod: string | null;
+  razorpayOrderId?: string | null;
+  amountDuePaise: number;
+}): boolean {
+  if (order.paymentStatus !== 'PENDING') return false;
+  if (order.fulfillmentStatus === 'CANCELLED') return false;
+  if (order.razorpayOrderId) return false;
+  if (order.amountDuePaise <= 0) return false;
+  return order.paymentMethod === 'MANUAL_UPI' || order.paymentMethod === 'MANUAL_BANK';
+}

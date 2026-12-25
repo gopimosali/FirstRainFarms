@@ -1,6 +1,6 @@
 'use server';
 
-import { eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
@@ -31,6 +31,7 @@ export async function resolveClaimAction(formData: FormData) {
       resolution_note: formData.get('resolution_note'),
     },
     handler: async ({ tx, input, session }) => {
+      await tx.execute(sql`SELECT id FROM public.claims WHERE id = ${input.claim_id} FOR UPDATE`);
       const [claim] = await tx
         .select()
         .from(schema.claims)
@@ -38,7 +39,17 @@ export async function resolveClaimAction(formData: FormData) {
         .limit(1);
       if (!claim) throw new Error('CLAIM_NOT_FOUND');
 
+      const [parentOrder] = await tx
+        .select({ grandTotalPaise: schema.orders.grandTotalPaise })
+        .from(schema.orders)
+        .where(eq(schema.orders.id, claim.orderId))
+        .limit(1);
+
       const refundPaise = Math.round((input.refund_amount_rupees ?? 0) * 100);
+      if (parentOrder && refundPaise > parentOrder.grandTotalPaise) {
+        throw new Error('CLAIM_REFUND_EXCEEDS_ORDER_TOTAL');
+      }
+
       const resolutionType =
         input.status === 'APPROVED_WALLET'
           ? 'WALLET'
@@ -73,16 +84,32 @@ export async function resolveClaimAction(formData: FormData) {
         .set({ returnClaimStatus: orderClaimStatus })
         .where(eq(schema.vendorOrders.id, claim.vendorOrderId));
 
-      // If approved as wallet credit and user exists, append immutable CLAIM_CREDIT entry
+      // Idempotent wallet credit: never double-credit if the claim is edited/saved again
+      let walletCreditedPaise = 0;
       if (input.status === 'APPROVED_WALLET' && refundPaise > 0 && claim.userId) {
-        await tx.insert(schema.customerWalletEntries).values({
-          userId: claim.userId,
-          entryType: 'CLAIM_CREDIT',
-          amountPaise: refundPaise,
-          referenceType: 'CLAIM',
-          referenceId: claim.id,
-          createdBy: session.user.id,
-        });
+        const [existingCredit] = await tx
+          .select({ id: schema.customerWalletEntries.id })
+          .from(schema.customerWalletEntries)
+          .where(
+            and(
+              eq(schema.customerWalletEntries.referenceType, 'CLAIM'),
+              eq(schema.customerWalletEntries.referenceId, claim.id),
+              eq(schema.customerWalletEntries.entryType, 'CLAIM_CREDIT'),
+            ),
+          )
+          .limit(1);
+
+        if (!existingCredit) {
+          await tx.insert(schema.customerWalletEntries).values({
+            userId: claim.userId,
+            entryType: 'CLAIM_CREDIT',
+            amountPaise: refundPaise,
+            referenceType: 'CLAIM',
+            referenceId: claim.id,
+            createdBy: session.user.id,
+          });
+          walletCreditedPaise = refundPaise;
+        }
       }
 
       return {
@@ -96,6 +123,7 @@ export async function resolveClaimAction(formData: FormData) {
             status: input.status,
             fault_party: input.fault_party ?? null,
             refund_paise: refundPaise,
+            wallet_credited_paise: walletCreditedPaise,
             note: input.resolution_note,
           },
         },

@@ -71,13 +71,26 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
         state?: string;
         eta_days?: string;
         local_fresh_ok?: boolean;
+        carrier_label?: string;
+        distance_km?: number | null;
         error?: string;
       };
       if (data.serviceable) {
+        const requiresLocalFresh = selectedVariant?.shippingProfileCode === 'LOCAL_FRESH';
+        if (requiresLocalFresh && !data.local_fresh_ok) {
+          setPinServiceable(false);
+          setPinMessage(
+            `PIN ${cleaned} (${data.city}, ${data.state}) supports shelf-stable pantry items, but fresh local produce like this item isn't deliverable there yet.`,
+          );
+          return;
+        }
         setDeliveryLocation({ destination_country_code: 'IN', delivery_pincode: cleaned });
         setPinServiceable(true);
+        const carrierDetail = data.carrier_label
+          ? ` · ${data.carrier_label}${typeof data.distance_km === 'number' ? ` (${data.distance_km} km)` : ''}`
+          : '';
         setPinMessage(
-          `Serviceable to ${data.city}, ${data.state} (${cleaned}) · Delivery in ${data.eta_days}${data.local_fresh_ok ? ' · Local Fresh slots available' : ''}.`,
+          `Serviceable to ${data.city}, ${data.state} (${cleaned}) · Delivery in ${data.eta_days}${carrierDetail}${data.local_fresh_ok ? ' · Local Fresh OK' : ''}.`,
         );
       } else {
         setPinServiceable(false);

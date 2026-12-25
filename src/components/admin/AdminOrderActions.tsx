@@ -272,7 +272,18 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
   }
 
   // Context-aware 1-click WhatsApp update message for the customer
+  const isCancelledOrder = props.fulfillmentStatus === 'CANCELLED';
+  const isExpiredOrFailed =
+    props.paymentStatus === 'EXPIRED' || props.paymentStatus === 'FAILED';
+  const isRefundedOrder = props.paymentStatus === 'REFUNDED';
+
   const whatsAppText = (() => {
+    if (isCancelledOrder || isExpiredOrFailed) {
+      return `Hi ${props.customerName}, your First Rain Farms order ${props.orderNumber} was cancelled because payment was not completed. No payment is required for this order — if you still need these items, you can place a fresh order anytime on FirstRainFarms.com!`;
+    }
+    if (isRefundedOrder) {
+      return `Hi ${props.customerName}, your First Rain Farms order ${props.orderNumber} has been refunded. Please reply if you need any help with your refund.`;
+    }
     if (props.paymentStatus === 'PENDING') {
       return `Hi ${props.customerName}, thank you for your First Rain Farms order ${props.orderNumber} (${formatInrFromPaise(props.grandTotalPaise)}). Please reply with your UPI UTR screenshot once paid so we can pack your fresh village order right away!`;
     }
@@ -333,7 +344,7 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
                 className="inline-flex h-9 items-center gap-1.5 rounded-full bg-frf-forest px-3.5 text-xs font-semibold text-frf-cream transition-colors hover:bg-frf-terracotta"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                Confirm Paid
+                {props.paymentStatus === 'EXPIRED' ? 'Recover Late Payment' : 'Confirm Paid'}
               </button>
             )}
 

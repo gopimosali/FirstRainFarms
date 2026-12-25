@@ -106,8 +106,8 @@ export function CartDrawer() {
             <>
               <p className="font-medium text-frf-forest">
                 {remainingPaise === 0
-                  ? 'You unlocked Free Eco-Safe Shipping across India!'
-                  : `Add ${formatInrFromPaise(remainingPaise)} more for Free Eco-Safe Shipping`}
+                  ? 'Qualifies for Free Delivery on most Indian PIN zones (exact fee calculated by km at checkout)'
+                  : `Add ${formatInrFromPaise(remainingPaise)} more toward Free Delivery (varies by PIN & km at checkout)`}
               </p>
               <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-frf-forest/15">
                 <div

@@ -102,6 +102,18 @@ export const releaseExpiredReservationsCron = inngest.createFunction(
           });
         }
 
+        const expiredRedemptions = await tx
+          .delete(schema.promotionRedemptions)
+          .where(eq(schema.promotionRedemptions.orderId, orderId))
+          .returning({ promotionId: schema.promotionRedemptions.promotionId });
+
+        for (const r of expiredRedemptions) {
+          await tx
+            .update(schema.promotions)
+            .set({ currentUses: sql`GREATEST(0, ${schema.promotions.currentUses} - 1)` })
+            .where(eq(schema.promotions.id, r.promotionId));
+        }
+
         await tx
           .update(schema.orders)
           .set({ paymentStatus: 'EXPIRED', fulfillmentStatus: 'CANCELLED' })

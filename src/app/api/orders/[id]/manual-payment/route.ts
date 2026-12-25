@@ -80,6 +80,13 @@ export async function POST(
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
+  if (order.fulfillmentStatus === 'CANCELLED') {
+    return NextResponse.json(
+      { error: 'This order has been cancelled and can no longer accept payment.' },
+      { status: 422 },
+    );
+  }
+
   if (order.paymentStatus !== 'PENDING') {
     return NextResponse.json(
       { error: `Order is already in status ${order.paymentStatus}.` },

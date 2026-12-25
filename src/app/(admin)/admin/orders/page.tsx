@@ -13,7 +13,7 @@ import { formatInrFromPaise } from '@/lib/tax/gst';
 
 export const dynamic = 'force-dynamic';
 
-type QueueKey = 'all' | 'pending_payment' | 'to_ship' | 'shipped' | 'delivered';
+type QueueKey = 'all' | 'pending_payment' | 'to_ship' | 'shipped' | 'delivered' | 'cancelled';
 
 const READY_TO_SHIP_STATES = new Set([
   'UNFULFILLED',
@@ -35,7 +35,8 @@ export default async function AdminOrdersPage({
     sp.queue === 'pending_payment' ||
     sp.queue === 'to_ship' ||
     sp.queue === 'shipped' ||
-    sp.queue === 'delivered'
+    sp.queue === 'delivered' ||
+    sp.queue === 'cancelled'
       ? sp.queue
       : 'all';
   const q = (sp.q ?? '').trim().toLowerCase();
@@ -82,7 +83,9 @@ export default async function AdminOrdersPage({
 
   const counts = {
     all: rows.length,
-    pending_payment: rows.filter((o) => o.paymentStatus === 'PENDING').length,
+    pending_payment: rows.filter(
+      (o) => o.paymentStatus === 'PENDING' && o.fulfillmentStatus !== 'CANCELLED',
+    ).length,
     to_ship: rows.filter(
       (o) =>
         (o.paymentStatus === 'PAID' || o.paymentStatus === 'PARTIALLY_REFUNDED') &&
@@ -90,10 +93,22 @@ export default async function AdminOrdersPage({
     ).length,
     shipped: rows.filter((o) => o.fulfillmentStatus === 'SHIPPED').length,
     delivered: rows.filter((o) => o.fulfillmentStatus === 'DELIVERED').length,
+    cancelled: rows.filter(
+      (o) =>
+        o.fulfillmentStatus === 'CANCELLED' ||
+        o.paymentStatus === 'EXPIRED' ||
+        o.paymentStatus === 'FAILED' ||
+        o.paymentStatus === 'REFUNDED',
+    ).length,
   };
 
   const filtered = rows.filter((o) => {
-    if (activeQueue === 'pending_payment' && o.paymentStatus !== 'PENDING') return false;
+    if (
+      activeQueue === 'pending_payment' &&
+      !(o.paymentStatus === 'PENDING' && o.fulfillmentStatus !== 'CANCELLED')
+    ) {
+      return false;
+    }
     if (
       activeQueue === 'to_ship' &&
       !(
@@ -105,6 +120,17 @@ export default async function AdminOrdersPage({
     }
     if (activeQueue === 'shipped' && o.fulfillmentStatus !== 'SHIPPED') return false;
     if (activeQueue === 'delivered' && o.fulfillmentStatus !== 'DELIVERED') return false;
+    if (
+      activeQueue === 'cancelled' &&
+      !(
+        o.fulfillmentStatus === 'CANCELLED' ||
+        o.paymentStatus === 'EXPIRED' ||
+        o.paymentStatus === 'FAILED' ||
+        o.paymentStatus === 'REFUNDED'
+      )
+    ) {
+      return false;
+    }
     if (countryFilter === 'IN' && o.destinationCountryCode !== 'IN') return false;
     if (countryFilter === 'EXPORT' && !o.isExport) return false;
     if (q) {
@@ -132,6 +158,7 @@ export default async function AdminOrdersPage({
     { key: 'to_ship', label: 'Ready to Ship', count: counts.to_ship },
     { key: 'shipped', label: 'Shipped', count: counts.shipped },
     { key: 'delivered', label: 'Delivered', count: counts.delivered },
+    { key: 'cancelled', label: 'Cancelled / Refunded', count: counts.cancelled },
     { key: 'all', label: 'All Orders', count: counts.all },
   ];
 
@@ -139,7 +166,7 @@ export default async function AdminOrdersPage({
     <div className="space-y-5">
       <ConsolePageHeader
         title="Sales & Orders"
-        description="Open any order to confirm UPI/bank payments, enter courier tracking, print invoices, or issue refunds."
+        description="Open any order to confirm UPI payments, enter courier tracking, print invoices, or issue refunds."
         actions={
           <>
             <Link
@@ -152,7 +179,7 @@ export default async function AdminOrdersPage({
               href="/admin/settings"
               className="inline-flex h-9 items-center rounded-lg bg-frf-forest px-3.5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
             >
-              UPI / Bank Settings
+              UPI Settings
             </Link>
           </>
         }

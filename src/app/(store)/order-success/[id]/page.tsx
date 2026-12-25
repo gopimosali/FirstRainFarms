@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { CheckCircle2, Clock, MessageCircle, QrCode } from 'lucide-react';
+import { CheckCircle2, Clock, MessageCircle, QrCode, XCircle } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { UpiQrCard } from '@/components/payments/UpiQrCard';
 import { buildWhatsAppLink } from '@/lib/settings/payment-links';
@@ -148,17 +148,40 @@ export default function OrderSuccessPage() {
     );
   }
 
-  const isPaid = order.payment_status === 'PAID';
+  const isCancelled = order.fulfillment_status === 'CANCELLED';
+  const isExpired = !isCancelled && order.payment_status === 'EXPIRED';
+  const isFailed = !isCancelled && order.payment_status === 'FAILED';
+  const isRefunded = order.payment_status === 'REFUNDED';
+  const isPaid =
+    !isCancelled &&
+    (order.payment_status === 'PAID' || order.payment_status === 'PARTIALLY_REFUNDED');
+  const isClosedUnpaid = isCancelled || isExpired || isFailed;
+  const isPendingPayment = !isCancelled && order.payment_status === 'PENDING';
   const showManualPaymentBox =
-    !isPaid && order.payment_mode === 'MANUAL_UPI' && order.manual_payment_info;
+    isPendingPayment && order.payment_mode === 'MANUAL_UPI' && Boolean(order.manual_payment_info);
   const info = order.manual_payment_info;
 
-  const whatsappUrl = info
-    ? buildWhatsAppLink(
-        info.whatsapp_number,
-        `Namaste First Rain Farms! I have paid ${formatInrFromPaise(order.amount_due_paise)} for Order ${order.order_number}.${order.manual_utr_submitted ? ` UTR/Ref: ${order.manual_utr_submitted}` : ''} Sharing screenshot here.`,
-      )
-    : null;
+  const whatsappUrl =
+    showManualPaymentBox && info
+      ? buildWhatsAppLink(
+          info.whatsapp_number,
+          `Namaste First Rain Farms! I have paid ${formatInrFromPaise(order.amount_due_paise)} for Order ${order.order_number}.${order.manual_utr_submitted ? ` UTR/Ref: ${order.manual_utr_submitted}` : ''} Sharing screenshot here.`,
+        )
+      : null;
+
+  const statusHeading = isCancelled
+    ? 'Order Cancelled'
+    : isExpired
+      ? 'Payment Window Expired'
+      : isFailed
+        ? 'Payment Failed'
+        : isRefunded
+          ? 'Order Refunded'
+          : isPaid
+            ? 'Payment Confirmed! Your Harvest Is Reserved'
+            : showManualPaymentBox
+              ? 'Order Placed — Complete UPI Payment'
+              : 'Payment Processing…';
 
   return (
     <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
@@ -166,6 +189,8 @@ export default function OrderSuccessPage() {
         <div className="flex items-center gap-3">
           {isPaid ? (
             <CheckCircle2 className="h-9 w-9 shrink-0 text-frf-sage" />
+          ) : isClosedUnpaid ? (
+            <XCircle className="h-9 w-9 shrink-0 text-rose-600" />
           ) : (
             <Clock className="h-9 w-9 shrink-0 text-frf-ochre" />
           )}
@@ -173,15 +198,41 @@ export default function OrderSuccessPage() {
             <p className="font-mono text-xs font-bold uppercase tracking-wider text-frf-terracotta">
               Order {order.order_number}
             </p>
-            <h1 className="font-heading text-2xl font-bold text-frf-forest">
-              {isPaid
-                ? 'Payment Confirmed! Your Harvest Is Reserved'
-                : showManualPaymentBox
-                  ? 'Order Placed — Complete UPI Payment'
-                  : 'Payment Processing…'}
-            </h1>
+            <h1 className="font-heading text-2xl font-bold text-frf-forest">{statusHeading}</h1>
           </div>
         </div>
+
+        {/* Cancelled / Expired / Failed Notice — never show UPI QR or payment prompt */}
+        {isClosedUnpaid && (
+          <div className="mt-5 rounded-xl border border-rose-200 bg-rose-50/80 p-4 text-sm text-rose-950">
+            <p className="font-semibold">
+              {isCancelled
+                ? 'This order has been cancelled. Payment is no longer required.'
+                : isExpired
+                  ? 'The 24-hour payment window for this order has expired.'
+                  : 'Payment could not be completed for this order.'}
+            </p>
+            <p className="mt-1.5 text-xs leading-relaxed text-rose-900/80">
+              Please do not make a UPI payment for this order. Reserved items and any First Rain
+              Wallet credit held for this order have been released. If you already transferred funds
+              by mistake, please{' '}
+              <Link href="/contact" className="font-semibold text-frf-terracotta underline">
+                contact our support desk
+              </Link>{' '}
+              with your order number and UTR.
+            </p>
+          </div>
+        )}
+
+        {isRefunded && (
+          <div className="mt-5 rounded-xl border border-frf-forest/15 bg-frf-cream/60 p-4 text-sm text-frf-forest">
+            This order has been refunded. If you have questions about your refund credit, please{' '}
+            <Link href="/contact" className="font-semibold text-frf-terracotta underline">
+              contact support
+            </Link>
+            .
+          </div>
+        )}
 
         {/* Manual UPI Dynamic QR & UTR Submission */}
         {showManualPaymentBox && info && (
@@ -282,6 +333,8 @@ export default function OrderSuccessPage() {
                         <QrCode className="h-3 w-3" />
                         {item.batch_code}
                       </Link>
+                    ) : isClosedUnpaid ? (
+                      <span className="text-frf-forest/55">Order not fulfilled</span>
                     ) : (
                       <span className="text-frf-terracotta">
                         Harvest batch will be recorded before dispatch
@@ -312,14 +365,23 @@ export default function OrderSuccessPage() {
             href="/shop"
             className="inline-flex min-h-11 items-center rounded-lg bg-frf-forest px-5 text-xs font-bold text-white hover:bg-frf-terracotta"
           >
-            Continue Shopping
+            {isClosedUnpaid ? 'Place a New Order' : 'Continue Shopping'}
           </Link>
-          <Link
-            href={`/track?order_number=${encodeURIComponent(order.order_number)}`}
-            className="inline-flex min-h-11 items-center rounded-lg border border-frf-forest/20 bg-white px-5 text-xs font-bold text-frf-forest hover:border-frf-terracotta"
-          >
-            Track Order Status
-          </Link>
+          {isClosedUnpaid ? (
+            <Link
+              href="/contact"
+              className="inline-flex min-h-11 items-center rounded-lg border border-frf-forest/20 bg-white px-5 text-xs font-bold text-frf-forest hover:border-frf-terracotta"
+            >
+              Contact Support
+            </Link>
+          ) : (
+            <Link
+              href={`/track?order_number=${encodeURIComponent(order.order_number)}`}
+              className="inline-flex min-h-11 items-center rounded-lg border border-frf-forest/20 bg-white px-5 text-xs font-bold text-frf-forest hover:border-frf-terracotta"
+            >
+              Track Order Status
+            </Link>
+          )}
         </div>
       </div>
     </div>

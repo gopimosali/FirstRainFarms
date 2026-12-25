@@ -26,18 +26,39 @@ export async function advanceVendorOrderStatusAction(formData: FormData) {
       next_status: formData.get('next_status'),
     },
     handler: async ({ tx, input, vendorId }) => {
-      const updated = await tx
-        .update(schema.vendorOrders)
-        .set({ fulfillmentStatus: input.next_status })
+      await tx.execute(
+        sql`SELECT id FROM public.vendor_orders WHERE id = ${input.vendor_order_id} AND vendor_id = ${vendorId!} FOR UPDATE`,
+      );
+      const [vo] = await tx
+        .select({
+          id: schema.vendorOrders.id,
+          orderId: schema.vendorOrders.orderId,
+          paymentStatus: schema.vendorOrders.paymentStatus,
+          fulfillmentStatus: schema.vendorOrders.fulfillmentStatus,
+        })
+        .from(schema.vendorOrders)
         .where(
           and(
             eq(schema.vendorOrders.id, input.vendor_order_id),
             eq(schema.vendorOrders.vendorId, vendorId!),
           ),
         )
-        .returning({ id: schema.vendorOrders.id });
+        .limit(1);
 
-      if (updated.length === 0) throw new Error('VENDOR_ORDER_NOT_FOUND');
+      if (!vo) throw new Error('VENDOR_ORDER_NOT_FOUND');
+
+      if (vo.paymentStatus !== 'PAID' && vo.paymentStatus !== 'PARTIALLY_REFUNDED') {
+        throw new Error(
+          `UNPAID_VENDOR_ORDER: Cannot pack or dispatch an order in ${vo.paymentStatus} payment state.`,
+        );
+      }
+
+      const allowedFrom = new Set(['UNFULFILLED', 'BATCHED_FOR_EXPORT', 'PACKING']);
+      if (!allowedFrom.has(vo.fulfillmentStatus)) {
+        throw new Error(
+          `INVALID_FULFILLMENT_TRANSITION: Order is already ${vo.fulfillmentStatus} and cannot move to ${input.next_status}.`,
+        );
+      }
 
       const unharvestedMadeToOrder = await tx
         .select({ id: schema.orderItems.id })
@@ -51,8 +72,20 @@ export async function advanceVendorOrderStatusAction(formData: FormData) {
         )
         .limit(1);
       if (unharvestedMadeToOrder.length > 0) {
-        throw new Error('MTO_BATCH_REQUIRED: Record the actual harvest batch before packing or dispatch.');
+        throw new Error(
+          'MTO_BATCH_REQUIRED: Record the actual harvest batch before packing or dispatch.',
+        );
       }
+
+      await tx
+        .update(schema.vendorOrders)
+        .set({ fulfillmentStatus: input.next_status })
+        .where(
+          and(
+            eq(schema.vendorOrders.id, input.vendor_order_id),
+            eq(schema.vendorOrders.vendorId, vendorId!),
+          ),
+        );
 
       return {
         data: { id: input.vendor_order_id, status: input.next_status },
@@ -60,6 +93,7 @@ export async function advanceVendorOrderStatusAction(formData: FormData) {
           action: 'VENDOR_ORDER_STATUS_UPDATED',
           entityType: 'VENDOR_ORDER',
           entityId: input.vendor_order_id,
+          before: { fulfillment_status: vo.fulfillmentStatus },
           after: { fulfillment_status: input.next_status, vendor_id: vendorId },
         },
       };

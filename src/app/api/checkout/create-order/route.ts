@@ -59,20 +59,21 @@ export async function POST(request: Request) {
     return res;
   } catch (err) {
     const message = err instanceof Error ? err.message : 'CHECKOUT_FAILED';
-    const status =
-      message.startsWith('OUT_OF_STOCK') ||
-      message.startsWith('CONCURRENT_OUT_OF_STOCK') ||
-      message.startsWith('INVALID_') ||
-      message.startsWith('COUPON_') ||
-      message.startsWith('EXPORT_') ||
-      message.startsWith('PINCODE_') ||
-      message.startsWith('LOCAL_FRESH_') ||
-      message.startsWith('PRODUCT_UNAVAILABLE') ||
-      message.startsWith('MTO_') ||
-      message.startsWith('CONCURRENT_MTO_') ||
-      message.startsWith('UNSUPPORTED_EXPORT_COUNTRY') ||
-      message.startsWith('NO_OPEN_WEEKLY_EXPORT_BATCH') ||
-      message.startsWith('AUTH_REQUIRED_')
+    const status = message.startsWith('ORDER_IDEMPOTENCY_CLOSED')
+      ? 409
+      : message.startsWith('OUT_OF_STOCK') ||
+          message.startsWith('CONCURRENT_OUT_OF_STOCK') ||
+          message.startsWith('INVALID_') ||
+          message.startsWith('COUPON_') ||
+          message.startsWith('EXPORT_') ||
+          message.startsWith('PINCODE_') ||
+          message.startsWith('LOCAL_FRESH_') ||
+          message.startsWith('PRODUCT_UNAVAILABLE') ||
+          message.startsWith('MTO_') ||
+          message.startsWith('CONCURRENT_MTO_') ||
+          message.startsWith('UNSUPPORTED_EXPORT_COUNTRY') ||
+          message.startsWith('NO_OPEN_WEEKLY_EXPORT_BATCH') ||
+          message.startsWith('AUTH_REQUIRED_')
         ? 422
         : 500;
     return NextResponse.json({ error: message }, { status });

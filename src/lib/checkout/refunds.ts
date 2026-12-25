@@ -98,6 +98,7 @@ export async function issueOrderRefund(rawInput: unknown): Promise<ActionResult<
             razorpay_amount_paise: existing.razorpayAmountPaise,
             wallet_amount_paise: existing.walletAmountPaise,
             razorpay_payment_id: null as string | null,
+            is_manual_order: false,
             razorpay_refund_id: existing.razorpayRefundId,
             requested_refund_paise: existing.razorpayAmountPaise + existing.walletAmountPaise,
             reason: existing.reason,
@@ -138,7 +139,12 @@ export async function issueOrderRefund(rawInput: unknown): Promise<ActionResult<
         alreadyRefundedWalletPaise: alreadyWallet,
       });
 
-      if (waterfall.razorpayRefundPaise > 0 && !order.razorpayPaymentId) {
+      const isManualOrder =
+        Boolean(order.razorpayPaymentId?.startsWith('MANUAL:')) ||
+        order.paymentMethod === 'MANUAL_UPI' ||
+        order.paymentMethod === 'MANUAL_BANK';
+
+      if (!isManualOrder && waterfall.razorpayRefundPaise > 0 && !order.razorpayPaymentId) {
         throw new Error('MISSING_RAZORPAY_PAYMENT_ID');
       }
 
@@ -166,6 +172,7 @@ export async function issueOrderRefund(rawInput: unknown): Promise<ActionResult<
           razorpay_amount_paise: waterfall.razorpayRefundPaise,
           wallet_amount_paise: waterfall.walletRefundPaise,
           razorpay_payment_id: order.razorpayPaymentId,
+          is_manual_order: isManualOrder,
           razorpay_refund_id: null as string | null,
           requested_refund_paise: input.requested_refund_paise,
           reason: input.reason,
@@ -207,26 +214,31 @@ export async function issueOrderRefund(rawInput: unknown): Promise<ActionResult<
   const db = getDb();
 
   // PHASE 2: Call Razorpay Refund API strictly OUTSIDE the database transaction
+  // Manual UPI orders record an internal manual refund reference without calling Razorpay HTTP API
   let razorpayRefundId: string | null = null;
   if (phase1.data.razorpay_amount_paise > 0) {
-    try {
-      razorpayRefundId = await callRazorpayRefundOutsideTx({
-        razorpayPaymentId: phase1.data.razorpay_payment_id!,
-        amountPaise: phase1.data.razorpay_amount_paise,
-        notes: { refund_id: phase1.data.refund_id, order_id: phase1.data.order_id },
-      });
-    } catch (err) {
-      // Safe rollback: only mark the INITIATED refund row FAILED; order/wallet/credit-note were never mutated
-      await db
-        .update(schema.refunds)
-        .set({ status: 'FAILED' })
-        .where(eq(schema.refunds.id, phase1.data.refund_id));
+    if (phase1.data.is_manual_order) {
+      razorpayRefundId = `MANUAL_REFUND:${phase1.data.refund_id.slice(0, 8).toUpperCase()}`;
+    } else {
+      try {
+        razorpayRefundId = await callRazorpayRefundOutsideTx({
+          razorpayPaymentId: phase1.data.razorpay_payment_id!,
+          amountPaise: phase1.data.razorpay_amount_paise,
+          notes: { refund_id: phase1.data.refund_id, order_id: phase1.data.order_id },
+        });
+      } catch (err) {
+        // Safe rollback: only mark the INITIATED refund row FAILED; order/wallet/credit-note were never mutated
+        await db
+          .update(schema.refunds)
+          .set({ status: 'FAILED' })
+          .where(eq(schema.refunds.id, phase1.data.refund_id));
 
-      return {
-        ok: false,
-        code: 'RAZORPAY_REFUND_FAILED',
-        error: err instanceof Error ? err.message : 'Razorpay refund API call failed',
-      };
+        return {
+          ok: false,
+          code: 'RAZORPAY_REFUND_FAILED',
+          error: err instanceof Error ? err.message : 'Razorpay refund API call failed',
+        };
+      }
     }
   }
 
@@ -303,14 +315,31 @@ export async function issueOrderRefund(rawInput: unknown): Promise<ActionResult<
     const nextRefundedTotal = order.refundedTotalPaise + phase1.data.requested_refund_paise;
     const nextPayStatus =
       nextRefundedTotal >= order.grandTotalPaise ? 'REFUNDED' : 'PARTIALLY_REFUNDED';
+    const preDispatchStates = new Set([
+      'UNFULFILLED',
+      'BATCHED_FOR_EXPORT',
+      'PACKING',
+      'READY_TO_SHIP',
+    ]);
+    const shouldCancelUnshipped =
+      nextPayStatus === 'REFUNDED' && preDispatchStates.has(order.fulfillmentStatus);
 
     await tx
       .update(schema.orders)
       .set({
         refundedTotalPaise: nextRefundedTotal,
         paymentStatus: nextPayStatus,
+        ...(shouldCancelUnshipped ? { fulfillmentStatus: 'CANCELLED' } : {}),
       })
       .where(eq(schema.orders.id, order.id));
+
+    await tx
+      .update(schema.vendorOrders)
+      .set({
+        paymentStatus: nextPayStatus,
+        ...(shouldCancelUnshipped ? { fulfillmentStatus: 'CANCELLED' } : {}),
+      })
+      .where(eq(schema.vendorOrders.orderId, order.id));
 
     if (nextPayStatus === 'REFUNDED') {
       const unharvestedItems = await tx

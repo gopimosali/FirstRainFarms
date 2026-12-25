@@ -34,9 +34,11 @@ export default function CheckoutPage() {
   const [pincode, setPincode] = useState(delivery_pincode ?? '');
   const [couponCode, setCouponCode] = useState('');
   const [quote, setQuote] = useState<{
+    for_key: string;
     shipping_fee_paise: number;
     subtotal_paise: number;
     billable_weight_grams: number;
+    free_shipping_threshold_paise?: number | null;
     carrier_label?: string | null;
     distance_km?: number | null;
     error?: string;
@@ -45,6 +47,11 @@ export default function CheckoutPage() {
   const lastAutoFilledPinRef = useRef<string | null>(null);
 
   const isExport = destination_country_code !== 'IN';
+  const normalizedDomesticPin = !isExport && /^\d{6}$/.test(pincode.trim()) ? pincode.trim() : '';
+  const currentQuoteKey = `${destination_country_code}|${normalizedDomesticPin}`;
+  const activeQuote = quote?.for_key === currentQuoteKey ? quote : null;
+  const domesticPinIncomplete = !isExport && !normalizedDomesticPin;
+
   const subtotalPaise = useMemo(
     () => items.reduce((sum, i) => sum + i.unit_price_paise * i.quantity, 0),
     [items],
@@ -62,7 +69,7 @@ export default function CheckoutPage() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         destination_country_code,
-        pincode: !isExport && /^\d{6}$/.test(pincode) ? pincode : undefined,
+        pincode: normalizedDomesticPin || undefined,
         items: items.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity })),
       }),
       signal: ctrl.signal,
@@ -71,29 +78,35 @@ export default function CheckoutPage() {
       .then((data) => {
         if (data.serviceable) {
           setQuote({
+            for_key: currentQuoteKey,
             shipping_fee_paise: data.shipping_fee_paise,
             subtotal_paise: data.subtotal_paise,
             billable_weight_grams: data.billable_weight_grams,
+            free_shipping_threshold_paise:
+              typeof data.free_shipping_threshold_paise === 'number'
+                ? data.free_shipping_threshold_paise
+                : null,
             carrier_label: data.carrier_label ?? null,
             distance_km: typeof data.distance_km === 'number' ? data.distance_km : null,
           });
-          if (data.pincode_info && pincode && lastAutoFilledPinRef.current !== pincode) {
-            lastAutoFilledPinRef.current = pincode;
+          if (data.pincode_info && normalizedDomesticPin && lastAutoFilledPinRef.current !== normalizedDomesticPin) {
+            lastAutoFilledPinRef.current = normalizedDomesticPin;
             setCity(data.pincode_info.city);
             setStateName(data.pincode_info.state);
           }
         } else {
           setQuote({
+            for_key: currentQuoteKey,
             shipping_fee_paise: 0,
             subtotal_paise: subtotalPaise,
             billable_weight_grams: 0,
-            error: data.error,
+            error: data.error ?? 'Delivery is not available for this location.',
           });
         }
       })
       .catch(() => {});
     return () => ctrl.abort();
-  }, [items, destination_country_code, pincode, isExport, subtotalPaise]);
+  }, [items, destination_country_code, normalizedDomesticPin, currentQuoteKey, subtotalPaise]);
 
   async function loadRazorpayScript(): Promise<boolean> {
     if (window.Razorpay) return true;
@@ -152,6 +165,10 @@ export default function CheckoutPage() {
       };
 
       if (!res.ok || !data.order_id) {
+        // Refresh idempotency key on closed/server failures so retries don't collide with a FAILED order
+        if (res.status === 409 || res.status >= 500) {
+          resetCheckout();
+        }
         setError(data.error ?? 'Unable to create order. Please review your details.');
         return;
       }
@@ -224,8 +241,11 @@ export default function CheckoutPage() {
     );
   }
 
-  const shippingFee = quote?.shipping_fee_paise ?? 0;
+  const shippingFee = activeQuote?.shipping_fee_paise ?? 0;
   const estTotal = subtotalPaise + shippingFee;
+  const freeAboveForPin = activeQuote?.free_shipping_threshold_paise ?? null;
+  const quotePendingOrBlocked =
+    !activeQuote || Boolean(activeQuote.error) || domesticPinIncomplete;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
@@ -354,7 +374,15 @@ export default function CheckoutPage() {
                 className="h-11 rounded-xl border border-frf-forest/20 bg-white px-3.5 text-sm text-frf-forest focus:border-frf-terracotta focus:outline-none"
               />
             </div>
-            {quote?.error && <p className="text-xs font-medium text-frf-terracotta">{quote.error}</p>}
+            {activeQuote?.error && (
+              <p className="text-xs font-medium text-frf-terracotta">{activeQuote.error}</p>
+            )}
+            {domesticPinIncomplete && (
+              <p className="text-xs text-frf-forest/65">
+                Enter your 6-digit Indian PIN code to verify delivery and calculate exact km-based
+                shipping.
+              </p>
+            )}
           </div>
 
           {/* Coupon */}
@@ -410,15 +438,33 @@ export default function CheckoutPage() {
                   Shipping (
                   {isExport
                     ? 'Weekly Friday Air'
-                    : quote?.carrier_label
-                      ? `${quote.carrier_label}${quote.distance_km != null ? ` · ${quote.distance_km} km` : ''}`
-                      : 'Eco-Safe'}
+                    : activeQuote?.carrier_label
+                      ? `${activeQuote.carrier_label}${activeQuote.distance_km != null ? ` · ${activeQuote.distance_km} km` : ''}`
+                      : domesticPinIncomplete
+                        ? 'Enter 6-digit PIN'
+                        : 'Calculating…'}
                   )
                 </span>
                 <span className="font-semibold tabular-nums">
-                  {shippingFee === 0 ? 'Free' : formatInrFromPaise(shippingFee)}
+                  {domesticPinIncomplete
+                    ? '—'
+                    : !activeQuote
+                      ? '…'
+                      : shippingFee === 0
+                        ? 'Free'
+                        : formatInrFromPaise(shippingFee)}
                 </span>
               </div>
+              {!isExport &&
+                !domesticPinIncomplete &&
+                shippingFee > 0 &&
+                freeAboveForPin != null &&
+                freeAboveForPin > subtotalPaise && (
+                  <p className="text-[11px] text-frf-terracotta">
+                    Add {formatInrFromPaise(freeAboveForPin - subtotalPaise)} more for free delivery
+                    to {normalizedDomesticPin}.
+                  </p>
+                )}
               <div className="flex justify-between border-t border-frf-forest/10 pt-3 text-base font-bold text-frf-forest">
                 <span>Total (Server-Verified)</span>
                 <span className="font-heading text-xl tabular-nums">
@@ -429,7 +475,7 @@ export default function CheckoutPage() {
 
             <button
               type="submit"
-              disabled={isSubmitting || Boolean(quote?.error)}
+              disabled={isSubmitting || quotePendingOrBlocked}
               className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-frf-forest px-6 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/35"
             >
               <Lock className="h-4 w-4" />

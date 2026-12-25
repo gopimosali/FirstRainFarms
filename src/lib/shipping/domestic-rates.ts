@@ -23,7 +23,28 @@ export type DistanceSlab = z.infer<typeof distanceSlabSchema>;
 const slabListSchema = z
   .array(distanceSlabSchema)
   .min(1, 'At least one distance slab is required')
-  .max(20, 'Maximum 20 distance slabs per mode');
+  .max(20, 'Maximum 20 distance slabs per mode')
+  .superRefine((slabs, ctx) => {
+    const sorted = [...slabs].sort((a, b) => a.min_km - b.min_km);
+    for (let i = 1; i < sorted.length; i++) {
+      const prev = sorted[i - 1]!;
+      const curr = sorted[i]!;
+      if (prev.max_km === null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Open-ended slab "${prev.label}" (${prev.min_km}+ km) must be the final slab.`,
+        });
+        return;
+      }
+      if (curr.min_km < prev.max_km) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Distance slabs "${prev.label}" and "${curr.label}" overlap (${prev.min_km}–${prev.max_km} km vs ${curr.min_km} km).`,
+        });
+        return;
+      }
+    }
+  });
 
 export const domesticShippingRulesSchema = z.object({
   default_origin_pincode: z
@@ -172,10 +193,13 @@ export function selectDistanceSlab(slabs: DistanceSlab[], distanceKm: number): D
     }
   }
 
-  // If distance is below the smallest min_km, pick first slab; if above all finite max_km, pick highest slab
-  if (distanceKm < sorted[0]!.min_km) {
-    return sorted[0]!;
+  // If distance falls in a gap between slabs (or below the lowest min_km), pick the next slab above
+  const nextAbove = sorted.find((slab) => slab.min_km > distanceKm);
+  if (nextAbove) {
+    return nextAbove;
   }
+
+  // Only when distance exceeds all finite max_km slabs, fall back to the highest slab
   return sorted[sorted.length - 1]!;
 }
 

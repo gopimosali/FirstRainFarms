@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getDb, schema } from '@/lib/db';
-import { getRedisClient } from '@/lib/security/rate-limit';
+import { checkSlidingLimit, getRedisClient } from '@/lib/security/rate-limit';
 import { getDomesticShippingRules } from '@/lib/settings/storefront-settings';
 import {
   computeEstimatedRoadKm,
@@ -16,6 +16,24 @@ export const dynamic = 'force-dynamic';
 const pincodeSchema = z.string().regex(/^\d{6}$/, 'Enter a valid 6-digit Indian PIN code');
 
 export async function GET(request: Request) {
+  const ip =
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
+    request.headers.get('x-real-ip') ??
+    'unknown';
+  const rl = await checkSlidingLimit({
+    prefix: 'shipping:pincode',
+    identifier: ip,
+    requests: 60,
+    window: '1 m',
+    failOpen: true,
+  });
+  if (!rl.allowed) {
+    return NextResponse.json(
+      { serviceable: false, error: 'Too many PIN checks. Please try again in a moment.' },
+      { status: 429 },
+    );
+  }
+
   const { searchParams } = new URL(request.url);
   const parsed = pincodeSchema.safeParse(searchParams.get('pincode')?.trim() ?? '');
   if (!parsed.success) {

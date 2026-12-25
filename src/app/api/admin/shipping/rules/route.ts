@@ -3,6 +3,7 @@ import { revalidatePath, revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import { requirePermission } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
+import { getRedisClient } from '@/lib/security/rate-limit';
 import { getDomesticShippingRulesUncached } from '@/lib/settings/storefront-settings';
 import {
   DOMESTIC_SHIPPING_RULES_KEY,
@@ -82,6 +83,17 @@ export async function PUT(request: Request) {
       afterJson: normalized as unknown as Record<string, unknown>,
     });
   });
+
+  // Invalidate cached per-PIN distance responses in Redis so new hub origin / road factor applies immediately
+  const redis = getRedisClient();
+  if (redis) {
+    const activePins = await db
+      .select({ pincode: schema.serviceablePincodes.pincode })
+      .from(schema.serviceablePincodes);
+    if (activePins.length > 0) {
+      await Promise.allSettled(activePins.map((row) => redis.del(`frf:pin:${row.pincode}`)));
+    }
+  }
 
   revalidateTag('storefront-settings', 'max');
   revalidatePath('/admin/shipping');

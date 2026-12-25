@@ -138,16 +138,17 @@ export function RadiusZoneMap({
       const fillColor = isSelected
         ? '#A65A38'
         : pt.isActive
-          ? '#1E3F32'
+          ? pt.dispatchMode === 'SHIPROCKET'
+            ? '#C98A4B'
+            : '#1E3F32'
           : pt.withinPrimaryRadius
             ? '#6E8473'
             : '#A8A29E';
 
       const primaryPlace = pt.places.split(', ')[0] || pt.city;
+      const modeLabel = pt.dispatchMode === 'SHIPROCKET' ? 'Shiprocket' : 'Manual (Farmer/Rider)';
       const statusBadge = pt.isActive
-        ? pt.localFreshOk
-          ? 'Active · Local Fresh'
-          : 'Active · Standard'
+        ? `Active · ${modeLabel}${pt.localFreshOk ? ' · Fresh' : ''}`
         : isSelected
           ? 'Selected to enable'
           : 'Not enabled';
@@ -197,7 +198,11 @@ export function RadiusZoneMap({
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full bg-frf-forest" />
-            Already Active
+            Active · Manual
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="h-2.5 w-2.5 rounded-full bg-frf-ochre" />
+            Active · Shiprocket
           </span>
           <span className="inline-flex items-center gap-1.5">
             <span className="h-2.5 w-2.5 rounded-full bg-stone-400" />
