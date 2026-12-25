@@ -95,10 +95,6 @@ export async function GET(
             amountPaise: order.amountDuePaise,
             orderNumber: order.orderNumber,
           }),
-          bank_account_name: settings.bank_account_name,
-          bank_account_number: settings.bank_account_number,
-          bank_ifsc: settings.bank_ifsc,
-          bank_name: settings.bank_name,
           whatsapp_number: settings.whatsapp_number,
           payment_note: settings.payment_note,
         }

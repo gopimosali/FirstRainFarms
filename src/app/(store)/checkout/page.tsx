@@ -152,7 +152,7 @@ export default function CheckoutPage() {
         return;
       }
 
-      // 100% wallet paid OR Manual UPI / Bank Transfer mode -> redirect straight to order payment/confirmation page
+      // 100% wallet paid OR Manual UPI mode -> redirect straight to order payment/confirmation page
       if (
         data.payment_status === 'PAID' ||
         (data.amount_due_paise ?? 0) === 0 ||
@@ -423,12 +423,12 @@ export default function CheckoutPage() {
               className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-frf-forest px-6 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/35"
             >
               <Lock className="h-4 w-4" />
-              {isSubmitting ? 'Reserving Fresh Batches…' : 'Place Prepaid Order (UPI / Bank)'}
+              {isSubmitting ? 'Reserving Fresh Batches…' : 'Place Prepaid Order (UPI)'}
             </button>
 
             <p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-frf-forest/65">
               <ShieldCheck className="h-3.5 w-3.5 text-frf-sage" />
-              UPI · Bank Transfer · Seller of Record: First Rain Farms
+              Dynamic UPI QR · Any UPI App · Seller of Record: First Rain Farms
             </p>
           </div>
         </div>

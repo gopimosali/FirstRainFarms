@@ -22,7 +22,7 @@ const confirmManualPaymentSchema = z.object({
   utr_reference: z
     .string()
     .trim()
-    .min(4, 'Enter the UPI UTR or bank transaction reference')
+    .min(4, 'Enter the UPI UTR transaction reference')
     .max(60)
     .regex(/^[A-Za-z0-9._-]+$/, 'Reference should contain only letters, numbers, dots, or hyphens'),
   payment_channel: z.enum(['MANUAL_UPI', 'MANUAL_BANK']).default('MANUAL_UPI'),

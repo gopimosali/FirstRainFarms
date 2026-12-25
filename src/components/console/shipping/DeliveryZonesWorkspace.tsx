@@ -68,8 +68,12 @@ export function DeliveryZonesWorkspace({
   const [tab, setTab] = useState<'radius' | 'active'>('radius');
   const [activePincodes, setActivePincodes] = useState<ActivePincodeRow[]>(initialPincodes);
 
+  const initialPinCandidate =
+    vendorHubs[0]?.pickupPincode || initialPincodes[0]?.pincode || '500081';
+  const defaultPin = /^\d{6}$/.test(initialPinCandidate) ? initialPinCandidate : '';
+
   // Radius finder state
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchQuery, setSearchQuery] = useState(defaultPin);
   const [suggestions, setSuggestions] = useState<SuggestionItem[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [radiusKm, setRadiusKm] = useState<number>(10);
@@ -84,7 +88,7 @@ export function DeliveryZonesWorkspace({
   const [localFreshFlag, setLocalFreshFlag] = useState(true);
   const [showBufferRows, setShowBufferRows] = useState(false);
 
-  const [loadingRadius, setLoadingRadius] = useState(false);
+  const [loadingRadius, setLoadingRadius] = useState(Boolean(defaultPin));
   const [saving, setSaving] = useState(false);
   const [statusMessage, setStatusMessage] = useState<{
     type: 'success' | 'error';
@@ -154,19 +158,45 @@ export function DeliveryZonesWorkspace({
 
   // Auto-load initial radius around first vendor hub or Hyderabad (500081)
   useEffect(() => {
-    const defaultPin = vendorHubs[0]?.pickupPincode || initialPincodes[0]?.pincode || '500081';
-    if (/^\d{6}$/.test(defaultPin)) {
-      setSearchQuery(defaultPin);
-      void runRadiusSearch({ pincode: defaultPin, radiusKm: 10 });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    if (!defaultPin) return;
+    const ctrl = new AbortController();
+    const qs = new URLSearchParams({
+      radius_km: '10',
+      buffer_km: '5',
+      pincode: defaultPin,
+    });
+
+    void fetch(`/api/admin/shipping/radius?${qs.toString()}`, { signal: ctrl.signal })
+      .then(async (res) => {
+        const data = await res.json();
+        if (ctrl.signal.aborted) return;
+        if (!res.ok) {
+          setStatusMessage({ type: 'error', text: data.error ?? 'Failed to search PIN codes.' });
+          return;
+        }
+        const foundMatches = (data.matches ?? []) as RadiusMapPoint[];
+        setCenter(data.center);
+        setMatches(foundMatches);
+        setSelectedPins(
+          new Set(foundMatches.filter((m) => m.withinPrimaryRadius).map((m) => m.pincode)),
+        );
+      })
+      .catch(() => {
+        if (!ctrl.signal.aborted) {
+          setStatusMessage({ type: 'error', text: 'Network error searching PIN codes.' });
+        }
+      })
+      .finally(() => {
+        if (!ctrl.signal.aborted) setLoadingRadius(false);
+      });
+
+    return () => ctrl.abort();
+  }, [defaultPin]);
 
   // Live autocomplete suggestions when typing in search box
   useEffect(() => {
     const q = searchQuery.trim();
     if (q.length < 2) {
-      setSuggestions([]);
       return;
     }
 
@@ -206,6 +236,8 @@ export function DeliveryZonesWorkspace({
     }
   }
 
+  const visibleSuggestions = searchQuery.trim().length < 2 ? [] : suggestions;
+
   function handleSearchSubmit(e: React.FormEvent) {
     e.preventDefault();
     setShowSuggestions(false);
@@ -214,8 +246,8 @@ export function DeliveryZonesWorkspace({
       void runRadiusSearch({ pincode: cleaned, radiusKm });
       return;
     }
-    if (suggestions.length > 0) {
-      const top = suggestions[0]!;
+    if (visibleSuggestions.length > 0) {
+      const top = visibleSuggestions[0]!;
       setSearchQuery(top.pincode);
       void runRadiusSearch({ pincode: top.pincode, radiusKm });
     } else {
@@ -545,9 +577,9 @@ export function DeliveryZonesWorkspace({
                   </button>
                 </div>
 
-                {showSuggestions && suggestions.length > 0 && (
+                {showSuggestions && visibleSuggestions.length > 0 && (
                   <ul className="absolute left-0 right-12 top-full z-30 mt-1 max-h-60 overflow-y-auto rounded-xl border border-stone-200 bg-white py-1 shadow-lg">
-                    {suggestions.map((item) => (
+                    {visibleSuggestions.map((item) => (
                       <li key={item.pincode}>
                         <button
                           type="button"

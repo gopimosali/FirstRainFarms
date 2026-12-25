@@ -33,6 +33,8 @@ import { serializeJsonLd, stripMarkdownToPlainText } from '@/lib/security/safe-j
 import {
   buildUpiDeepLink,
   buildWhatsAppLink,
+  isPlaceholderUpiId,
+  parseRupeesToPaise,
   paymentSupportSettingsSchema,
 } from '@/lib/settings/storefront-settings';
 import { verifyFileMagicBytes } from '@/lib/storage/r2';
@@ -220,7 +222,7 @@ describe('Principal Security Review Regression Suite', () => {
       expect(isLineEligibleForPromotionScope(line, 'VENDOR', ['v2'])).toBe(false);
     });
 
-    it('builds valid UPI deep links, WhatsApp links, and validates manual payment settings', () => {
+    it('builds valid dynamic UPI deep links (exact, custom, open amount), parses rupees to paise, and validates UPI settings', () => {
       const upiUrl = buildUpiDeepLink({
         upiId: 'firstrainfarms@okhdfcbank',
         payeeName: 'First Rain Farms',
@@ -229,20 +231,66 @@ describe('Principal Security Review Regression Suite', () => {
       });
       expect(upiUrl.startsWith('upi://pay?')).toBe(true);
       expect(upiUrl).toContain('pa=firstrainfarms%40okhdfcbank');
+      expect(upiUrl).toContain('pn=First%20Rain%20Farms');
       expect(upiUrl).toContain('am=1299.00');
       expect(upiUrl).toContain('cu=INR');
+      expect(upiUrl).toContain('tn=First%20Rain%20Farms%20FRF-2026-000104');
+
+      // Custom amount + custom note
+      const customUpiUrl = buildUpiDeepLink({
+        upiId: 'firstrainfarms@okhdfcbank',
+        payeeName: 'First Rain Farms',
+        amountPaise: 49950,
+        note: 'Diwali Gift Box',
+      });
+      expect(customUpiUrl).toContain('am=499.50');
+      expect(customUpiUrl).toContain('tn=Diwali%20Gift%20Box');
+
+      // Open amount omits am=
+      const openAmountUrl = buildUpiDeepLink({
+        upiId: 'firstrainfarms@okhdfcbank',
+        payeeName: 'First Rain Farms',
+        amountPaise: null,
+      });
+      expect(openAmountUrl).not.toContain('am=');
+      expect(openAmountUrl).toContain('cu=INR');
+
+      // Integer paise parser (no float drift)
+      expect(parseRupeesToPaise('499')).toBe(49900);
+      expect(parseRupeesToPaise('1,250.50')).toBe(125050);
+      expect(parseRupeesToPaise('₹ 19.99')).toBe(1999);
+      expect(parseRupeesToPaise('0')).toBeNull();
+      expect(parseRupeesToPaise('-10')).toBeNull();
+      expect(parseRupeesToPaise('12.345')).toBeNull();
+      expect(parseRupeesToPaise('')).toBeNull();
+
+      expect(isPlaceholderUpiId('firstrainfarms@upi')).toBe(true);
+      expect(isPlaceholderUpiId('firstrainfarms@okhdfcbank')).toBe(false);
 
       const waUrl = buildWhatsAppLink('9876543210', 'Order FRF-2026-000104 paid');
       expect(waUrl).toBe('https://wa.me/919876543210?text=Order%20FRF-2026-000104%20paid');
 
+      // Validates real UPI IDs without requiring legacy bank fields, and strips legacy bank keys
       const parsed = paymentSupportSettingsSchema.safeParse({
         upi_id: 'firstrainfarms@okhdfcbank',
         upi_payee_name: 'First Rain Farms',
-        bank_account_name: 'First Rain Farms',
+        bank_account_name: 'Legacy Bank Field',
         whatsapp_number: '+919876543210',
         support_email: 'care@firstrainfarms.com',
       });
       expect(parsed.success).toBe(true);
+      if (parsed.success) {
+        expect('bank_account_name' in parsed.data).toBe(false);
+      }
+
+      // Rejects malformed UPI IDs missing @handle
+      const invalidUpi = paymentSupportSettingsSchema.safeParse({
+        upi_id: 'not-a-upi-id',
+        upi_payee_name: 'First Rain Farms',
+        whatsapp_number: '+919876543210',
+        support_email: 'care@firstrainfarms.com',
+      });
+      expect(invalidUpi.success).toBe(false);
     });
 
     it('filters Admin & Staff console navigation strictly by granted permissions', () => {

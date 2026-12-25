@@ -55,13 +55,17 @@ export const DEFAULT_ANNOUNCEMENT_BAR_SETTINGS: AnnouncementBarSettings = {
   link_url: '',
 };
 
+export const UPI_ID_REGEX = /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z][a-zA-Z0-9.-]{1,31}$/;
+export const MAX_UPI_AMOUNT_PAISE = 10_000_000; // ₹1,00,000 standard NPCI UPI per-txn limit
+
 export const paymentSupportSettingsSchema = z.object({
-  upi_id: z.string().trim().min(3).max(100),
-  upi_payee_name: z.string().trim().min(2).max(120),
-  bank_account_name: z.string().trim().min(2).max(150),
-  bank_account_number: z.string().trim().max(40).default(''),
-  bank_ifsc: z.string().trim().max(20).default(''),
-  bank_name: z.string().trim().max(100).default(''),
+  upi_id: z
+    .string()
+    .trim()
+    .min(3, 'Enter a valid UPI ID (e.g. firstrainfarms@okhdfcbank)')
+    .max(100, 'UPI ID must be 100 characters or fewer')
+    .regex(UPI_ID_REGEX, 'Enter a valid UPI ID (e.g. firstrainfarms@okhdfcbank)'),
+  upi_payee_name: z.string().trim().min(2, 'UPI payee name is required').max(120),
   whatsapp_number: z.string().trim().min(10).max(20),
   support_email: z.string().trim().email(),
   payment_note: z.string().trim().max(250).default('Include your Order Number in the UPI remarks.'),
@@ -72,30 +76,67 @@ export type PaymentSupportSettings = z.infer<typeof paymentSupportSettingsSchema
 export const DEFAULT_PAYMENT_SUPPORT_SETTINGS: PaymentSupportSettings = {
   upi_id: 'firstrainfarms@upi',
   upi_payee_name: 'First Rain Farms',
-  bank_account_name: 'First Rain Farms',
-  bank_account_number: 'Configure in /admin/settings',
-  bank_ifsc: 'Configure in /admin/settings',
-  bank_name: 'Configure in /admin/settings',
   whatsapp_number: '+919000000000',
   support_email: 'care@firstrainfarms.com',
-  payment_note: 'Mention your Order Number (e.g. FRF-2026-000104) in the UPI / bank remark.',
+  payment_note: 'Mention your Order Number (e.g. FRF-2026-000104) in the UPI remark.',
 };
+
+export function isPlaceholderUpiId(upiId: string): boolean {
+  return upiId.trim().toLowerCase() === DEFAULT_PAYMENT_SUPPORT_SETTINGS.upi_id.toLowerCase();
+}
+
+/**
+ * Parses a rupee string (e.g. "499", "1,250.50", "₹ 299.5") into exact integer paise
+ * without floating-point drift. Returns null if empty or invalid.
+ */
+export function parseRupeesToPaise(raw: string): number | null {
+  const cleaned = raw.replace(/[₹,\s]/g, '').trim();
+  if (!cleaned) return null;
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(cleaned);
+  if (!match) return null;
+  const rupeesPart = Number.parseInt(match[1]!, 10);
+  const paisePart = match[2] ? Number.parseInt(match[2].padEnd(2, '0'), 10) : 0;
+  if (!Number.isSafeInteger(rupeesPart)) return null;
+  const total = rupeesPart * 100 + paisePart;
+  if (!Number.isSafeInteger(total) || total <= 0) return null;
+  return total;
+}
 
 export function buildUpiDeepLink(input: {
   upiId: string;
   payeeName: string;
-  amountPaise: number;
-  orderNumber: string;
+  amountPaise?: number | null;
+  orderNumber?: string | null;
+  note?: string | null;
 }): string {
-  const amountRupees = (input.amountPaise / 100).toFixed(2);
-  const params = new URLSearchParams({
-    pa: input.upiId,
-    pn: input.payeeName,
-    am: amountRupees,
-    cu: 'INR',
-    tn: `First Rain Farms ${input.orderNumber}`,
-  });
-  return `upi://pay?${params.toString()}`;
+  const pa = input.upiId.trim();
+  const pn = input.payeeName.trim();
+  const entries: Array<[string, string]> = [
+    ['pa', pa],
+    ['pn', pn],
+  ];
+
+  if (
+    typeof input.amountPaise === 'number' &&
+    Number.isFinite(input.amountPaise) &&
+    Math.round(input.amountPaise) > 0
+  ) {
+    const amountRupees = (Math.round(input.amountPaise) / 100).toFixed(2);
+    entries.push(['am', amountRupees]);
+  }
+
+  entries.push(['cu', 'INR']);
+
+  const rawNote =
+    input.note?.trim() ||
+    (input.orderNumber?.trim() ? `First Rain Farms ${input.orderNumber.trim()}` : '');
+  if (rawNote) {
+    entries.push(['tn', rawNote.slice(0, 50)]);
+  }
+
+  // Use encodeURIComponent (%20 for spaces rather than +) for maximum GPay/PhonePe/iOS compatibility
+  const query = entries.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+  return `upi://pay?${query}`;
 }
 
 export function buildWhatsAppLink(phone: string, message: string): string {

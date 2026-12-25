@@ -53,14 +53,13 @@ Open **Admin → Store Settings** (`/admin/settings`) and save both cards:
    - Toggle **Show on storefront** ON.
    - Enter your top strip message (e.g., `Free India delivery above ₹999 · QR-traced fresh batches · Worldwide dispatch every Friday`).
    - Optionally add a safe link URL (e.g., `/shop` or `/seasonal`), or leave blank for plain text.
-2. **Payment, Bank & Support Settings** (`manual_payment_and_support`):
-   - **UPI ID** (e.g., `firstrainfarms@okhdfcbank`) & **UPI Payee Name** (`First Rain Farms`)
-   - **Bank Account Name**, **Account Number**, **IFSC Code**, **Bank Name** (for IMPS/NEFT transfers)
+2. **UPI Payment & Support Settings** (`manual_payment_and_support`):
+   - **UPI ID** (e.g., `firstrainfarms@okhdfcbank`) & **UPI Payee Name** (`First Rain Farms`) — powers automatic dynamic UPI QR codes with exact order amounts at checkout and the custom-amount QR generator in Admin Settings & Payments
    - **WhatsApp Support Number** (with country code, e.g., `+919876543210`)
    - **Support Email** (e.g., `care@firstrainfarms.com`)
    - **Payment Instruction Note** shown to shoppers at checkout
 
-> When `RAZORPAY_KEY_SECRET` is not set yet, checkout automatically uses these UPI & Bank details and holds stock for 24 hours.
+> When `RAZORPAY_KEY_SECRET` is not set yet, checkout automatically generates a dynamic UPI QR code using your configured UPI ID and holds stock for 24 hours.
 
 ---
 

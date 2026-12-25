@@ -143,10 +143,6 @@ export async function savePaymentSupportSettingsAction(formData: FormData) {
     rawInput: {
       upi_id: formData.get('upi_id'),
       upi_payee_name: formData.get('upi_payee_name'),
-      bank_account_name: formData.get('bank_account_name'),
-      bank_account_number: formData.get('bank_account_number') ?? '',
-      bank_ifsc: formData.get('bank_ifsc') ?? '',
-      bank_name: formData.get('bank_name') ?? '',
       whatsapp_number: formData.get('whatsapp_number'),
       support_email: formData.get('support_email'),
       payment_note: formData.get('payment_note') ?? '',
@@ -191,6 +187,8 @@ export async function savePaymentSupportSettingsAction(formData: FormData) {
   if (result.ok) {
     revalidateTag('storefront-settings', 'max');
     revalidatePath('/admin/settings');
+    revalidatePath('/admin/payments');
+    revalidatePath('/brand');
     revalidatePath('/contact');
     redirect('/admin/settings?saved=payment');
   }

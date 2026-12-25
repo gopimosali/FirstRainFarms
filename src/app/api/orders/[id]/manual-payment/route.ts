@@ -13,15 +13,15 @@ const submitUtrSchema = z.object({
   utr_reference: z
     .string()
     .trim()
-    .min(6, 'Enter a valid 12-digit UPI UTR or bank transaction reference')
+    .min(6, 'Enter a valid 12-digit UPI UTR or transaction reference')
     .max(60)
     .regex(/^[A-Za-z0-9._-]+$/, 'Reference should contain only letters, numbers, dots, or hyphens'),
-  payment_channel: z.enum(['MANUAL_UPI', 'MANUAL_BANK']).default('MANUAL_UPI'),
+  payment_channel: z.literal('MANUAL_UPI').default('MANUAL_UPI'),
 });
 
 /**
  * Allows the authenticated order owner (or signed guest-order cookie holder) to submit their
- * UPI UTR / Bank Transfer reference for Admin verification. NEVER marks the order PAID directly!
+ * UPI UTR reference for Admin verification. NEVER marks the order PAID directly!
  */
 export async function POST(
   request: Request,

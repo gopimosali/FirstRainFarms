@@ -82,7 +82,6 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
 
   const [panel, setPanel] = useState<'none' | 'confirm' | 'harvest' | 'ship' | 'refund'>('none');
   const [utr, setUtr] = useState(props.submittedUtr ?? '');
-  const [channel, setChannel] = useState<'MANUAL_UPI' | 'MANUAL_BANK'>('MANUAL_UPI');
   const [courier, setCourier] = useState('India Post (Speed Post)');
   const [awb, setAwb] = useState('');
   const [trackUrl, setTrackUrl] = useState('');
@@ -159,7 +158,7 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
       {
         order_id: props.orderId,
         utr_reference: utr.trim(),
-        payment_channel: channel,
+        payment_channel: 'MANUAL_UPI',
       },
       { successText: 'Payment confirmed and statutory invoice issued.' },
     );
@@ -270,7 +269,7 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
   // Context-aware 1-click WhatsApp update message for the customer
   const whatsAppText = (() => {
     if (props.paymentStatus === 'PENDING') {
-      return `Hi ${props.customerName}, thank you for your First Rain Farms order ${props.orderNumber} (${formatInrFromPaise(props.grandTotalPaise)}). Please reply with your UPI/Bank UTR screenshot once paid so we can pack your fresh village order right away!`;
+      return `Hi ${props.customerName}, thank you for your First Rain Farms order ${props.orderNumber} (${formatInrFromPaise(props.grandTotalPaise)}). Please reply with your UPI UTR screenshot once paid so we can pack your fresh village order right away!`;
     }
     if (props.fulfillmentStatus === 'SHIPPED') {
       return `Hi ${props.customerName}, your First Rain Farms order ${props.orderNumber} has been dispatched via ${props.courierName ?? 'our courier'}! Tracking AWB: ${props.awbCode ?? 'N/A'}${props.trackingUrl ? ` · Track here: ${props.trackingUrl}` : ''}.`;
@@ -285,7 +284,7 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
 
   const subtitle =
     props.submittedUtr && props.paymentStatus === 'PENDING'
-      ? `Customer shared payment reference: ${props.submittedUtr} — verify in your bank or UPI app before confirming.`
+      ? `Customer shared UPI payment reference: ${props.submittedUtr} — verify in your UPI app before confirming.`
       : props.razorpayPaymentId
         ? `Verified Payment Reference: ${props.razorpayPaymentId}`
         : 'Confirm payment, record harvest batches, add courier tracking, or message the customer on WhatsApp.';
@@ -436,7 +435,7 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
           <div className="flex items-center justify-between gap-2">
             <div>
               <p className="text-xs font-bold text-frf-forest">
-                Verify UPI / Bank Payment for {props.orderNumber}
+                Verify UPI Payment for {props.orderNumber}
               </p>
               <p className="text-[11px] text-frf-forest/65">
                 Confirming marks this order PAID and automatically generates a GST Tax Invoice.
@@ -451,35 +450,20 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
             </button>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-3">
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
-                Payment Channel
-              </label>
-              <select
-                value={channel}
-                onChange={(e) => setChannel(e.target.value as 'MANUAL_UPI' | 'MANUAL_BANK')}
-                className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-2.5 text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
-              >
-                <option value="MANUAL_UPI">UPI Transfer</option>
-                <option value="MANUAL_BANK">Bank IMPS / NEFT</option>
-              </select>
-            </div>
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
-                UPI UTR / Bank Reference Number
-              </label>
-              <input
-                type="text"
-                required
-                minLength={4}
-                maxLength={60}
-                value={utr}
-                onChange={(e) => setUtr(e.target.value)}
-                placeholder="e.g. 435912345678"
-                className="h-9 w-full rounded-lg border border-frf-forest/20 px-3 font-mono text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
-              />
-            </div>
+          <div className="max-w-md">
+            <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+              UPI UTR / Transaction Reference Number
+            </label>
+            <input
+              type="text"
+              required
+              minLength={4}
+              maxLength={60}
+              value={utr}
+              onChange={(e) => setUtr(e.target.value)}
+              placeholder="e.g. 435912345678"
+              className="h-9 w-full rounded-lg border border-frf-forest/20 px-3 font-mono text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
+            />
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

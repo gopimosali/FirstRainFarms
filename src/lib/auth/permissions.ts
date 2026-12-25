@@ -50,7 +50,7 @@ export const PERMISSION_GROUPS: Array<{
     items: [
       { key: PERMISSIONS.ORDERS_READ, label: 'View Orders & Invoices', description: 'See customer orders, delivery timelines, and GST invoices' },
       { key: PERMISSIONS.ORDERS_FULFILL, label: 'Pack & Ship Orders', description: 'Pack orders, enter courier tracking numbers, and mark delivered' },
-      { key: PERMISSIONS.PAYMENTS_VERIFY, label: 'Verify Payments', description: 'View payment records, confirm UPI/bank payments, and cancel unpaid orders' },
+      { key: PERMISSIONS.PAYMENTS_VERIFY, label: 'Verify Payments', description: 'View payment records, generate custom UPI QR codes, confirm UPI payments, and cancel unpaid orders' },
       { key: PERMISSIONS.ORDERS_REFUND, label: 'Issue Refunds', description: 'Send refunds and GST credit notes (requires fresh sign-in check)' },
       { key: PERMISSIONS.CLAIMS_RESOLVE, label: 'Resolve Customer Claims', description: 'Review breakage or leakage claims and approve replacements or wallet credit' },
       { key: PERMISSIONS.SHIPPING_MANAGE, label: 'Manage Delivery & Shipping', description: 'Manage courier rules, serviceable PIN codes, and Friday export batches' },
@@ -75,7 +75,7 @@ export const PERMISSION_GROUPS: Array<{
   {
     group: 'Store Settings & Team Access',
     items: [
-      { key: PERMISSIONS.SETTINGS_MANAGE, label: 'Manage Store Settings', description: 'Edit top announcement bar, FRF FSSAI license, UPI/Bank details, and support contacts' },
+      { key: PERMISSIONS.SETTINGS_MANAGE, label: 'Manage Store Settings', description: 'Edit top announcement bar, FRF FSSAI license, UPI payment details, and support contacts' },
       { key: PERMISSIONS.USERS_MANAGE, label: 'Manage Team & Access', description: 'Invite team members, change permissions, and sign out devices (requires fresh sign-in check)' },
       { key: PERMISSIONS.AUDIT_READ, label: 'View Activity Log', description: 'Review the permanent history of important store and team changes' },
     ],

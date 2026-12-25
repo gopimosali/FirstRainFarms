@@ -57,7 +57,7 @@ export async function GET(request: Request) {
   let centerLat = parsed.data.lat;
   let centerLng = parsed.data.lng;
   let centerLabel = parsed.data.label ?? '';
-  let centerPincode: string | null = parsed.data.pincode ?? null;
+  const centerPincode: string | null = parsed.data.pincode ?? null;
 
   if (parsed.data.pincode) {
     const rec = lookupIndiaPincode(parsed.data.pincode);

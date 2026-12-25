@@ -61,11 +61,25 @@ export function TrackOrderClient() {
   const lastFetchedKeyRef = useRef<string | null>(null);
 
   // Keep form inputs synced if URL query params change (e.g., browser back/forward)
-  useEffect(() => {
+  const [prevQuery, setPrevQuery] = useState({
+    order_number: query.order_number,
+    phone: query.phone,
+    batch_code: query.batch_code,
+  });
+  if (
+    prevQuery.order_number !== query.order_number ||
+    prevQuery.phone !== query.phone ||
+    prevQuery.batch_code !== query.batch_code
+  ) {
+    setPrevQuery({
+      order_number: query.order_number,
+      phone: query.phone,
+      batch_code: query.batch_code,
+    });
     setOrderNumber(query.order_number);
     setPhone(query.phone);
     setBatchCode(query.batch_code);
-  }, [query.order_number, query.phone, query.batch_code]);
+  }
 
   const fetchTrackedOrder = useCallback(async (orderNo: string, phoneNum: string) => {
     const cleanedOrder = orderNo.trim().toUpperCase();

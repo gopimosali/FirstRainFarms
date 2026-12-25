@@ -33,8 +33,8 @@ Every table below has a complete PostgreSQL DDL across registered Drizzle migrat
 | `POST /api/shipping/quote` | Public + Rate Limit | Validate domestic PIN or international country eligibility, volumetric weight, export weight caps & GST |
 | `GET /api/shipping/export-batch/next` | Public | Next `OPEN` weekly international export batch countdown & corridor weight slabs |
 | `POST /api/checkout/create-order` | Public / Customer + Rate Limit | Re-validate cart, PIN, FSSAI & coupon scope; commit short PG tx (FEFO + wallet hold); automatically routes to Day-1 Manual UPI (24h hold) when `RAZORPAY_KEY_SECRET` is unset, or creates Razorpay order outside DB tx |
-| `GET /api/orders/[id]/status` | Owner / `frf_guest_order` Cookie | Non-PII order status + live UPI/Bank details for `/order-success/[id]` |
-| `POST /api/orders/[id]/manual-payment` | Owner / `frf_guest_order` Cookie + Rate Limit | Records customer-submitted 12-digit UPI UTR / Bank ref for Admin verification (never marks order PAID) |
+| `GET /api/orders/[id]/status` | Owner / `frf_guest_order` Cookie | Non-PII order status + live configured UPI ID & exact-amount UPI URI for dynamic QR rendering on `/order-success/[id]` |
+| `POST /api/orders/[id]/manual-payment` | Owner / `frf_guest_order` Cookie + Rate Limit | Records customer-submitted 12-digit UPI UTR ref for Admin verification (never marks order PAID) |
 | `POST /api/orders/track` | Public + Rate Limit | Public Order # + mobile number lookup returning fulfillment & shipment AWB tracking for `/track` |
 | `POST /api/admin/orders/confirm-payment` | `payments:verify` | Verifies unique `MANUAL:<UTR>`, commits FEFO stock (or atomic late recovery), issues gap-free GST/Export invoice |
 | `POST /api/admin/orders/cancel-unpaid` | `payments:verify` | Releases held FEFO reservations, reverses held wallet credits, marks order cancelled |

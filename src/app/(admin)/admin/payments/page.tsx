@@ -1,6 +1,7 @@
 import { desc, eq } from 'drizzle-orm';
 import { FileText } from 'lucide-react';
 import Link from 'next/link';
+import { DynamicUpiQrGenerator } from '@/components/admin/DynamicUpiQrGenerator';
 import {
   ConsolePageHeader,
   MetricCard,
@@ -8,15 +9,17 @@ import {
 } from '@/components/console/ConsolePrimitives';
 import { requirePermission } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
+import { getPaymentSupportSettingsUncached } from '@/lib/settings/storefront-settings';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 
 export const dynamic = 'force-dynamic';
 
 export default async function AdminPaymentsPage() {
-  await requirePermission('payments:verify');
+  const session = await requirePermission('payments:verify');
+  const canManageSettings = session.permissions.has('settings:manage');
   const db = getDb();
 
-  const [invoices, refunds] = await Promise.all([
+  const [invoices, refunds, paymentSettings] = await Promise.all([
     db
       .select({
         invoice: schema.invoicesAndCreditNotes,
@@ -38,6 +41,7 @@ export default async function AdminPaymentsPage() {
       .innerJoin(schema.orders, eq(schema.refunds.orderId, schema.orders.id))
       .orderBy(desc(schema.refunds.createdAt))
       .limit(50),
+    getPaymentSupportSettingsUncached(),
   ]);
 
   const totalInvoicedPaise = invoices
@@ -90,6 +94,13 @@ export default async function AdminPaymentsPage() {
           subtext={`${refunds.length} refund records`}
         />
       </div>
+
+      {/* Dynamic UPI QR Code Generator with Custom Amount */}
+      <DynamicUpiQrGenerator
+        configuredUpiId={paymentSettings.upi_id}
+        configuredPayeeName={paymentSettings.upi_payee_name}
+        showSettingsLink={canManageSettings}
+      />
 
       {/* Statutory Invoices Table */}
       <section className="overflow-hidden rounded-xl border border-frf-forest/12 bg-white shadow-2xs">

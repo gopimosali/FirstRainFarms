@@ -2,17 +2,9 @@
 
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import {
-  Building2,
-  Check,
-  CheckCircle2,
-  Clock,
-  Copy,
-  MessageCircle,
-  QrCode,
-  Smartphone,
-} from 'lucide-react';
+import { CheckCircle2, Clock, MessageCircle, QrCode } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
+import { UpiQrCard } from '@/components/payments/UpiQrCard';
 import { buildWhatsAppLink } from '@/lib/settings/payment-links';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 
@@ -32,10 +24,6 @@ interface OrderStatusPayload {
     upi_id: string;
     upi_payee_name: string;
     upi_deep_link: string;
-    bank_account_name: string;
-    bank_account_number: string;
-    bank_ifsc: string;
-    bank_name: string;
     whatsapp_number: string;
     payment_note: string;
   } | null;
@@ -57,10 +45,8 @@ export default function OrderSuccessPage() {
   const [order, setOrder] = useState<OrderStatusPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [utrInput, setUtrInput] = useState('');
-  const [channel, setChannel] = useState<'MANUAL_UPI' | 'MANUAL_BANK'>('MANUAL_UPI');
   const [utrSubmitting, setUtrSubmitting] = useState(false);
   const [utrMessage, setUtrMessage] = useState<string | null>(null);
-  const [copiedUpi, setCopiedUpi] = useState(false);
 
   useEffect(() => {
     if (!orderId) return;
@@ -116,7 +102,7 @@ export default function OrderSuccessPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           utr_reference: utrInput.trim(),
-          payment_channel: channel,
+          payment_channel: 'MANUAL_UPI',
         }),
       });
       const json = (await res.json()) as { ok?: boolean; utr_submitted?: string; error?: string };
@@ -128,19 +114,13 @@ export default function OrderSuccessPage() {
         prev ? { ...prev, manual_utr_submitted: json.utr_submitted ?? utrInput.trim() } : prev,
       );
       setUtrMessage(
-        'Transaction reference received! Our team will verify your transfer and confirm your order shortly.',
+        'UPI transaction reference received! Our team will verify your payment and confirm your order shortly.',
       );
     } catch {
       setUtrMessage('Network error submitting transaction reference.');
     } finally {
       setUtrSubmitting(false);
     }
-  }
-
-  function handleCopyUpi(upiId: string) {
-    void navigator.clipboard?.writeText(upiId);
-    setCopiedUpi(true);
-    setTimeout(() => setCopiedUpi(false), 1800);
   }
 
   if (error) {
@@ -197,13 +177,13 @@ export default function OrderSuccessPage() {
               {isPaid
                 ? 'Payment Confirmed! Your Harvest Is Reserved'
                 : showManualPaymentBox
-                  ? 'Order Placed — Complete UPI / Bank Payment'
+                  ? 'Order Placed — Complete UPI Payment'
                   : 'Payment Processing…'}
             </h1>
           </div>
         </div>
 
-        {/* Manual UPI / Bank Transfer Instructions & UTR Submission */}
+        {/* Manual UPI Dynamic QR & UTR Submission */}
         {showManualPaymentBox && info && (
           <div className="mt-6 space-y-5 rounded-xl border border-frf-terracotta/25 bg-frf-cream/55 p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-frf-forest/10 pb-3">
@@ -218,112 +198,30 @@ export default function OrderSuccessPage() {
               </span>
             </div>
 
-            {/* Option 1: UPI */}
-            <div className="rounded-xl border border-frf-forest/10 bg-white p-4">
-              <div className="flex items-center justify-between gap-2">
-                <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-frf-forest">
-                  <Smartphone className="h-4 w-4 text-frf-terracotta" />
-                  Option 1: Pay via UPI (GPay / PhonePe / Paytm)
-                </p>
-              </div>
-              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-frf-ivory px-3 py-2.5">
-                <div>
-                  <p className="font-mono text-sm font-bold text-frf-forest">{info.upi_id}</p>
-                  <p className="text-[11px] text-frf-forest/65">{info.upi_payee_name}</p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleCopyUpi(info.upi_id)}
-                    className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-frf-forest/20 bg-white px-3.5 text-xs font-bold text-frf-forest hover:border-frf-terracotta"
-                  >
-                    {copiedUpi ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-frf-sage" /> Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3.5 w-3.5" /> Copy UPI
-                      </>
-                    )}
-                  </button>
-                  <a
-                    href={info.upi_deep_link}
-                    className="inline-flex min-h-11 items-center rounded-lg bg-frf-forest px-3.5 text-xs font-bold text-white hover:bg-frf-terracotta sm:hidden"
-                  >
-                    Open UPI App
-                  </a>
-                </div>
-              </div>
-              <p className="mt-2 text-[11px] text-frf-forest/65">{info.payment_note}</p>
-            </div>
+            {/* Dynamic UPI QR with exact order amount */}
+            <UpiQrCard
+              upiId={info.upi_id}
+              payeeName={info.upi_payee_name}
+              amountPaise={order.amount_due_paise}
+              orderNumber={order.order_number}
+              upiDeepLink={info.upi_deep_link}
+              paymentNote={info.payment_note}
+            />
 
-            {/* Option 2: Bank Transfer */}
-            <div className="rounded-xl border border-frf-forest/10 bg-white p-4">
-              <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-frf-forest">
-                <Building2 className="h-4 w-4 text-frf-terracotta" />
-                Option 2: Bank Transfer (IMPS / NEFT)
-              </p>
-              <dl className="mt-2.5 grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2">
-                <div>
-                  <dt className="text-[11px] text-frf-forest/55">Account Name</dt>
-                  <dd className="font-semibold text-frf-forest">{info.bank_account_name}</dd>
-                </div>
-                <div>
-                  <dt className="text-[11px] text-frf-forest/55">Bank</dt>
-                  <dd className="font-semibold text-frf-forest">{info.bank_name}</dd>
-                </div>
-                <div>
-                  <dt className="text-[11px] text-frf-forest/55">Account Number</dt>
-                  <dd className="font-mono font-semibold text-frf-forest">
-                    {info.bank_account_number}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-[11px] text-frf-forest/55">IFSC Code</dt>
-                  <dd className="font-mono font-semibold text-frf-forest">{info.bank_ifsc}</dd>
-                </div>
-              </dl>
-            </div>
-
-            {/* Step 2: Submit UTR / Reference */}
+            {/* Step 2: Submit UPI UTR / Reference */}
             <form
               onSubmit={handleSubmitUtr}
               className="space-y-3 rounded-xl border border-frf-forest/12 bg-white p-4"
             >
               <p className="text-xs font-bold text-frf-forest">
-                Already paid? Submit your UTR / Transaction Reference:
+                Already paid via UPI? Submit your 12-digit UTR / Transaction Reference:
               </p>
-              <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setChannel('MANUAL_UPI')}
-                  className={`min-h-11 rounded-lg border px-2 text-xs font-semibold ${
-                    channel === 'MANUAL_UPI'
-                      ? 'border-frf-forest bg-frf-forest text-white'
-                      : 'border-frf-forest/15 bg-frf-ivory text-frf-forest'
-                  }`}
-                >
-                  Paid via UPI
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChannel('MANUAL_BANK')}
-                  className={`min-h-11 rounded-lg border px-2 text-xs font-semibold ${
-                    channel === 'MANUAL_BANK'
-                      ? 'border-frf-forest bg-frf-forest text-white'
-                      : 'border-frf-forest/15 bg-frf-ivory text-frf-forest'
-                  }`}
-                >
-                  Bank Transfer
-                </button>
-              </div>
               <div className="flex flex-col gap-2 sm:flex-row">
                 <input
                   required
                   value={utrInput}
                   onChange={(e) => setUtrInput(e.target.value)}
-                  placeholder="Enter 12-digit UPI UTR / Bank Ref #"
+                  placeholder="Enter 12-digit UPI UTR / Transaction Ref #"
                   className="h-11 flex-1 rounded-lg border border-frf-forest/20 bg-frf-ivory/60 px-3.5 font-mono text-xs text-frf-forest focus:border-frf-forest focus:bg-white focus:outline-none"
                 />
                 <button
