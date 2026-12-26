@@ -17,7 +17,6 @@ import { formatInrFromPaise } from '@/lib/tax/gst';
 import { addDaysIso } from '@/lib/time/ist';
 
 const COURIER_PRESETS = [
-  'Local Farm Rider',
   'Shiprocket',
   'India Post (Speed Post)',
   'DTDC',
@@ -26,6 +25,19 @@ const COURIER_PRESETS = [
   'DHL Express',
   'FedEx International',
 ];
+
+function suggestTrackingUrl(courierName: string, awbCode: string): string {
+  const c = courierName.toLowerCase();
+  const awb = encodeURIComponent(awbCode.trim());
+  if (!awb) return '';
+  if (c.includes('shiprocket')) return `https://shiprocket.co/tracking/${awb}`;
+  if (c.includes('delhivery')) return `https://www.delhivery.com/track/package/${awb}`;
+  if (c.includes('dtdc')) return `https://www.dtdc.in/tracking.asp`;
+  if (c.includes('india post'))
+    return `https://www.indiapost.gov.in/_layouts/15/dop.portal.tracking/trackconsignment.aspx`;
+  if (c.includes('blue dart')) return `https://www.bluedart.com/tracking`;
+  return '';
+}
 
 export interface PendingMtoItem {
   id: string;
@@ -56,6 +68,7 @@ export interface AdminOrderActionsProps {
   courierName: string | null;
   awbCode: string | null;
   trackingUrl: string | null;
+  shipmentProvider?: string | null;
   assignedDispatchMode?: 'MANUAL' | 'SHIPROCKET' | null;
   shippingDistanceKm?: number | null;
   pendingMtoItems: PendingMtoItem[];
@@ -83,11 +96,15 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
   const isPaid = props.paymentStatus === 'PAID' || props.paymentStatus === 'PARTIALLY_REFUNDED';
   const hasPendingMto = isPaid && props.pendingMtoItems.length > 0;
 
+  const defaultDispatchType: 'LOCAL_RIDER' | 'COURIER' =
+    props.assignedDispatchMode === 'SHIPROCKET' ? 'COURIER' : 'LOCAL_RIDER';
   const [panel, setPanel] = useState<'none' | 'confirm' | 'harvest' | 'ship' | 'refund'>('none');
   const [utr, setUtr] = useState(props.submittedUtr ?? '');
-  const [courier, setCourier] = useState(
-    props.assignedDispatchMode === 'SHIPROCKET' ? 'Shiprocket' : 'Local Farm Rider',
-  );
+  const [dispatchType, setDispatchType] = useState<'LOCAL_RIDER' | 'COURIER'>(defaultDispatchType);
+  const [riderName, setRiderName] = useState('Local Farm Rider');
+  const [riderPhone, setRiderPhone] = useState('');
+  const [deliveryNote, setDeliveryNote] = useState('');
+  const [courier, setCourier] = useState('Shiprocket');
   const [awb, setAwb] = useState('');
   const [trackUrl, setTrackUrl] = useState('');
   const [shipCostRupees, setShipCostRupees] = useState('0');
@@ -219,17 +236,31 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
   function handleDispatch(e: React.FormEvent) {
     e.preventDefault();
     const costPaise = Math.max(0, Math.round((Number(shipCostRupees) || 0) * 100));
+    const isLocal = dispatchType === 'LOCAL_RIDER';
+    const partnerName = isLocal ? riderName.trim() || 'Local Farm Rider' : courier.trim();
+    const effectiveTrackUrl =
+      !isLocal && !trackUrl.trim() && awb.trim()
+        ? suggestTrackingUrl(partnerName, awb.trim())
+        : trackUrl.trim();
+
     void callApi(
       'dispatch',
       '/api/admin/orders/dispatch',
       {
         order_id: props.orderId,
-        courier_name: courier.trim(),
-        awb_code: awb.trim(),
-        tracking_url: trackUrl.trim(),
+        dispatch_type: dispatchType,
+        courier_name: partnerName,
+        awb_code: isLocal ? '' : awb.trim(),
+        rider_phone: isLocal ? riderPhone.trim() : '',
+        delivery_note: isLocal ? deliveryNote.trim() : '',
+        tracking_url: isLocal ? '' : effectiveTrackUrl,
         shipping_cost_paise: costPaise,
       },
-      { successText: `Dispatched via ${courier.trim()} (AWB: ${awb.trim()}).` },
+      {
+        successText: isLocal
+          ? `Assigned to ${partnerName}${riderPhone.trim() ? ` (${riderPhone.trim()})` : ''} and marked out for delivery.`
+          : `Dispatched via ${partnerName} (AWB: ${awb.trim()}).`,
+      },
     );
   }
 
@@ -288,6 +319,11 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
       return `Hi ${props.customerName}, thank you for your First Rain Farms order ${props.orderNumber} (${formatInrFromPaise(props.grandTotalPaise)}). Please reply with your UPI UTR screenshot once paid so we can pack your fresh village order right away!`;
     }
     if (props.fulfillmentStatus === 'SHIPPED') {
+      const isLocalShipment =
+        props.shipmentProvider === 'LOCAL_RIDER' || props.awbCode?.startsWith('LOCAL-');
+      if (isLocalShipment) {
+        return `Hi ${props.customerName}, your First Rain Farms order ${props.orderNumber} is out for delivery with ${props.courierName ?? 'our local farm rider'}! Reply anytime if you need help.`;
+      }
       return `Hi ${props.customerName}, your First Rain Farms order ${props.orderNumber} has been dispatched via ${props.courierName ?? 'our courier'}! Tracking AWB: ${props.awbCode ?? 'N/A'}${props.trackingUrl ? ` · Track here: ${props.trackingUrl}` : ''}.`;
     }
     if (props.fulfillmentStatus === 'DELIVERED') {
@@ -370,7 +406,7 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
               className="inline-flex h-9 items-center gap-1.5 rounded-full bg-frf-terracotta px-3.5 text-xs font-semibold text-white transition-colors hover:bg-frf-forest"
             >
               <Truck className="h-3.5 w-3.5" />
-              Ship Manually
+              Assign Delivery / Ship
             </button>
           )}
 
@@ -661,7 +697,7 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
         </div>
       )}
 
-      {/* Full-Width Drawer 3: Ship Manually */}
+      {/* Full-Width Drawer 3: Assign Delivery / Ship */}
       {panel === 'ship' && (
         <form
           onSubmit={handleDispatch}
@@ -670,11 +706,10 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-xs font-bold text-frf-forest">
-                Dispatch {props.orderNumber} Manually
+                Assign Delivery for {props.orderNumber}
               </p>
               <p className="text-[11px] text-frf-forest/65">
-                Enter your courier or local rider tracking details to mark the order shipped and
-                update customer tracking.
+                Assign to a local farmer/rider (no AWB needed) or enter courier tracking details.
               </p>
             </div>
             <button
@@ -683,6 +718,34 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
               className="rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-50"
             >
               Close
+            </button>
+          </div>
+
+          {/* Mode Toggle: Farmer / Local Rider vs Courier / Shiprocket */}
+          <div className="inline-flex flex-wrap rounded-xl border border-frf-forest/15 bg-frf-cream/55 p-1 text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setDispatchType('LOCAL_RIDER')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 transition-colors ${
+                dispatchType === 'LOCAL_RIDER'
+                  ? 'bg-frf-forest text-frf-cream shadow-2xs'
+                  : 'text-frf-forest/75 hover:text-frf-forest'
+              }`}
+            >
+              <Sprout className="h-3.5 w-3.5" />
+              Farmer / Local Rider (No AWB)
+            </button>
+            <button
+              type="button"
+              onClick={() => setDispatchType('COURIER')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-1.5 transition-colors ${
+                dispatchType === 'COURIER'
+                  ? 'bg-frf-terracotta text-white shadow-2xs'
+                  : 'text-frf-forest/75 hover:text-frf-forest'
+              }`}
+            >
+              <Truck className="h-3.5 w-3.5" />
+              Courier / Shiprocket (AWB)
             </button>
           </div>
 
@@ -710,70 +773,164 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
             </div>
           )}
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
-                Courier / Rider Partner
-              </label>
-              <input
-                type="text"
-                list={`couriers-${props.orderId}`}
-                required
-                value={courier}
-                onChange={(e) => setCourier(e.target.value)}
-                placeholder="e.g. Local Farm Rider, DTDC"
-                className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
-              />
-              <datalist id={`couriers-${props.orderId}`}>
-                {COURIER_PRESETS.map((c) => (
-                  <option key={c} value={c} />
+          {dispatchType === 'LOCAL_RIDER' ? (
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+                  Farmer / Rider Name *
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={2}
+                  value={riderName}
+                  onChange={(e) => setRiderName(e.target.value)}
+                  placeholder="e.g. Suresh (Village Rider)"
+                  className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+                  Rider Phone (Optional)
+                </label>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  value={riderPhone}
+                  onChange={(e) => setRiderPhone(e.target.value)}
+                  placeholder="e.g. 9876543210"
+                  className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 font-mono text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+                  Delivery Slot / Note (Optional)
+                </label>
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={deliveryNote}
+                  onChange={(e) => setDeliveryNote(e.target.value)}
+                  placeholder="e.g. Evening 5–7 PM handoff"
+                  className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+                  Rider Payout / Fuel Cost (₹)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={shipCostRupees}
+                  onChange={(e) => setShipCostRupees(e.target.value)}
+                  placeholder="0"
+                  className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 font-mono text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
+                />
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-1.5">
+                {COURIER_PRESETS.slice(0, 5).map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => {
+                      setCourier(preset);
+                      if (awb.trim()) {
+                        const suggested = suggestTrackingUrl(preset, awb);
+                        if (suggested) setTrackUrl(suggested);
+                      }
+                    }}
+                    className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                      courier === preset
+                        ? 'border-frf-forest bg-frf-forest text-frf-cream'
+                        : 'border-frf-forest/15 bg-frf-ivory text-frf-forest hover:border-frf-terracotta'
+                    }`}
+                  >
+                    {preset}
+                  </button>
                 ))}
-              </datalist>
-            </div>
+              </div>
 
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
-                Tracking / AWB Number
-              </label>
-              <input
-                type="text"
-                required
-                minLength={3}
-                value={awb}
-                onChange={(e) => setAwb(e.target.value)}
-                placeholder="e.g. RIDER-002 or AWB12345"
-                className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 font-mono text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
-              />
-            </div>
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+                    Courier Partner *
+                  </label>
+                  <input
+                    type="text"
+                    list={`couriers-${props.orderId}`}
+                    required
+                    value={courier}
+                    onChange={(e) => setCourier(e.target.value)}
+                    placeholder="e.g. Shiprocket, DTDC"
+                    className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
+                  />
+                  <datalist id={`couriers-${props.orderId}`}>
+                    {COURIER_PRESETS.map((c) => (
+                      <option key={c} value={c} />
+                    ))}
+                  </datalist>
+                </div>
 
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
-                Tracking URL (Optional)
-              </label>
-              <input
-                type="url"
-                value={trackUrl}
-                onChange={(e) => setTrackUrl(e.target.value)}
-                placeholder="https://..."
-                className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
-              />
-            </div>
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+                    Tracking / AWB Number *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    minLength={3}
+                    value={awb}
+                    onChange={(e) => {
+                      const nextAwb = e.target.value;
+                      setAwb(nextAwb);
+                      if (!trackUrl.trim() && nextAwb.trim().length >= 5) {
+                        const suggested = suggestTrackingUrl(courier, nextAwb);
+                        if (suggested) setTrackUrl(suggested);
+                      }
+                    }}
+                    placeholder="e.g. AWB123456789"
+                    className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 font-mono text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
+                  />
+                </div>
 
-            <div>
-              <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
-                Actual Courier Cost (₹)
-              </label>
-              <input
-                type="number"
-                min="0"
-                step="1"
-                value={shipCostRupees}
-                onChange={(e) => setShipCostRupees(e.target.value)}
-                placeholder="0"
-                className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 font-mono text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
-              />
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+                    Tracking URL (Auto-filled if known)
+                  </label>
+                  <input
+                    type="url"
+                    value={trackUrl}
+                    onChange={(e) => setTrackUrl(e.target.value)}
+                    placeholder="https://..."
+                    className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+                    Actual Courier Cost (₹)
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={shipCostRupees}
+                    onChange={(e) => setShipCostRupees(e.target.value)}
+                    placeholder="0"
+                    className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 font-mono text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
+                  />
+                </div>
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -783,10 +940,16 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
             >
               {busyKey === 'dispatch' ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : dispatchType === 'LOCAL_RIDER' ? (
+                <Sprout className="h-3.5 w-3.5" />
               ) : (
                 <Truck className="h-3.5 w-3.5" />
               )}
-              {busyKey === 'dispatch' ? 'Saving…' : 'Save Tracking & Mark Shipped'}
+              {busyKey === 'dispatch'
+                ? 'Saving…'
+                : dispatchType === 'LOCAL_RIDER'
+                  ? 'Assign Local Rider & Mark Out for Delivery'
+                  : 'Save Tracking & Mark Shipped'}
             </button>
             <button
               type="button"

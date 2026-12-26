@@ -152,6 +152,7 @@ export default async function AdminOrderDetailPage({
         courierName={latestShipment?.courierName ?? null}
         awbCode={latestShipment?.awbCode ?? null}
         trackingUrl={latestShipment?.trackingUrl ?? null}
+        shipmentProvider={latestShipment?.provider ?? null}
         assignedDispatchMode={assignedDispatchMode}
         shippingDistanceKm={shippingDistanceKm}
         pendingMtoItems={pendingMtoItems}

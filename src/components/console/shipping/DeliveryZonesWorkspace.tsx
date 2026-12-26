@@ -15,7 +15,12 @@ import {
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { DispatchMode, DomesticShippingRules } from '@/lib/shipping/domestic-rates';
+import {
+  selectDistanceSlab,
+  type DispatchMode,
+  type DomesticShippingRules,
+} from '@/lib/shipping/domestic-rates';
+import { formatInrFromPaise } from '@/lib/tax/gst';
 import { DistanceSlabsEditor } from './DistanceSlabsEditor';
 import type { RadiusMapPoint } from './RadiusZoneMap';
 
@@ -814,6 +819,12 @@ export function DeliveryZonesWorkspace({
                 ) : (
                   primaryMatches.map((m) => {
                     const checked = selectedPins.has(m.pincode);
+                    const estRoadKm =
+                      Math.round(m.distanceKm * rules.road_distance_factor * 10) / 10;
+                    const previewSlab = selectDistanceSlab(
+                      dispatchMode === 'SHIPROCKET' ? rules.shiprocket_slabs : rules.manual_slabs,
+                      estRoadKm,
+                    );
                     return (
                       <label
                         key={m.pincode}
@@ -850,9 +861,16 @@ export function DeliveryZonesWorkspace({
                             </p>
                           )}
                         </div>
-                        <span className="shrink-0 font-mono text-[11px] font-semibold text-frf-terracotta">
-                          {m.distanceKm} km
-                        </span>
+                        <div className="shrink-0 text-right font-mono text-[11px]">
+                          <span className="font-semibold text-frf-terracotta">
+                            {m.distanceKm} km
+                          </span>
+                          {previewSlab && (
+                            <span className="block text-[10px] font-semibold text-frf-forest">
+                              {formatInrFromPaise(previewSlab.fee_paise)}
+                            </span>
+                          )}
+                        </div>
                       </label>
                     );
                   })
@@ -1272,12 +1290,30 @@ export function DeliveryZonesWorkspace({
                           </button>
                         </td>
                         <td className="px-4 py-3 font-mono text-xs text-stone-700">
-                          {row.distanceKm !== null ? `${row.distanceKm} km` : '—'}
-                          {row.originPincode && (
-                            <span className="block text-[10px] text-stone-400">
-                              from {row.originPincode}
-                            </span>
-                          )}
+                          {(() => {
+                            const slab =
+                              row.distanceKm !== null
+                                ? selectDistanceSlab(
+                                    row.dispatchMode === 'SHIPROCKET'
+                                      ? rules.shiprocket_slabs
+                                      : rules.manual_slabs,
+                                    row.distanceKm,
+                                  )
+                                : null;
+                            return (
+                              <>
+                                <span>
+                                  {row.distanceKm !== null ? `${row.distanceKm} km` : '—'}
+                                  {slab ? ` · ${formatInrFromPaise(slab.fee_paise)}` : ''}
+                                </span>
+                                {row.originPincode && (
+                                  <span className="block text-[10px] text-stone-400">
+                                    from {row.originPincode}
+                                  </span>
+                                )}
+                              </>
+                            );
+                          })()}
                         </td>
                         <td className="px-4 py-3">
                           <button

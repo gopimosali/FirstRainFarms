@@ -34,18 +34,31 @@ const cancelUnpaidOrderSchema = z.object({
   reason: z.string().trim().min(3).max(200).default('Payment not received'),
 });
 
-const manualDispatchSchema = z.object({
-  order_id: z.string().uuid(),
-  courier_name: z.string().trim().min(2).max(100),
-  awb_code: z.string().trim().min(3).max(100),
-  tracking_url: z
-    .string()
-    .trim()
-    .url('Enter a valid https:// tracking URL')
-    .optional()
-    .or(z.literal('')),
-  shipping_cost_paise: z.number().int().min(0).max(50_000_000).default(0),
-});
+const manualDispatchSchema = z
+  .object({
+    order_id: z.string().uuid(),
+    dispatch_type: z.enum(['LOCAL_RIDER', 'COURIER']).default('COURIER'),
+    courier_name: z.string().trim().min(2, 'Enter rider or courier name').max(100),
+    awb_code: z.string().trim().max(100).optional().or(z.literal('')),
+    rider_phone: z.string().trim().max(20).optional().or(z.literal('')),
+    delivery_note: z.string().trim().max(200).optional().or(z.literal('')),
+    tracking_url: z
+      .string()
+      .trim()
+      .url('Enter a valid https:// tracking URL')
+      .optional()
+      .or(z.literal('')),
+    shipping_cost_paise: z.number().int().min(0).max(50_000_000).default(0),
+  })
+  .superRefine((data, ctx) => {
+    if (data.dispatch_type === 'COURIER' && (!data.awb_code || data.awb_code.trim().length < 3)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['awb_code'],
+        message: 'Enter a Tracking / AWB number (at least 3 characters) for courier dispatch.',
+      });
+    }
+  });
 
 const markDeliveredSchema = z.object({
   order_id: z.string().uuid(),
@@ -833,6 +846,20 @@ export async function dispatchOrderManually(rawInput: unknown) {
       const boxHeight = Math.min(100, Math.max(10, totalH));
 
       const now = new Date();
+      const isLocalRider = input.dispatch_type === 'LOCAL_RIDER';
+      const orderSuffix = order.orderNumber.split('-').pop() ?? order.id.slice(0, 6).toUpperCase();
+      const resolvedAwb =
+        input.awb_code && input.awb_code.trim().length >= 3
+          ? input.awb_code.trim()
+          : `LOCAL-${orderSuffix}`;
+      const cleanedRiderPhone = input.rider_phone?.trim() || '';
+      const displayCourierName =
+        isLocalRider && cleanedRiderPhone
+          ? `${input.courier_name} (${cleanedRiderPhone})`
+          : input.courier_name;
+      const shipmentProvider = isLocalRider ? 'LOCAL_RIDER' : 'MANUAL';
+      const initialShipmentStatus = isLocalRider ? 'OUT_FOR_DELIVERY' : 'IN_TRANSIT';
+
       const [shipment] = await tx
         .insert(schema.shipments)
         .values({
@@ -841,10 +868,10 @@ export async function dispatchOrderManually(rawInput: unknown) {
           exportBatchId: order.exportBatchId,
           isInternational: order.isExport,
           originType: 'HUB',
-          provider: 'MANUAL',
-          awbCode: input.awb_code,
-          courierName: input.courier_name,
-          status: 'IN_TRANSIT',
+          provider: shipmentProvider,
+          awbCode: resolvedAwb,
+          courierName: displayCourierName,
+          status: initialShipmentStatus,
           deadWeightGrams,
           lengthCm: maxL,
           widthCm: maxW,
@@ -858,12 +885,17 @@ export async function dispatchOrderManually(rawInput: unknown) {
 
       await tx.insert(schema.shipmentEvents).values({
         shipmentId: shipment!.id,
-        status: 'IN_TRANSIT',
-        location: 'First Rain Farms Dispatch Hub',
+        status: initialShipmentStatus,
+        location: isLocalRider
+          ? input.delivery_note?.trim() || 'Assigned to local farm rider'
+          : 'First Rain Farms Dispatch Hub',
         rawPayload: {
-          source: 'MANUAL_ADMIN_DISPATCH',
-          courier_name: input.courier_name,
-          awb_code: input.awb_code,
+          source: isLocalRider ? 'LOCAL_RIDER_DISPATCH' : 'MANUAL_ADMIN_DISPATCH',
+          dispatch_type: input.dispatch_type,
+          courier_name: displayCourierName,
+          rider_phone: cleanedRiderPhone || null,
+          delivery_note: input.delivery_note?.trim() || null,
+          awb_code: resolvedAwb,
         },
         occurredAt: now,
       });
@@ -883,19 +915,23 @@ export async function dispatchOrderManually(rawInput: unknown) {
           order_id: order.id,
           order_number: order.orderNumber,
           shipment_id: shipment!.id,
-          courier_name: input.courier_name,
-          awb_code: input.awb_code,
+          dispatch_type: input.dispatch_type,
+          courier_name: displayCourierName,
+          awb_code: resolvedAwb,
         },
         audit: {
-          action: 'ORDER_DISPATCHED_MANUAL',
+          action: isLocalRider ? 'ORDER_DISPATCHED_LOCAL_RIDER' : 'ORDER_DISPATCHED_MANUAL',
           entityType: 'ORDER',
           entityId: order.id,
           before: { fulfillment_status: order.fulfillmentStatus },
           after: {
             fulfillment_status: 'SHIPPED',
             shipment_id: shipment!.id,
-            courier_name: input.courier_name,
-            awb_code: input.awb_code,
+            provider: shipmentProvider,
+            courier_name: displayCourierName,
+            awb_code: resolvedAwb,
+            rider_phone: cleanedRiderPhone || null,
+            delivery_note: input.delivery_note?.trim() || null,
             tracking_url: input.tracking_url || null,
             shipping_cost_paise: input.shipping_cost_paise,
             auto_recorded_batches: autoRecordedBatches,
