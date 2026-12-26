@@ -2,6 +2,7 @@
 
 import { Check, Copy, Download, Smartphone } from 'lucide-react';
 import { useState } from 'react';
+import { UpiAppLogos } from '@/components/payments/UpiAppLogos';
 import { BrandedQrGraphic } from '@/components/store/branded-qr';
 import { downloadUpiPaymentCardPng } from '@/lib/brand/upi-qr-export';
 import { buildUpiDeepLink } from '@/lib/settings/payment-links';
@@ -84,16 +85,8 @@ export function UpiQrCard({
           <span className="font-mono text-frf-terracotta">{formatInrFromPaise(amountPaise)}</span>{' '}
           is pre-filled
         </p>
-        <div className="mt-1.5 flex flex-wrap items-center justify-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-frf-forest/55">
-          <span>GPay</span>
-          <span>·</span>
-          <span>PhonePe</span>
-          <span>·</span>
-          <span>Paytm</span>
-          <span>·</span>
-          <span>BHIM</span>
-          <span>·</span>
-          <span>Any UPI App</span>
+        <div className="mt-3">
+          <UpiAppLogos />
         </div>
       </div>
 

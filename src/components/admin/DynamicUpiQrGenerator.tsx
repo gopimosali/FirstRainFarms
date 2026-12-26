@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { useMemo, useState } from 'react';
+import { UpiAppLogos } from '@/components/payments/UpiAppLogos';
 import { BrandedQrGraphic } from '@/components/store/branded-qr';
 import { downloadUpiPaymentCardPng, downloadUpiQrSvg } from '@/lib/brand/upi-qr-export';
 import {
@@ -400,9 +401,9 @@ export function DynamicUpiQrGenerator({
                 {trimmedPayee}
                 {noteInput.trim() ? ` · ${noteInput.trim()}` : ''}
               </p>
-              <p className="mt-2 text-[10px] font-medium uppercase tracking-wider text-frf-forest/50">
-                GPay · PhonePe · Paytm · BHIM
-              </p>
+              <div className="mt-3">
+                <UpiAppLogos compact />
+              </div>
             </>
           ) : (
             <div className="py-10 text-center text-xs text-frf-forest/65">
