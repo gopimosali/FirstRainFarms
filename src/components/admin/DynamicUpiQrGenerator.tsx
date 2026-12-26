@@ -384,12 +384,12 @@ export function DynamicUpiQrGenerator({
                 {parsedAmount.paise ? formatInrFromPaise(parsedAmount.paise) : 'Any Amount'}
               </p>
 
-              <div className="mt-4 rounded-2xl border border-frf-forest/10 bg-white p-3 shadow-sm">
+              <div className="mt-4 rounded-3xl border border-frf-forest/10 bg-white p-5 shadow-sm">
                 <BrandedQrGraphic
                   value={upiUri}
                   title={`Dynamic UPI QR — ${trimmedPayee}`}
                   background="white"
-                  sizeClass="h-52 w-52"
+                  sizeClass="h-60 w-60 sm:h-64 sm:w-64"
                   showEmblem={showEmblem}
                   margin={4}
                 />
