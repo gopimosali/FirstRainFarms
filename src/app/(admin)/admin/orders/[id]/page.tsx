@@ -73,6 +73,18 @@ export default async function AdminOrderDetailPage({
   const attr = (order.attributionJson ?? {}) as Record<string, unknown>;
   const submittedUtr =
     typeof attr.manual_utr_submitted === 'string' ? attr.manual_utr_submitted : null;
+  const submittedUtrAtLabel =
+    typeof attr.manual_utr_submitted_at === 'string' &&
+    !Number.isNaN(Date.parse(attr.manual_utr_submitted_at))
+      ? `${new Intl.DateTimeFormat('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          day: '2-digit',
+          month: 'short',
+          hour: 'numeric',
+          minute: '2-digit',
+          hour12: true,
+        }).format(new Date(attr.manual_utr_submitted_at))} IST`
+      : null;
   const assignedDispatchMode =
     attr.shipping_dispatch_mode === 'SHIPROCKET'
       ? 'SHIPROCKET'
@@ -147,6 +159,7 @@ export default async function AdminOrderDetailPage({
         paymentStatus={order.paymentStatus}
         fulfillmentStatus={order.fulfillmentStatus}
         submittedUtr={submittedUtr}
+        submittedUtrAtLabel={submittedUtrAtLabel}
         razorpayPaymentId={order.razorpayPaymentId}
         invoiceNumber={latestInvoice?.documentNumber ?? null}
         courierName={latestShipment?.courierName ?? null}

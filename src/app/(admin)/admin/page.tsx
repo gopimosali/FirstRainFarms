@@ -217,34 +217,68 @@ export default async function AdminDashboardPage() {
                     </td>
                   </tr>
                 ) : (
-                  recentOrders.map((o) => (
-                    <tr key={o.id} className="hover:bg-frf-cream/35">
-                      <td className="px-4 py-2.5">
-                        <Link
-                          href={`/admin/orders/${o.id}`}
-                          className="font-mono font-bold text-frf-forest hover:text-frf-terracotta hover:underline"
+                  recentOrders.map((o) => {
+                    const attr = (o.attributionJson ?? {}) as Record<string, unknown>;
+                    const submittedUtr =
+                      typeof attr.manual_utr_submitted === 'string'
+                        ? attr.manual_utr_submitted
+                        : null;
+                    const needsUtrVerification = Boolean(
+                      submittedUtr &&
+                        (o.paymentStatus === 'PENDING' || o.paymentStatus === 'EXPIRED') &&
+                        o.fulfillmentStatus !== 'CANCELLED',
+                    );
+
+                    return (
+                      <tr
+                        key={o.id}
+                        className={
+                          needsUtrVerification
+                            ? 'bg-amber-50/75 hover:bg-amber-100/60'
+                            : 'hover:bg-frf-cream/35'
+                        }
+                      >
+                        <td
+                          className={`px-4 py-2.5 ${
+                            needsUtrVerification ? 'border-l-4 border-l-amber-500' : ''
+                          }`}
                         >
-                          {o.orderNumber}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <p className="font-medium text-frf-forest">{o.customerName}</p>
-                        <p className="text-[11px] text-frf-forest/55">{o.customerPhoneE164}</p>
-                      </td>
-                      <td className="px-4 py-2.5 font-mono text-[11px]">
-                        {o.destinationCountryCode}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <StatusBadge status={o.paymentStatus} />
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <StatusBadge status={o.fulfillmentStatus} />
-                      </td>
-                      <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
-                        {formatInrFromPaise(o.grandTotalPaise)}
-                      </td>
-                    </tr>
-                  ))
+                          <Link
+                            href={`/admin/orders/${o.id}`}
+                            className="font-mono font-bold text-frf-forest hover:text-frf-terracotta hover:underline"
+                          >
+                            {o.orderNumber}
+                          </Link>
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <p className="font-medium text-frf-forest">{o.customerName}</p>
+                          <p className="text-[11px] text-frf-forest/55">{o.customerPhoneE164}</p>
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-[11px]">
+                          {o.destinationCountryCode}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <StatusBadge status={o.paymentStatus} />
+                          {needsUtrVerification && submittedUtr && (
+                            <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-md border border-amber-400 bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-950 shadow-2xs">
+                              <span className="relative flex h-2 w-2 shrink-0">
+                                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-500 opacity-75" />
+                                <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-600" />
+                              </span>
+                              <span>Verify UTR:</span>
+                              <code className="font-mono tracking-wide">{submittedUtr}</code>
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <StatusBadge status={o.fulfillmentStatus} />
+                        </td>
+                        <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
+                          {formatInrFromPaise(o.grandTotalPaise)}
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>

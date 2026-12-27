@@ -2,7 +2,11 @@
 
 import {
   AlertCircle,
+  AlertTriangle,
+  Check,
   CheckCircle2,
+  Clock,
+  Copy,
   FileText,
   Loader2,
   MessageCircle,
@@ -63,6 +67,7 @@ export interface AdminOrderActionsProps {
   paymentStatus: string;
   fulfillmentStatus: string;
   submittedUtr: string | null;
+  submittedUtrAtLabel?: string | null;
   razorpayPaymentId: string | null;
   invoiceNumber: string | null;
   courierName: string | null;
@@ -128,8 +133,20 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const [copiedUtr, setCopiedUtr] = useState(false);
 
   const busy = busyKey !== null;
+
+  async function handleCopyUtr() {
+    if (!props.submittedUtr) return;
+    try {
+      await navigator.clipboard.writeText(props.submittedUtr);
+      setCopiedUtr(true);
+      window.setTimeout(() => setCopiedUtr(false), 2000);
+    } catch {
+      // Clipboard API unavailable in restricted contexts; user can still select-all
+    }
+  }
 
   async function callApi(
     key: string,
@@ -334,15 +351,131 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
 
   const whatsAppHref = buildWhatsAppLink(props.customerPhoneE164, whatsAppText);
 
-  const subtitle =
-    props.submittedUtr && props.paymentStatus === 'PENDING'
-      ? `Customer shared UPI payment reference: ${props.submittedUtr} — verify in your UPI app before confirming.`
-      : props.razorpayPaymentId
-        ? `Verified Payment Reference: ${props.razorpayPaymentId}`
-        : 'Confirm payment, record harvest batches, add courier tracking, or message the customer on WhatsApp.';
+  const hasUnverifiedUtr = Boolean(
+    props.submittedUtr &&
+      (props.paymentStatus === 'PENDING' || props.paymentStatus === 'EXPIRED') &&
+      props.fulfillmentStatus !== 'CANCELLED',
+  );
+  const isAwaitingUtr =
+    props.paymentStatus === 'PENDING' &&
+    !props.submittedUtr &&
+    props.fulfillmentStatus !== 'CANCELLED';
+
+  const subtitle = props.razorpayPaymentId
+    ? `Verified Payment Reference: ${props.razorpayPaymentId}`
+    : hasUnverifiedUtr
+      ? 'Verify the customer UPI reference above in your UPI app before confirming payment.'
+      : 'Confirm payment, record harvest batches, add courier tracking, or message the customer on WhatsApp.';
 
   return (
-    <section className="rounded-xl border border-frf-forest/15 bg-white p-4 shadow-2xs sm:p-5">
+    <div className="space-y-4">
+      {/* High-Visibility UPI Payment Reference Alert Banner */}
+      {hasUnverifiedUtr && props.submittedUtr && (
+        <div
+          role="alert"
+          className="relative overflow-hidden rounded-xl border-2 border-amber-500 border-l-[6px] bg-gradient-to-r from-amber-50 via-amber-50/95 to-orange-50/85 p-4 shadow-sm sm:p-5"
+        >
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="min-w-0 space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-600 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-white shadow-2xs">
+                  <span className="relative flex h-2 w-2">
+                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-200 opacity-85" />
+                    <span className="relative inline-flex h-2 w-2 rounded-full bg-white" />
+                  </span>
+                  {props.paymentStatus === 'EXPIRED'
+                    ? 'Late Payment · Verify UPI App'
+                    : 'Action Required · Verify UPI Payment'}
+                </span>
+                {props.submittedUtrAtLabel && (
+                  <span className="text-[11px] font-semibold text-amber-900/75">
+                    Submitted {props.submittedUtrAtLabel}
+                  </span>
+                )}
+              </div>
+
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
+                <p className="text-sm font-bold leading-snug text-amber-950 sm:text-[15px]">
+                  Customer shared UPI payment reference — verify in your UPI app before confirming.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-stretch gap-2.5 pt-0.5">
+                <div className="inline-flex items-center gap-3 rounded-lg border-2 border-amber-400 bg-white px-3.5 py-2 shadow-2xs">
+                  <div>
+                    <span className="block text-[10px] font-bold uppercase tracking-wider text-amber-800">
+                      UPI Reference / UTR
+                    </span>
+                    <code className="select-all font-mono text-base font-extrabold tracking-wider text-amber-950 sm:text-lg">
+                      {props.submittedUtr}
+                    </code>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyUtr}
+                    className="inline-flex h-8 items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 text-[11px] font-bold text-amber-950 transition-colors hover:bg-amber-100"
+                    title="Copy UTR to clipboard"
+                  >
+                    {copiedUtr ? (
+                      <>
+                        <Check className="h-3.5 w-3.5 text-emerald-700" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="h-3.5 w-3.5" />
+                        Copy
+                      </>
+                    )}
+                  </button>
+                </div>
+
+                <div className="inline-flex flex-col justify-center rounded-lg border border-amber-300/90 bg-white/85 px-3.5 py-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800">
+                    Amount to Match
+                  </span>
+                  <span className="font-mono text-base font-extrabold tabular-nums text-frf-forest sm:text-lg">
+                    {formatInrFromPaise(props.grandTotalPaise)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {props.canVerifyPayment && (
+              <div className="flex shrink-0 flex-wrap items-center gap-2 lg:flex-col lg:items-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setUtr(props.submittedUtr ?? '');
+                    setPanel('confirm');
+                  }}
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-frf-forest px-4 text-xs font-bold text-frf-cream shadow-xs transition-colors hover:bg-frf-terracotta sm:text-sm"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  {props.paymentStatus === 'EXPIRED'
+                    ? 'Verify & Recover Payment'
+                    : 'Verify & Confirm Paid'}
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Subtle status strip when payment is pending and NO UPI reference has been shared yet */}
+      {isAwaitingUtr && (
+        <div className="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-4 py-2.5 text-xs text-stone-700">
+          <Clock className="h-4 w-4 shrink-0 text-stone-500" />
+          <span>
+            <strong className="font-semibold text-stone-900">No UPI reference shared yet.</strong>{' '}
+            Customer has not submitted a payment reference on the order page yet.
+          </span>
+        </div>
+      )}
+
+      <section className="rounded-xl border border-frf-forest/15 bg-white p-4 shadow-2xs sm:p-5">
       {/* Top Header Row: Title on Left, Action Pills on Right */}
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="min-w-0 space-y-0.5 text-xs">
@@ -518,21 +651,32 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
             </button>
           </div>
 
-          <div className="max-w-md">
-            <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
-              UPI UTR / Transaction Reference Number
-            </label>
-            <input
-              type="text"
-              required
-              minLength={4}
-              maxLength={60}
-              value={utr}
-              onChange={(e) => setUtr(e.target.value)}
-              placeholder="e.g. 435912345678"
-              className="h-9 w-full rounded-lg border border-frf-forest/20 px-3 font-mono text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
-            />
-          </div>
+            <div className="max-w-md space-y-2">
+              {hasUnverifiedUtr && props.submittedUtr && (
+                <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-950">
+                  <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                  <span>
+                    Match <strong className="font-mono">{formatInrFromPaise(props.grandTotalPaise)}</strong>{' '}
+                    &amp; UTR <strong className="font-mono">{props.submittedUtr}</strong> in your UPI app first.
+                  </span>
+                </div>
+              )}
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
+                  UPI UTR / Transaction Reference Number
+                </label>
+                <input
+                  type="text"
+                  required
+                  minLength={4}
+                  maxLength={60}
+                  value={utr}
+                  onChange={(e) => setUtr(e.target.value)}
+                  placeholder="e.g. 435912345678"
+                  className="h-9 w-full rounded-lg border border-frf-forest/20 px-3 font-mono text-xs text-frf-forest focus:border-frf-forest focus:outline-none"
+                />
+              </div>
+            </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <button
@@ -1041,6 +1185,7 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
             </div>
           </form>
         )}
-    </section>
+      </section>
+    </div>
   );
 }
