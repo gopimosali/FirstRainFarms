@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { UpiQrCard } from '@/components/payments/UpiQrCard';
+import { VillageHarvestShareCard } from '@/components/store/VillageHarvestShareCard';
+import { canShowOrderSharePrompt, type OrderShareContext } from '@/lib/brand/harvest-share';
 import { buildWhatsAppLink } from '@/lib/settings/payment-links';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 
@@ -52,6 +54,7 @@ interface OrderStatusPayload {
     whatsapp_number: string;
     payment_note: string;
   } | null;
+  share_context?: OrderShareContext | null;
   items: Array<{
     id: string;
     title: string;
@@ -698,6 +701,14 @@ export default function OrderSuccessPage() {
                 </p>
               </section>
             )}
+
+            {/* Polite Word-of-Mouth Sharing: ONLY after UTR submitted or PAID (never before payment or on cancelled/expired orders) */}
+            {order.share_context &&
+              canShowOrderSharePrompt({
+                paymentStatus: order.payment_status,
+                fulfillmentStatus: order.fulfillment_status,
+                manualUtrSubmitted: order.manual_utr_submitted,
+              }) && <VillageHarvestShareCard share={order.share_context} />}
           </div>
 
           {/* RIGHT COLUMN (5 cols): Heirloom Order Summary / Receipt */}

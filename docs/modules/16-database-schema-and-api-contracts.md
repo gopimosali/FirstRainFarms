@@ -51,6 +51,7 @@ Every table below has a complete PostgreSQL DDL across registered Drizzle migrat
 | `POST /api/webhooks/razorpay` | HMAC-SHA256 Verified | Atomic `webhook_events` dedupe, exact amount/currency check, all-or-nothing late-payment stock/wallet recovery, `refund.*`, `payment.dispute.*` (`DISPUTE_HOLD`) |
 | `POST /api/webhooks/shiprocket` | Token Verified | Atomic tracking events & 48h settlement window trigger on `DELIVERED` |
 | `GET /api/feeds/meta-catalog.xml` & `google-merchant.xml` | Public (ISR/CDN Cached) | In-stock, approved product feeds (returns `503` on DB outage in prod, plain text descriptions + MRP/sale price) |
+| `GET /api/og/harvest-share?p=...&more=...&format=og\|story` | Public (CDN Cached) | Dynamic 1200×630 JPEG OG card (<100 KB, featuring highest-amount product + up to 2 companion products) and 1080×1920 Instagram/WhatsApp Status Story card for post-order word-of-mouth sharing |
 | `GET/POST/PUT /api/inngest` | Inngest Signing Key | Unified handler for scheduled crons (reservation expiry, wallet FIFO expiry, vendor settlement, outbox dispatch, export batch lock) |
 | `GET /api/health` | Public (Fail-Open Rate Limit) | Cheap `SELECT 1` DB + Upstash Redis connectivity probe |
 

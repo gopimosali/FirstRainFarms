@@ -2,7 +2,9 @@ import Link from 'next/link';
 import { desc, eq, sql } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import { Package, ShieldCheck, Wallet } from 'lucide-react';
+import { VillageHarvestShareCard } from '@/components/store/VillageHarvestShareCard';
 import { getFreshSessionWithPermissions } from '@/lib/auth/guards';
+import { buildOrderShareContext } from '@/lib/brand/harvest-share';
 import { getDb, schema } from '@/lib/db';
 import { getPaymentSupportSettings } from '@/lib/settings/storefront-settings';
 import { formatInrFromPaise } from '@/lib/tax/gst';
@@ -35,6 +37,41 @@ export default async function AccountPage() {
   const hasAdminAccess = !session.user.vendorId && session.permissions.size > 0;
   const hasStaffAccess = !session.user.vendorId && session.permissions.size > 0;
   const hasVendorAccess = Boolean(session.user.vendorId && session.permissions.size > 0);
+
+  // Build a subtle share prompt from the shopper's most recent paid, non-cancelled order
+  const latestPaidOrder = recentOrders.find(
+    (o) => o.paymentStatus === 'PAID' && o.fulfillmentStatus !== 'CANCELLED',
+  );
+  let accountShareContext = null;
+  if (latestPaidOrder) {
+    const paidItems = await db
+      .select({
+        productId: schema.orderItems.productId,
+        title: schema.orderItems.productTitleSnapshot,
+        lineTotalPaise: schema.orderItems.lineTotalPaise,
+        slug: schema.products.slug,
+        village: schema.products.villageOrigin,
+        images: schema.products.imageUrlsJson,
+        approvalStatus: schema.products.approvalStatus,
+        deletedAt: schema.products.deletedAt,
+      })
+      .from(schema.orderItems)
+      .leftJoin(schema.products, eq(schema.orderItems.productId, schema.products.id))
+      .where(eq(schema.orderItems.orderId, latestPaidOrder.id));
+
+    accountShareContext = buildOrderShareContext(
+      paidItems
+        .filter((i) => i.slug && i.approvalStatus === 'APPROVED' && i.deletedAt === null)
+        .map((i) => ({
+          productId: i.productId,
+          slug: i.slug!,
+          title: i.title,
+          village: i.village ?? null,
+          imageUrl: Array.isArray(i.images) ? (i.images[0] ?? null) : null,
+          lineTotalPaise: i.lineTotalPaise,
+        })),
+    );
+  }
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 lg:px-8">
@@ -171,6 +208,12 @@ export default async function AccountPage() {
           </div>
         )}
       </section>
+
+      {accountShareContext && (
+        <div className="mt-8">
+          <VillageHarvestShareCard share={accountShareContext} variant="compact" />
+        </div>
+      )}
     </div>
   );
 }

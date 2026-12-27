@@ -17,14 +17,31 @@ export async function generateMetadata({ params }: ProductPageProps): Promise<Me
   const product = await getProductBySlug(slug);
   if (!product) return { title: 'Product Not Found' };
 
+  const ogImageUrl = `/api/og/harvest-share?p=${encodeURIComponent(product.slug)}`;
+  const description = `${product.subtitle} — Sourced from ${product.villageOrigin}, ${product.stateOrigin}.`;
+
   return {
     title: product.title,
-    description: `${product.subtitle} — Sourced from ${product.villageOrigin}, ${product.stateOrigin}.`,
+    description,
     alternates: { canonical: `/products/${product.slug}` },
     openGraph: {
       title: `${product.title} | First Rain Farms`,
-      description: product.subtitle,
-      images: [product.imageUrls[0] ?? '/og-social-preview.jpg'],
+      description,
+      images: [
+        {
+          url: ogImageUrl,
+          width: 1200,
+          height: 630,
+          type: 'image/jpeg',
+          alt: `${product.title} — ${product.villageOrigin}, ${product.stateOrigin}`,
+        },
+      ],
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: `${product.title} | First Rain Farms`,
+      description,
+      images: [ogImageUrl],
     },
   };
 }

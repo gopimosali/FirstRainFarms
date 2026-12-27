@@ -20,6 +20,10 @@ const nextConfig: NextConfig = {
     '/admin/shipping': ['./src/lib/shipping/data/india-pincodes.tsv.gz'],
     '/api/admin/shipping/radius': ['./src/lib/shipping/data/india-pincodes.tsv.gz'],
     '/api/admin/shipping/pincodes': ['./src/lib/shipping/data/india-pincodes.tsv.gz'],
+    '/api/og/harvest-share': [
+      './public/brand/logos/logo-circular-icon.webp',
+      './public/og-social-preview.jpg',
+    ],
   },
   images: {
     formats: ['image/webp'],

@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { buildOrderShareContext, canShowOrderSharePrompt } from '@/lib/brand/harvest-share';
 import { getDb, schema } from '@/lib/db';
 import { checkSlidingLimit } from '@/lib/security/rate-limit';
 
@@ -81,7 +82,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const [shipments, items] = await Promise.all([
+  const [shipments, itemRows] = await Promise.all([
     db
       .select({
         id: schema.shipments.id,
@@ -95,16 +96,56 @@ export async function POST(request: Request) {
       .where(eq(schema.shipments.orderId, order.id)),
     db
       .select({
+        productId: schema.orderItems.productId,
         productTitle: schema.orderItems.productTitleSnapshot,
         variantLabel: schema.orderItems.variantLabelSnapshot,
         quantity: schema.orderItems.quantity,
+        lineTotalPaise: schema.orderItems.lineTotalPaise,
         batchCode: schema.orderItems.batchCodeSnapshot,
         isMadeToOrder: schema.orderItems.isMadeToOrder,
         madeToOrderDispatchBy: schema.orderItems.madeToOrderDispatchBySnapshot,
+        productSlug: schema.products.slug,
+        productVillage: schema.products.villageOrigin,
+        productImages: schema.products.imageUrlsJson,
+        productApproval: schema.products.approvalStatus,
+        productDeletedAt: schema.products.deletedAt,
       })
       .from(schema.orderItems)
+      .leftJoin(schema.products, eq(schema.orderItems.productId, schema.products.id))
       .where(eq(schema.orderItems.orderId, order.id)),
   ]);
+
+  const items = itemRows.map((r) => ({
+    productTitle: r.productTitle,
+    variantLabel: r.variantLabel,
+    quantity: r.quantity,
+    batchCode: r.batchCode,
+    isMadeToOrder: r.isMadeToOrder,
+    madeToOrderDispatchBy: r.madeToOrderDispatchBy,
+  }));
+
+  const shareContext = canShowOrderSharePrompt({
+    paymentStatus: order.paymentStatus,
+    fulfillmentStatus: order.fulfillmentStatus,
+  })
+    ? buildOrderShareContext(
+        itemRows
+          .filter(
+            (r) =>
+              r.productSlug &&
+              r.productApproval === 'APPROVED' &&
+              r.productDeletedAt === null,
+          )
+          .map((r) => ({
+            productId: r.productId,
+            slug: r.productSlug!,
+            title: r.productTitle,
+            village: r.productVillage ?? null,
+            imageUrl: Array.isArray(r.productImages) ? (r.productImages[0] ?? null) : null,
+            lineTotalPaise: r.lineTotalPaise,
+          })),
+      )
+    : null;
 
   return NextResponse.json({
     ok: true,
@@ -120,6 +161,7 @@ export async function POST(request: Request) {
       paid_at: order.paidAt ? order.paidAt.toISOString() : null,
       shipments,
       items,
+      share_context: shareContext,
     },
   });
 }

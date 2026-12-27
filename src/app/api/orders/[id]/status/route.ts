@@ -2,6 +2,7 @@ import { eq } from 'drizzle-orm';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { getFreshSessionWithPermissions, verifyGuestCookieValue } from '@/lib/auth/guards';
+import { buildOrderShareContext } from '@/lib/brand/harvest-share';
 import { getDb, schema } from '@/lib/db';
 import { getGuestCookieSecrets } from '@/lib/env';
 import {
@@ -46,10 +47,11 @@ export async function GET(
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
-  const [items, settings] = await Promise.all([
+  const [itemRows, settings] = await Promise.all([
     db
       .select({
         id: schema.orderItems.id,
+        productId: schema.orderItems.productId,
         title: schema.orderItems.productTitleSnapshot,
         variant: schema.orderItems.variantLabelSnapshot,
         sku: schema.orderItems.skuSnapshot,
@@ -58,11 +60,56 @@ export async function GET(
         made_to_order_dispatch_by: schema.orderItems.madeToOrderDispatchBySnapshot,
         quantity: schema.orderItems.quantity,
         line_total_paise: schema.orderItems.lineTotalPaise,
+        productSlug: schema.products.slug,
+        productVillage: schema.products.villageOrigin,
+        productImages: schema.products.imageUrlsJson,
+        productApproval: schema.products.approvalStatus,
+        productDeletedAt: schema.products.deletedAt,
       })
       .from(schema.orderItems)
+      .leftJoin(schema.products, eq(schema.orderItems.productId, schema.products.id))
       .where(eq(schema.orderItems.orderId, order.id)),
     getPaymentSupportSettings(),
   ]);
+
+  const items = itemRows.map((row) => ({
+    id: row.id,
+    title: row.title,
+    variant: row.variant,
+    sku: row.sku,
+    batch_code: row.batch_code,
+    is_made_to_order: row.is_made_to_order,
+    made_to_order_dispatch_by: row.made_to_order_dispatch_by,
+    quantity: row.quantity,
+    line_total_paise: row.line_total_paise,
+  }));
+
+  const isClosedOrRefunded =
+    order.fulfillmentStatus === 'CANCELLED' ||
+    order.paymentStatus === 'EXPIRED' ||
+    order.paymentStatus === 'FAILED' ||
+    order.paymentStatus === 'REFUNDED' ||
+    order.paymentStatus === 'PARTIALLY_REFUNDED';
+
+  const shareContext = !isClosedOrRefunded
+    ? buildOrderShareContext(
+        itemRows
+          .filter(
+            (r) =>
+              r.productSlug &&
+              r.productApproval === 'APPROVED' &&
+              r.productDeletedAt === null,
+          )
+          .map((r) => ({
+            productId: r.productId,
+            slug: r.productSlug!,
+            title: r.title,
+            village: r.productVillage ?? null,
+            imageUrl: Array.isArray(r.productImages) ? (r.productImages[0] ?? null) : null,
+            lineTotalPaise: r.line_total_paise,
+          })),
+      )
+    : null;
 
   const attr = (order.attributionJson ?? {}) as Record<string, unknown>;
   const isManualPayment =
@@ -117,6 +164,7 @@ export async function GET(
           payment_note: settings.payment_note,
         }
       : null,
+    share_context: shareContext,
     items,
   });
 }

@@ -13,6 +13,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQueryStates } from 'nuqs';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { VillageHarvestShareCard } from '@/components/store/VillageHarvestShareCard';
+import type { OrderShareContext } from '@/lib/brand/harvest-share';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { trackOrderQueryParsers } from '@/lib/url/query-params';
 
@@ -42,6 +44,7 @@ interface TrackedOrder {
     isMadeToOrder: boolean;
     madeToOrderDispatchBy: string | null;
   }>;
+  share_context?: OrderShareContext | null;
 }
 
 export function TrackOrderClient() {
@@ -433,6 +436,12 @@ export function TrackOrderClient() {
               </div>
             ))}
           </div>
+
+          {!isCancelledOrExpired && tracked.share_context && (
+            <div className="mt-5 border-t border-frf-forest/10 pt-5">
+              <VillageHarvestShareCard share={tracked.share_context} variant="compact" />
+            </div>
+          )}
         </div>
         );
       })()}
