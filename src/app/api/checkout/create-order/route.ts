@@ -69,6 +69,7 @@ export async function POST(request: Request) {
           message.startsWith('PINCODE_') ||
           message.startsWith('LOCAL_FRESH_') ||
           message.startsWith('PRODUCT_UNAVAILABLE') ||
+          message.startsWith('SEASONAL_WINDOW_CLOSED') ||
           message.startsWith('MTO_') ||
           message.startsWith('CONCURRENT_MTO_') ||
           message.startsWith('UNSUPPORTED_EXPORT_COUNTRY') ||

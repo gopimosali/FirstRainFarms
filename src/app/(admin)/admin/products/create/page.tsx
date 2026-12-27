@@ -60,6 +60,11 @@ export default async function AdminCreateProductPage() {
         exportHsCode: '',
         restrictedCountryCodes: [],
         imageUrls: [],
+        isSeasonal: false,
+        seasonLabel: '',
+        seasonStartsOn: '',
+        seasonEndsOn: '',
+        estimatedDispatchDate: '',
         approvalStatus: 'DRAFT',
         variants: [
           {

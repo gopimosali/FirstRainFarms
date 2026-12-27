@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { parseAsString, useQueryState } from 'nuqs';
 import { useState } from 'react';
+import { evaluateSeasonalWindow } from '@/lib/catalog/seasonal';
 import { type StorefrontProduct } from '@/lib/catalog/types';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
@@ -47,9 +48,11 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
   const availableQty = selectedVariant.isMadeToOrder
     ? (selectedVariant.madeToOrderAvailable ?? 0)
     : selectedVariant.batches.reduce((sum, b) => sum + b.available, 0);
+  const seasonal = evaluateSeasonalWindow(product);
+  const isSeasonClosed = !seasonal.isOrderable;
 
   async function handleAddToCart() {
-    if (!selectedVariant || isBlockedInCountry || availableQty <= 0) return;
+    if (!selectedVariant || isBlockedInCountry || isSeasonClosed || availableQty <= 0) return;
     await addItemToServer({ variant_id: selectedVariant.id, sku: selectedVariant.sku, quantity: 1 });
     openDrawer();
   }
@@ -132,6 +135,44 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
         </span>
       </div>
 
+      {/* Seasonal Harvest Window Banner */}
+      {seasonal.isSeasonal && (
+        <div
+          className={`rounded-2xl border p-4 ${
+            seasonal.status === 'IN_SEASON'
+              ? 'border-frf-sage/40 bg-frf-cream/80'
+              : 'border-frf-ochre/45 bg-frf-cream/90'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-frf-forest">
+              <Calendar className="h-4 w-4 text-frf-terracotta" />
+              {seasonal.badgeLabel}
+            </span>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                seasonal.status === 'IN_SEASON'
+                  ? 'bg-frf-forest text-frf-ochre'
+                  : seasonal.status === 'UPCOMING'
+                    ? 'bg-frf-terracotta/15 text-frf-terracotta'
+                    : 'bg-frf-forest/10 text-frf-forest/75'
+              }`}
+            >
+              {seasonal.status === 'IN_SEASON'
+                ? 'In Season Now'
+                : seasonal.status === 'UPCOMING'
+                  ? seasonal.closedCtaLabel
+                  : 'Season Ended'}
+            </span>
+          </div>
+          {seasonal.statusMessage && (
+            <p className="mt-2 text-xs leading-relaxed text-frf-forest/80">
+              {seasonal.statusMessage}
+            </p>
+          )}
+        </div>
+      )}
+
       {/* Variant Chips (synced to ?variant_sku=... in snake_case) */}
       <div>
         <p className="text-xs font-semibold uppercase tracking-wider text-frf-forest/70">
@@ -169,18 +210,24 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:gap-3">
         <button
           type="button"
-          disabled={isBlockedInCountry || availableQty <= 0}
+          disabled={isBlockedInCountry || isSeasonClosed || availableQty <= 0}
           onClick={handleAddToCart}
           className="inline-flex min-h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-full bg-frf-forest px-6 py-3 text-sm font-semibold text-frf-cream shadow-sm transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/35 sm:w-auto sm:flex-1"
         >
-          <ShoppingBag className="h-4 w-4 shrink-0" />
-          {isBlockedInCountry
-            ? `Unavailable in ${destination_country_code}`
-            : availableQty <= 0
-              ? selectedVariant.isMadeToOrder
-                ? 'Currently Sold Out'
-                : 'Out of Stock'
-              : `Add to Farm Basket · ${formatInrFromPaise(selectedVariant.salePricePaise)}`}
+          {isSeasonClosed ? (
+            <Calendar className="h-4 w-4 shrink-0" />
+          ) : (
+            <ShoppingBag className="h-4 w-4 shrink-0" />
+          )}
+          {isSeasonClosed
+            ? (seasonal.closedCtaLabel ?? 'Out of Season')
+            : isBlockedInCountry
+              ? `Unavailable in ${destination_country_code}`
+              : availableQty <= 0
+                ? selectedVariant.isMadeToOrder
+                  ? 'Currently Sold Out'
+                  : 'Out of Stock'
+                : `Add to Farm Basket · ${formatInrFromPaise(selectedVariant.salePricePaise)}`}
         </button>
 
         <a
@@ -333,16 +380,20 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
         </div>
         <button
           type="button"
-          disabled={isBlockedInCountry || availableQty <= 0}
+          disabled={isBlockedInCountry || isSeasonClosed || availableQty <= 0}
           onClick={handleAddToCart}
           className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full bg-frf-forest px-5 py-2.5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta disabled:bg-frf-forest/35"
         >
-          <ShoppingBag className="h-4 w-4" />
-          {isBlockedInCountry
-            ? 'Restricted'
-            : selectedVariant.isMadeToOrder
-              ? 'Order Fresh'
-              : 'Add to Basket'}
+          {isSeasonClosed ? <Calendar className="h-4 w-4" /> : <ShoppingBag className="h-4 w-4" />}
+          {isSeasonClosed
+            ? (seasonal.closedCtaLabel ?? 'Out of Season')
+            : isBlockedInCountry
+              ? 'Restricted'
+              : availableQty <= 0
+                ? 'Sold Out'
+                : selectedVariant.isMadeToOrder
+                  ? 'Order Fresh'
+                  : 'Add to Basket'}
         </button>
       </div>
     </div>

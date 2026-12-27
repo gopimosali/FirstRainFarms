@@ -107,6 +107,26 @@ export const productEditorPayloadSchema = z.object({
   restricted_country_codes: z.array(z.string().trim().length(2)).default([]),
   image_urls: z.array(z.string().trim().min(1)).default([]),
   journey_steps: z.array(journeyStepInputSchema).max(4).optional().nullable(),
+  is_seasonal: z.boolean().default(false),
+  season_label: z.string().trim().max(80).optional().nullable(),
+  season_starts_on: z
+    .string()
+    .trim()
+    .regex(/^(\d{4}-\d{2}-\d{2})?$/, 'Enter a valid season start date (YYYY-MM-DD)')
+    .optional()
+    .nullable(),
+  season_ends_on: z
+    .string()
+    .trim()
+    .regex(/^(\d{4}-\d{2}-\d{2})?$/, 'Enter a valid season end date (YYYY-MM-DD)')
+    .optional()
+    .nullable(),
+  estimated_dispatch_date: z
+    .string()
+    .trim()
+    .regex(/^(\d{4}-\d{2}-\d{2})?$/, 'Enter a valid estimated dispatch date (YYYY-MM-DD)')
+    .optional()
+    .nullable(),
   intent: z.enum(['DRAFT', 'PENDING_REVIEW', 'APPROVED', 'REJECTED', 'ARCHIVED']).default('DRAFT'),
   variants: z.array(variantInputSchema).min(1, 'At least one price & pack size is required'),
 }).superRefine((input, ctx) => {
@@ -116,6 +136,31 @@ export const productEditorPayloadSchema = z.object({
       path: ['is_export_eligible'],
       message: 'Made-to-order harvest windows are available for domestic orders only',
     });
+  }
+  if (input.is_seasonal) {
+    const start = input.season_starts_on?.trim() || '';
+    const end = input.season_ends_on?.trim() || '';
+    if (!start) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['season_starts_on'],
+        message: 'Select the date when seasonal ordering opens',
+      });
+    }
+    if (!end) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['season_ends_on'],
+        message: 'Select the date when seasonal ordering closes',
+      });
+    }
+    if (start && end && end < start) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['season_ends_on'],
+        message: 'Season end date must be on or after the season start date',
+      });
+    }
   }
 });
 
@@ -276,6 +321,13 @@ export async function POST(request: Request) {
           fssaiLicenseNo: vendor.fssaiLicenseNo,
           imageUrlsJson: input.image_urls,
           journeyStepsJson: normalizeJourneySteps(input.journey_steps),
+          isSeasonal: input.is_seasonal,
+          seasonLabel: input.is_seasonal ? (input.season_label?.trim() || null) : null,
+          seasonStartsOn: input.is_seasonal ? (input.season_starts_on?.trim() || null) : null,
+          seasonEndsOn: input.is_seasonal ? (input.season_ends_on?.trim() || null) : null,
+          estimatedDispatchDate: input.is_seasonal
+            ? (input.estimated_dispatch_date?.trim() || null)
+            : null,
           approvalStatus: effectiveStatus,
         })
         .returning();
@@ -396,6 +448,9 @@ export async function POST(request: Request) {
           slug: finalSlug,
           approval_status: effectiveStatus,
           variant_count: createdVariantIds.length,
+          is_seasonal: input.is_seasonal,
+          season_starts_on: input.is_seasonal ? (input.season_starts_on?.trim() || null) : null,
+          season_ends_on: input.is_seasonal ? (input.season_ends_on?.trim() || null) : null,
         },
         ipAddress,
       });
@@ -407,6 +462,7 @@ export async function POST(request: Request) {
     revalidatePath('/admin/products');
     revalidatePath('/vendor/products');
     revalidatePath('/staff/approvals');
+    revalidatePath('/seasonal');
 
     return NextResponse.json({ ok: true, product: created }, { status: 201 });
   } catch (err) {

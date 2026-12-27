@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Boxes,
+  Calendar,
   Check,
   CheckCircle2,
   CloudUpload,
@@ -29,6 +30,8 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import { StatusBadge } from '@/components/console/ConsolePrimitives';
 import { resolveDefaultTimelineStageImages } from '@/components/store/product-soil-timeline';
+import { evaluateSeasonalWindow } from '@/lib/catalog/seasonal';
+import { getTodayIstIso } from '@/lib/time/ist';
 import {
   EDITOR_SECTIONS,
   type EditorMediaOption,
@@ -126,6 +129,13 @@ export function ProductEditorWorkspace({
   const [exportHsCode, setExportHsCode] = useState(initialData.exportHsCode);
   const [restrictedCountriesText, setRestrictedCountriesText] = useState(
     initialData.restrictedCountryCodes.join(', '),
+  );
+  const [isSeasonal, setIsSeasonal] = useState(Boolean(initialData.isSeasonal));
+  const [seasonLabel, setSeasonLabel] = useState(initialData.seasonLabel ?? '');
+  const [seasonStartsOn, setSeasonStartsOn] = useState(initialData.seasonStartsOn ?? '');
+  const [seasonEndsOn, setSeasonEndsOn] = useState(initialData.seasonEndsOn ?? '');
+  const [estimatedDispatchDate, setEstimatedDispatchDate] = useState(
+    initialData.estimatedDispatchDate ?? '',
   );
   const [approvalStatus, setApprovalStatus] = useState(initialData.approvalStatus);
 
@@ -517,8 +527,8 @@ export function ProductEditorWorkspace({
     if (fieldPath.includes('price') || fieldPath.includes('mrp') || fieldPath.includes('hsn') || fieldPath.includes('gst')) {
       return hasVariations ? 'variations' : 'price';
     }
-    if (fieldPath.includes('sku') || fieldPath.includes('stock') || fieldPath.includes('batch')) {
-      return hasVariations ? 'variations' : 'inventory';
+    if (fieldPath.includes('sku') || fieldPath.includes('stock') || fieldPath.includes('batch') || fieldPath.includes('season')) {
+      return fieldPath.includes('season') ? 'inventory' : hasVariations ? 'variations' : 'inventory';
     }
     if (fieldPath.includes('weight') || fieldPath.includes('shipping') || fieldPath.includes('export')) {
       return 'shipping';
@@ -549,6 +559,16 @@ export function ProductEditorWorkspace({
         'Selling price cannot be higher than the Original Price (MRP).';
     if (!primaryVariant.sku.trim())
       localErrs['variants.0.sku'] = 'Enter a short product code (or click Auto-Generate).';
+    if (isSeasonal) {
+      if (!seasonStartsOn.trim()) {
+        localErrs.season_starts_on = 'Choose the date when seasonal ordering opens.';
+      }
+      if (!seasonEndsOn.trim()) {
+        localErrs.season_ends_on = 'Choose the date when seasonal ordering closes.';
+      } else if (seasonStartsOn.trim() && seasonEndsOn.trim() < seasonStartsOn.trim()) {
+        localErrs.season_ends_on = 'Season end date must be on or after the start date.';
+      }
+    }
 
     if (Object.keys(localErrs).length > 0) {
       setFieldErrors(localErrs);
@@ -584,6 +604,11 @@ export function ProductEditorWorkspace({
         restricted_country_codes: restrictedCodes,
         image_urls: images,
         journey_steps: journeySteps,
+        is_seasonal: isSeasonal,
+        season_label: isSeasonal ? seasonLabel.trim() || null : null,
+        season_starts_on: isSeasonal ? seasonStartsOn.trim() || null : null,
+        season_ends_on: isSeasonal ? seasonEndsOn.trim() || null : null,
+        estimated_dispatch_date: isSeasonal ? estimatedDispatchDate.trim() || null : null,
         intent,
         variants: variants.map((v) => ({
           id: v.id,
@@ -1975,6 +2000,175 @@ export function ProductEditorWorkspace({
               </div>
 
               <div className="grid gap-4 text-xs sm:grid-cols-2">
+                {/* Seasonal Harvest Window (Time-Limited Selling) */}
+                <div className="rounded-xl border border-frf-ochre/40 bg-frf-cream/50 p-4 sm:col-span-2">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <label className="flex min-h-10 cursor-pointer items-start gap-2.5 font-semibold text-frf-forest">
+                      <input
+                        type="checkbox"
+                        checked={isSeasonal}
+                        onChange={(e) => {
+                          setIsSeasonal(e.target.checked);
+                          markDirty();
+                        }}
+                        className="mt-0.5 h-4 w-4 accent-frf-forest"
+                      />
+                      <span>
+                        <span className="inline-flex items-center gap-1.5 font-bold text-frf-forest">
+                          <Calendar className="h-3.5 w-3.5 text-frf-terracotta" />
+                          Seasonal Harvest Product (sell only during a specific window)
+                        </span>
+                        <span className="mt-0.5 block font-normal text-frf-forest/65">
+                          Keep the product story &amp; timeline visible year-round, while automatically
+                          allowing orders only between your harvest start and end dates (IST).
+                        </span>
+                      </span>
+                    </label>
+                    {isSeasonal && (() => {
+                      const preview = evaluateSeasonalWindow(
+                        {
+                          isSeasonal: true,
+                          seasonLabel,
+                          seasonStartsOn,
+                          seasonEndsOn,
+                          estimatedDispatchDate,
+                        },
+                        getTodayIstIso(),
+                      );
+                      const pillClass =
+                        preview.status === 'IN_SEASON'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : preview.status === 'UPCOMING'
+                            ? 'bg-amber-100 text-amber-900'
+                            : 'bg-frf-forest/10 text-frf-forest/75';
+                      return (
+                        <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${pillClass}`}>
+                          {preview.status === 'IN_SEASON'
+                            ? 'In Season Now'
+                            : preview.status === 'UPCOMING'
+                              ? 'Upcoming Window'
+                              : 'Window Closed'}
+                        </span>
+                      );
+                    })()}
+                  </div>
+
+                  {isSeasonal && (
+                    <div className="mt-3.5 space-y-3 border-t border-frf-forest/10 pt-3.5">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] font-medium text-frf-forest/60">Quick season:</span>
+                        {[
+                          { label: 'Summer Harvest · Apr – Jun', start: '04-01', end: '06-30', crossYear: false },
+                          { label: 'Winter Harvest · Nov – Feb', start: '11-01', end: '02-28', crossYear: true },
+                          { label: 'Monsoon Harvest · Jul – Oct', start: '07-01', end: '10-31', crossYear: false },
+                        ].map((preset) => (
+                          <button
+                            key={preset.label}
+                            type="button"
+                            onClick={() => {
+                              const today = getTodayIstIso();
+                              const currentYear = Number(today.slice(0, 4));
+                              let startYear = currentYear;
+                              let endYear = preset.crossYear ? currentYear + 1 : currentYear;
+                              if (`${endYear}-${preset.end}` < today) {
+                                startYear += 1;
+                                endYear += 1;
+                              }
+                              setSeasonLabel(preset.label);
+                              setSeasonStartsOn(`${startYear}-${preset.start}`);
+                              setSeasonEndsOn(`${endYear}-${preset.end}`);
+                              markDirty();
+                            }}
+                            className="rounded-full border border-frf-forest/20 bg-white px-2.5 py-1 text-[11px] font-semibold text-frf-forest hover:border-frf-terracotta hover:text-frf-terracotta"
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className="sm:col-span-2">
+                          <label className="mb-1 flex items-center justify-between font-semibold text-frf-forest">
+                            <span>Season Badge Label</span>
+                            <span className="font-normal text-frf-forest/50">Optional · shown on shop card</span>
+                          </label>
+                          <input
+                            type="text"
+                            maxLength={80}
+                            value={seasonLabel}
+                            onChange={(e) => {
+                              setSeasonLabel(e.target.value);
+                              markDirty();
+                            }}
+                            placeholder="e.g. Summer Harvest · Apr – Jun"
+                            className="h-10 w-full rounded-lg border border-frf-forest/20 bg-white px-3"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block font-semibold text-frf-forest">
+                            Orders Open Date (IST) *
+                          </label>
+                          <input
+                            type="date"
+                            value={seasonStartsOn}
+                            onChange={(e) => {
+                              setSeasonStartsOn(e.target.value);
+                              markDirty();
+                            }}
+                            className={`h-10 w-full rounded-lg border bg-white px-2.5 ${
+                              fieldErrors.season_starts_on
+                                ? 'border-rose-500 bg-rose-50/40'
+                                : 'border-frf-forest/20'
+                            }`}
+                          />
+                          {fieldErrors.season_starts_on && (
+                            <p className="mt-1 text-rose-700">{fieldErrors.season_starts_on}</p>
+                          )}
+                        </div>
+
+                        <div>
+                          <label className="mb-1 block font-semibold text-frf-forest">
+                            Orders Close Date (IST) *
+                          </label>
+                          <input
+                            type="date"
+                            value={seasonEndsOn}
+                            onChange={(e) => {
+                              setSeasonEndsOn(e.target.value);
+                              markDirty();
+                            }}
+                            className={`h-10 w-full rounded-lg border bg-white px-2.5 ${
+                              fieldErrors.season_ends_on
+                                ? 'border-rose-500 bg-rose-50/40'
+                                : 'border-frf-forest/20'
+                            }`}
+                          />
+                          {fieldErrors.season_ends_on && (
+                            <p className="mt-1 text-rose-700">{fieldErrors.season_ends_on}</p>
+                          )}
+                        </div>
+
+                        <div className="sm:col-span-2">
+                          <label className="mb-1 flex items-center justify-between font-semibold text-frf-forest">
+                            <span>Estimated Dispatch Date</span>
+                            <span className="font-normal text-frf-forest/50">Optional · shown to shoppers</span>
+                          </label>
+                          <input
+                            type="date"
+                            value={estimatedDispatchDate}
+                            onChange={(e) => {
+                              setEstimatedDispatchDate(e.target.value);
+                              markDirty();
+                            }}
+                            className="h-10 w-full rounded-lg border border-frf-forest/20 bg-white px-2.5 sm:w-64"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
                 <div className="rounded-xl border border-frf-forest/15 bg-frf-cream/40 p-4 sm:col-span-2">
                   <label className="flex min-h-11 items-center gap-2 font-semibold text-frf-forest">
                     <input
@@ -2686,6 +2880,21 @@ export function ProductEditorWorkspace({
                     {vendorDisplayName ?? 'Your Village Farm'}
                   </p>
                 )}
+              </div>
+
+              <div className="flex items-center justify-between border-t border-frf-forest/8 pt-2.5 text-[11px]">
+                <span className="text-frf-forest/65">Availability</span>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('inventory')}
+                  className="font-semibold text-frf-forest hover:text-frf-terracotta"
+                >
+                  {isSeasonal
+                    ? seasonStartsOn && seasonEndsOn
+                      ? `Seasonal (${seasonStartsOn.slice(5)} → ${seasonEndsOn.slice(5)})`
+                      : 'Seasonal Window'
+                    : 'Year-Round'}
+                </button>
               </div>
 
               <div className="flex items-center justify-between border-t border-frf-forest/8 pt-2.5 text-[11px]">

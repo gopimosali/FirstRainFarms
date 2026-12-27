@@ -143,6 +143,11 @@ export default async function AdminEditProductPage({
           imageUrl: s?.imageUrl ?? '',
           caption: s?.caption ?? '',
         })),
+        isSeasonal: product.isSeasonal,
+        seasonLabel: product.seasonLabel ?? '',
+        seasonStartsOn: product.seasonStartsOn ?? '',
+        seasonEndsOn: product.seasonEndsOn ?? '',
+        estimatedDispatchDate: product.estimatedDispatchDate ?? '',
         approvalStatus: product.approvalStatus as
           | 'DRAFT'
           | 'PENDING_REVIEW'

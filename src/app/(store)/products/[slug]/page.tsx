@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { MapPin, ShieldCheck } from 'lucide-react';
+import { Calendar, MapPin, ShieldCheck } from 'lucide-react';
 import { PdpImageGallery } from '@/components/store/pdp-image-gallery';
 import { PdpInteractive } from '@/components/store/pdp-interactive';
 import { ProductSoilTimeline } from '@/components/store/product-soil-timeline';
 import { getProductBySlug } from '@/lib/catalog/queries';
+import { evaluateSeasonalWindow } from '@/lib/catalog/seasonal';
 import { serializeJsonLd } from '@/lib/security/safe-json';
 
 interface ProductPageProps {
@@ -52,6 +53,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
   if (!product) notFound();
 
   const defaultVariant = product.variants[0];
+  const seasonal = evaluateSeasonalWindow(product);
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL ?? 'https://FirstRainFarms.com').replace(/\/$/, '');
 
   const jsonLd = {
@@ -68,11 +70,15 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
       priceCurrency: 'INR',
       price: (v.salePricePaise / 100).toFixed(2),
       availability:
-        (v.isMadeToOrder
-          ? (v.madeToOrderAvailable ?? 0) > 0
-          : v.batches.reduce((s, b) => s + b.available, 0) > 0)
-          ? 'https://schema.org/InStock'
-          : 'https://schema.org/OutOfStock',
+        seasonal.status === 'UPCOMING'
+          ? 'https://schema.org/PreOrder'
+          : seasonal.status === 'ENDED'
+            ? 'https://schema.org/OutOfStock'
+            : (v.isMadeToOrder
+                ? (v.madeToOrderAvailable ?? 0) > 0
+                : v.batches.reduce((s, b) => s + b.available, 0) > 0)
+              ? 'https://schema.org/InStock'
+              : 'https://schema.org/OutOfStock',
       url: `${baseUrl}/products/${product.slug}?variant_sku=${encodeURIComponent(v.sku)}`,
     })),
   };
@@ -123,9 +129,17 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
         {/* Right: Title, Interactive Picker & Details */}
         <div className="space-y-6 lg:col-span-6">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-frf-terracotta">
-              {product.categoryName}
-            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-xs font-semibold uppercase tracking-widest text-frf-terracotta">
+                {product.categoryName}
+              </p>
+              {seasonal.isSeasonal && seasonal.badgeLabel && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-frf-cream px-2.5 py-0.5 text-[11px] font-bold text-frf-forest">
+                  <Calendar className="h-3 w-3 text-frf-terracotta" />
+                  {seasonal.badgeLabel}
+                </span>
+              )}
+            </div>
             <h1 className="mt-1 font-heading text-3xl font-bold leading-tight text-frf-forest sm:text-4xl">
               {product.title}
             </h1>

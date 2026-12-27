@@ -101,6 +101,11 @@ export interface ProductEditorInitialData {
   restrictedCountryCodes: string[];
   imageUrls: string[];
   journeySteps?: ProductJourneyStepDraft[];
+  isSeasonal?: boolean;
+  seasonLabel?: string;
+  seasonStartsOn?: string;
+  seasonEndsOn?: string;
+  estimatedDispatchDate?: string;
   approvalStatus: 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'ARCHIVED';
   variants: VariantDraft[];
 }

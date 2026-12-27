@@ -1,4 +1,5 @@
 import { getAllApprovedProducts } from '@/lib/catalog/queries';
+import { isProductOrderableBySeason } from '@/lib/catalog/seasonal';
 import type { StorefrontProduct } from '@/lib/catalog/types';
 import { stripMarkdownToPlainText } from '@/lib/security/safe-json';
 
@@ -24,6 +25,7 @@ export async function buildCommerceCatalogXml(
   const itemsXml: string[] = [];
 
   for (const product of products) {
+    if (!isProductOrderableBySeason(product)) continue;
     for (const variant of product.variants) {
       const totalAvailable = variant.batches.reduce((sum, b) => sum + b.available, 0);
       if (totalAvailable <= 0) continue;

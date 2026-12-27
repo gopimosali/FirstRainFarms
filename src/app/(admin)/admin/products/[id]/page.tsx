@@ -13,6 +13,7 @@ import {
   StatusBadge,
 } from '@/components/console/ConsolePrimitives';
 import { requirePermission } from '@/lib/auth/guards';
+import { evaluateSeasonalWindow } from '@/lib/catalog/seasonal';
 import { getDb, schema } from '@/lib/db';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
@@ -214,6 +215,46 @@ export default async function AdminProductDetailPage({
               <dd className="font-mono text-frf-forest">
                 {row.product.shelfLifeDays}d · Min Dom {row.product.minShippableDays}d
                 {row.product.isExportEligible ? ` · Intl ${row.product.minShippableDaysIntl}d` : ''}
+              </dd>
+            </div>
+            <div className="sm:col-span-2 lg:col-span-3">
+              <dt className="text-[11px] text-frf-forest/55">Seasonal Harvest Schedule</dt>
+              <dd className="mt-0.5 flex flex-wrap items-center gap-2 text-frf-forest">
+                {row.product.isSeasonal ? (
+                  (() => {
+                    const seasonal = evaluateSeasonalWindow(row.product, todayIso);
+                    return (
+                      <>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                            seasonal.status === 'IN_SEASON'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : seasonal.status === 'UPCOMING'
+                                ? 'bg-amber-100 text-amber-900'
+                                : 'bg-frf-forest/10 text-frf-forest/75'
+                          }`}
+                        >
+                          {seasonal.badgeLabel}
+                        </span>
+                        <span className="font-mono text-[11px] text-frf-forest/75">
+                          {row.product.seasonStartsOn} → {row.product.seasonEndsOn}
+                          {row.product.estimatedDispatchDate
+                            ? ` · Dispatch ${row.product.estimatedDispatchDate}`
+                            : ''}
+                        </span>
+                        <span className="text-[11px] text-frf-forest/70">
+                          ({seasonal.status === 'IN_SEASON'
+                            ? 'Ordering open'
+                            : seasonal.status === 'UPCOMING'
+                              ? 'Ordering locked until start date'
+                              : 'Season ended — ordering locked'})
+                        </span>
+                      </>
+                    );
+                  })()
+                ) : (
+                  <span className="font-medium text-frf-forest/75">Year-round product</span>
+                )}
               </dd>
             </div>
             <div className="sm:col-span-2 lg:col-span-3">

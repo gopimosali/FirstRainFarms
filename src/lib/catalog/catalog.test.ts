@@ -34,6 +34,11 @@ const TEST_PRODUCTS: StorefrontProduct[] = [
     stateOrigin: 'Andhra Pradesh',
     fssaiLicenseNo: '10126000001001',
     imageUrls: ['https://cdn.firstrainfarms.com/products/drumsticks-hero.webp'],
+    isSeasonal: false,
+    seasonLabel: null,
+    seasonStartsOn: null,
+    seasonEndsOn: null,
+    estimatedDispatchDate: null,
     categorySlug: 'fresh-produce',
     categoryName: 'Fresh Produce',
     vendorName: 'Village Farmers Collective',
@@ -86,6 +91,11 @@ const TEST_PRODUCTS: StorefrontProduct[] = [
     stateOrigin: 'Andhra Pradesh',
     fssaiLicenseNo: '10126000001001',
     imageUrls: ['https://cdn.firstrainfarms.com/banners/category-ghee-oils-spices.webp'],
+    isSeasonal: false,
+    seasonLabel: null,
+    seasonStartsOn: null,
+    seasonEndsOn: null,
+    estimatedDispatchDate: null,
     categorySlug: 'spices-and-masalas',
     categoryName: 'Spices & Masalas',
     vendorName: 'Village Spice Collective',
@@ -142,6 +152,22 @@ describe('Catalog Queries, Filtering & Social Commerce Feeds', () => {
 
     const sortedDesc = filterCatalogProducts(TEST_PRODUCTS, { sort_by: 'price_desc' });
     expect(sortedDesc.map((p) => p.slug)).toEqual(['sun-dried-turmeric', 'farm-fresh-drumsticks']);
+
+    const outOfSeasonMango: StorefrontProduct = {
+      ...TEST_PRODUCTS[0]!,
+      id: '11111111-1111-4111-8111-111111111103',
+      slug: 'banganapalle-mangoes',
+      title: 'Banganapalle Mangoes',
+      isSeasonal: true,
+      seasonLabel: 'Summer Harvest · Apr – Jun',
+      seasonStartsOn: '2099-04-15',
+      seasonEndsOn: '2099-06-20',
+      estimatedDispatchDate: '2099-04-18',
+    };
+    const inStockOnly = filterCatalogProducts([...TEST_PRODUCTS, outOfSeasonMango], {
+      in_stock_only: true,
+    });
+    expect(inStockOnly.map((p) => p.slug)).not.toContain('banganapalle-mangoes');
   });
 
   it('does not serve hardcoded sample products when DATABASE_URL is unset', async () => {

@@ -124,6 +124,13 @@ export async function PATCH(
           exportHsCode: input.export_hs_code || null,
           imageUrlsJson: input.image_urls,
           journeyStepsJson: normalizeJourneySteps(input.journey_steps),
+          isSeasonal: input.is_seasonal,
+          seasonLabel: input.is_seasonal ? (input.season_label?.trim() || null) : null,
+          seasonStartsOn: input.is_seasonal ? (input.season_starts_on?.trim() || null) : null,
+          seasonEndsOn: input.is_seasonal ? (input.season_ends_on?.trim() || null) : null,
+          estimatedDispatchDate: input.is_seasonal
+            ? (input.estimated_dispatch_date?.trim() || null)
+            : null,
           approvalStatus: effectiveStatus,
         })
         .where(eq(schema.products.id, existing.id));
@@ -383,12 +390,21 @@ export async function PATCH(
         action: isVendor ? 'VENDOR_PRODUCT_UPDATED' : 'ADMIN_PRODUCT_UPDATED',
         entityType: 'PRODUCT',
         entityId: existing.id,
-        beforeJson: { title: existing.title, approval_status: existing.approvalStatus },
+        beforeJson: {
+          title: existing.title,
+          approval_status: existing.approvalStatus,
+          is_seasonal: existing.isSeasonal,
+          season_starts_on: existing.seasonStartsOn,
+          season_ends_on: existing.seasonEndsOn,
+        },
         afterJson: {
           title: input.title,
           slug: nextSlug,
           approval_status: effectiveStatus,
           variant_count: input.variants.length,
+          is_seasonal: input.is_seasonal,
+          season_starts_on: input.is_seasonal ? (input.season_starts_on?.trim() || null) : null,
+          season_ends_on: input.is_seasonal ? (input.season_ends_on?.trim() || null) : null,
         },
         ipAddress,
       });
@@ -405,6 +421,7 @@ export async function PATCH(
     revalidatePath('/admin/products');
     revalidatePath(`/admin/products/${id}`);
     revalidatePath('/vendor/products');
+    revalidatePath('/seasonal');
 
     return NextResponse.json({ ok: true, product: updated }, { status: 200 });
   } catch (err) {

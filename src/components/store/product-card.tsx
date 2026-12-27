@@ -2,8 +2,9 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { Check, Globe, MapPin, QrCode, ShoppingBag, Sprout } from 'lucide-react';
+import { Calendar, Check, Globe, MapPin, QrCode, ShoppingBag, Sprout } from 'lucide-react';
 import { useState } from 'react';
+import { evaluateSeasonalWindow } from '@/lib/catalog/seasonal';
 import { type StorefrontProduct } from '@/lib/catalog/types';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
@@ -35,6 +36,8 @@ export function ProductCard({
   const availableQty = selectedVariant.isMadeToOrder
     ? (selectedVariant.madeToOrderAvailable ?? 0)
     : selectedVariant.batches.reduce((sum, b) => sum + b.available, 0);
+  const seasonal = evaluateSeasonalWindow(product);
+  const isSeasonClosed = !seasonal.isOrderable;
   const activeBatch = selectedVariant.batches[0];
   const savingsPaise = Math.max(0, selectedVariant.mrpPaise - selectedVariant.salePricePaise);
   const savingsPct =
@@ -43,7 +46,7 @@ export function ProductCard({
       : 0;
 
   async function handleQuickAdd() {
-    if (!selectedVariant || isBlockedInCountry || availableQty <= 0) return;
+    if (!selectedVariant || isBlockedInCountry || isSeasonClosed || availableQty <= 0) return;
     await addItemToServer({ variant_id: selectedVariant.id, sku: selectedVariant.sku, quantity: 1 });
     setJustAdded(true);
     openDrawer();
@@ -83,6 +86,18 @@ export function ProductCard({
               <MapPin className="h-3 w-3 text-frf-terracotta" />
               {product.villageOrigin}
             </span>
+            {seasonal.isSeasonal && seasonal.badgeLabel && (
+              <span
+                className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                  seasonal.status === 'IN_SEASON'
+                    ? 'bg-frf-forest text-frf-ochre'
+                    : 'bg-frf-ochre/20 text-frf-forest'
+                }`}
+              >
+                <Calendar className="h-2.5 w-2.5" />
+                {seasonal.badgeLabel}
+              </span>
+            )}
             {product.isExportEligible && (
               <span className="inline-flex items-center gap-1 rounded bg-frf-cream px-1.5 py-0.5 text-[10px] font-semibold text-frf-forest">
                 <Globe className="h-2.5 w-2.5 text-frf-terracotta" />
@@ -155,11 +170,16 @@ export function ProductCard({
 
           <button
             type="button"
-            disabled={isBlockedInCountry || availableQty <= 0}
+            disabled={isBlockedInCountry || isSeasonClosed || availableQty <= 0}
             onClick={handleQuickAdd}
             className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-frf-forest px-4 text-xs font-bold text-white transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/30 sm:w-full"
           >
-            {justAdded ? (
+            {isSeasonClosed ? (
+              <>
+                <Calendar className="h-3.5 w-3.5" />
+                {seasonal.closedCtaLabel ?? 'Out of Season'}
+              </>
+            ) : justAdded ? (
               <>
                 <Check className="h-3.5 w-3.5" /> Added
               </>
@@ -193,7 +213,20 @@ export function ProductCard({
 
         {/* Top E-Commerce Conversion Badges */}
         <div className="absolute inset-x-2.5 top-2.5 flex items-start justify-between gap-2">
-          {selectedVariant.isTrialSize ? (
+          {seasonal.isSeasonal ? (
+            <span
+              className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-[10px] font-bold shadow-xs backdrop-blur-xs ${
+                seasonal.status === 'IN_SEASON'
+                  ? 'bg-frf-forest/95 text-frf-ochre'
+                  : 'bg-frf-cream/95 text-frf-forest'
+              }`}
+            >
+              <Calendar className="h-3 w-3 shrink-0 text-frf-terracotta" />
+              {seasonal.status === 'IN_SEASON'
+                ? 'In Season'
+                : seasonal.closedCtaLabel ?? 'Seasonal'}
+            </span>
+          ) : selectedVariant.isTrialSize ? (
             <span className="rounded-md bg-frf-forest px-2 py-1 text-[11px] font-bold text-white shadow-xs">
               Trial Pack
             </span>
@@ -238,6 +271,13 @@ export function ProductCard({
         <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-frf-forest/70">
           {product.subtitle}
         </p>
+
+        {seasonal.isSeasonal && seasonal.badgeLabel && (
+          <div className="mt-2 inline-flex w-fit items-center gap-1.5 rounded-full bg-frf-cream px-2.5 py-0.5 text-[10px] font-semibold text-frf-forest">
+            <Calendar className="h-3 w-3 text-frf-terracotta" />
+            <span>{seasonal.badgeLabel}</span>
+          </div>
+        )}
 
         {activeBatch && (
           <div className="mt-2.5 flex items-center gap-1.5 text-[11px] text-frf-sage">
@@ -305,11 +345,16 @@ export function ProductCard({
 
           <button
             type="button"
-            disabled={isBlockedInCountry || availableQty <= 0}
+            disabled={isBlockedInCountry || isSeasonClosed || availableQty <= 0}
             onClick={handleQuickAdd}
             className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-frf-forest px-4 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/30"
           >
-            {isBlockedInCountry ? (
+            {isSeasonClosed ? (
+              <>
+                <Calendar className="h-4 w-4" />
+                {seasonal.closedCtaLabel ?? 'Out of Season'}
+              </>
+            ) : isBlockedInCountry ? (
               `Not available in ${destinationCountry}`
             ) : availableQty <= 0 ? (
               selectedVariant.isMadeToOrder ? 'Currently Sold Out' : 'Out of Stock'

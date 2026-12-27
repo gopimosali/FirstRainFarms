@@ -10,6 +10,7 @@ import {
   filterActiveNavigableCategories,
   resolveCategoryTreeIds,
 } from './categories';
+import { isProductOrderableBySeason } from './seasonal';
 import {
   type StorefrontBatch,
   type StorefrontProduct,
@@ -236,6 +237,11 @@ async function fetchProductsFromDbRaw(options?: {
         }),
         imageUrls: product.imageUrlsJson ?? [],
         journeySteps: product.journeyStepsJson ?? null,
+        isSeasonal: product.isSeasonal,
+        seasonLabel: product.seasonLabel ?? null,
+        seasonStartsOn: product.seasonStartsOn ?? null,
+        seasonEndsOn: product.seasonEndsOn ?? null,
+        estimatedDispatchDate: product.estimatedDispatchDate ?? null,
         categorySlug: category.slug,
         categoryName: category.name,
         parentCategorySlug: parentCat?.slug ?? null,
@@ -345,6 +351,7 @@ export function filterCatalogProducts(
       return false;
     }
     if (filters.in_stock_only) {
+      if (!isProductOrderableBySeason(p)) return false;
       const totalStock = p.variants.reduce(
         (sum, v) =>
           sum +

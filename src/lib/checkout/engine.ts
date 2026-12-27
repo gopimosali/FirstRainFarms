@@ -2,6 +2,7 @@ import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { normalizeShippingPhoneE164 } from '@/lib/auth/email-guard';
 import { getDb, schema } from '@/lib/db';
+import { isProductOrderableBySeason } from '@/lib/catalog/seasonal';
 import { getEnv } from '@/lib/env';
 import { releaseHeldMtoReservations } from '@/lib/checkout/made-to-order';
 import { allocateFefoBatches } from '@/lib/ledger/fefo';
@@ -427,6 +428,9 @@ export async function createPrepaidOrder(
     for (const d of expandedDemand) {
       const meta = catalogByVariant.get(d.variantId);
       if (!meta) throw new Error(`PRODUCT_UNAVAILABLE:${d.variantId}`);
+      if (!isProductOrderableBySeason(meta.product, todayIst)) {
+        throw new Error(`SEASONAL_WINDOW_CLOSED:${meta.product.slug}`);
+      }
       if (isExport) {
         const restricted = meta.product.restrictedCountryCodes ?? [];
         if (!meta.product.isExportEligible || restricted.includes(input.destination_country_code)) {

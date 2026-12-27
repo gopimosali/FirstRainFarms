@@ -57,6 +57,11 @@ export interface StorefrontProduct {
   fssaiLicenseNo: string | null;
   imageUrls: string[];
   journeySteps?: ProductJourneyStepOverride[] | null;
+  isSeasonal: boolean;
+  seasonLabel: string | null;
+  seasonStartsOn: string | null;
+  seasonEndsOn: string | null;
+  estimatedDispatchDate: string | null;
   categorySlug: string;
   categoryName: string;
   parentCategorySlug?: string | null;

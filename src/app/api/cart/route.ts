@@ -9,6 +9,7 @@ import {
   verifyGuestCookieValue,
 } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
+import { evaluateSeasonalWindow, isProductOrderableBySeason } from '@/lib/catalog/seasonal';
 import { remainingMadeToOrderCapacity } from '@/lib/checkout/made-to-order-rules';
 import { type CartItemJson } from '@/lib/db/schema/orders';
 import { getGuestCookieSecrets, isProdRuntime } from '@/lib/env';
@@ -166,6 +167,7 @@ async function hydrateCartPayload(cartRow: {
   for (const item of rawItems) {
     const meta = variantMap.get(item.variant_id);
     if (!meta) continue;
+    if (!isProductOrderableBySeason(meta.product, todayIst)) continue;
     const maxStock = stockByVariant.get(item.variant_id) ?? 0;
     if (maxStock <= 0) continue;
     const cappedQty = Math.min(Math.max(1, item.quantity), maxStock, 50);
@@ -188,7 +190,12 @@ async function hydrateCartPayload(cartRow: {
 
   const inCartIds = new Set(hydratedItems.map((i) => i.variant_id));
   const upsells = trialRows
-    .filter((t) => !inCartIds.has(t.variant.id) && (stockByVariant.get(t.variant.id) ?? 0) > 0)
+    .filter(
+      (t) =>
+        !inCartIds.has(t.variant.id) &&
+        isProductOrderableBySeason(t.product, todayIst) &&
+        (stockByVariant.get(t.variant.id) ?? 0) > 0,
+    )
     .slice(0, 2)
     .map((t) => ({
       variant_id: t.variant.id,
@@ -299,17 +306,49 @@ export async function POST(request: Request) {
       const idx = items.findIndex((i) => i.variant_id === targetVariantId);
       if (action === 'remove_item' || (action === 'set_item' && (quantity ?? 0) <= 0)) {
         items = items.filter((i) => i.variant_id !== targetVariantId);
-      } else if (action === 'add_item') {
-        const delta = Math.max(1, quantity ?? 1);
-        if (idx >= 0) {
-          items[idx] = { variant_id: targetVariantId, quantity: Math.min(50, items[idx]!.quantity + delta) };
-        } else {
-          items.push({ variant_id: targetVariantId, quantity: Math.min(50, delta) });
+      } else if (action === 'add_item' || action === 'set_item') {
+        // Enforce Seasonal Harvest Window on server before adding to cart
+        const [targetMeta] = await db
+          .select({
+            title: schema.products.title,
+            isSeasonal: schema.products.isSeasonal,
+            seasonLabel: schema.products.seasonLabel,
+            seasonStartsOn: schema.products.seasonStartsOn,
+            seasonEndsOn: schema.products.seasonEndsOn,
+            estimatedDispatchDate: schema.products.estimatedDispatchDate,
+          })
+          .from(schema.productVariants)
+          .innerJoin(schema.products, eq(schema.productVariants.productId, schema.products.id))
+          .where(eq(schema.productVariants.id, targetVariantId))
+          .limit(1);
+
+        if (targetMeta) {
+          const seasonalEval = evaluateSeasonalWindow(targetMeta, getTodayIstIso());
+          if (!seasonalEval.isOrderable) {
+            return NextResponse.json(
+              {
+                error:
+                  seasonalEval.statusMessage ??
+                  `${targetMeta.title} is currently outside its seasonal harvest window.`,
+                code: 'SEASONAL_WINDOW_CLOSED',
+              },
+              { status: 422 },
+            );
+          }
         }
-      } else if (action === 'set_item') {
-        const nextQty = Math.min(50, Math.max(1, quantity ?? 1));
-        if (idx >= 0) items[idx] = { variant_id: targetVariantId, quantity: nextQty };
-        else items.push({ variant_id: targetVariantId, quantity: nextQty });
+
+        if (action === 'add_item') {
+          const delta = Math.max(1, quantity ?? 1);
+          if (idx >= 0) {
+            items[idx] = { variant_id: targetVariantId, quantity: Math.min(50, items[idx]!.quantity + delta) };
+          } else {
+            items.push({ variant_id: targetVariantId, quantity: Math.min(50, delta) });
+          }
+        } else {
+          const nextQty = Math.min(50, Math.max(1, quantity ?? 1));
+          if (idx >= 0) items[idx] = { variant_id: targetVariantId, quantity: nextQty };
+          else items.push({ variant_id: targetVariantId, quantity: nextQty });
+        }
       }
     }
 

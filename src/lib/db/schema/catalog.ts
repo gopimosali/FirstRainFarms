@@ -76,6 +76,10 @@ export const products = pgTable(
       }> | null
     >(),
     approvalStatus: text('approval_status').notNull().default('DRAFT'),
+    isSeasonal: boolean('is_seasonal').notNull().default(false),
+    seasonLabel: varchar('season_label', { length: 80 }),
+    seasonStartsOn: date('season_starts_on'),
+    seasonEndsOn: date('season_ends_on'),
     preorderOpensAt: timestamp('preorder_opens_at', { withTimezone: true }),
     estimatedDispatchDate: date('estimated_dispatch_date'),
     searchVector: tsvector('search_vector').generatedAlwaysAs(
@@ -90,10 +94,17 @@ export const products = pgTable(
       'chk_product_approval_status',
       sql`${t.approvalStatus} IN ('DRAFT', 'PENDING_REVIEW', 'APPROVED', 'REJECTED', 'ARCHIVED')`,
     ),
+    check(
+      'chk_product_seasonal_window',
+      sql`(NOT ${t.isSeasonal} OR (${t.seasonStartsOn} IS NOT NULL AND ${t.seasonEndsOn} IS NOT NULL)) AND (${t.seasonStartsOn} IS NULL OR ${t.seasonEndsOn} IS NULL OR ${t.seasonEndsOn} >= ${t.seasonStartsOn})`,
+    ),
     index('idx_products_search_vector').using('gin', t.searchVector),
     index('idx_products_vendor_active')
       .on(t.vendorId)
       .where(sql`${t.deletedAt} IS NULL`),
+    index('idx_products_seasonal_active')
+      .on(t.seasonStartsOn, t.seasonEndsOn)
+      .where(sql`${t.isSeasonal} = TRUE AND ${t.deletedAt} IS NULL`),
   ],
 );
 

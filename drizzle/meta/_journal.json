@@ -85,6 +85,13 @@
       "when": 1798226778304,
       "tag": "0011_shipping_dispatch_mode_and_origin",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798355444914,
+      "tag": "0012_seasonal_product_window",
+      "breakpoints": true
     }
   ]
 }
