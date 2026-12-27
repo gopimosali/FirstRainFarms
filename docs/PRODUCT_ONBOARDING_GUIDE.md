@@ -32,7 +32,7 @@ Step 7: Verify Storefront Visibility, QR Batch Page & Test Order
 
 On a fresh database (`public.users` and `public.permission_user` are empty):
 
-1. Ensure Drizzle migrations (`0000`–`0005`) have been applied to Supabase.
+1. Ensure Drizzle migrations (`0000`–`0011`) have been applied to Supabase (`set -a; . ./.env.local; set +a; npm run db:migrate`).
 2. Run the bootstrap CLI with your Google email address:
    ```bash
    npm run admin:bootstrap -- founder@gmail.com
@@ -82,24 +82,26 @@ ON CONFLICT (code) DO NOTHING;
 - Money is stored in **integer paise** (`6900` = ₹69, `99900` = ₹999).
 - `no_dispatch_weekdays`: `[5,6]` skips Friday/Saturday dispatch for fragile/perishable packs if needed.
 
-### 2B. Serviceable India PIN Codes (Required for PDP PIN Check & Domestic Checkout)
+### 2B. Serviceable India PIN Codes & Distance Slabs (Required for PDP PIN Check & Domestic Checkout)
 
-Insert the Indian PIN codes you deliver to (start with your hub/metro PINs or bulk-import your courier's serviceable PIN CSV):
+> **Recommended:** Use the visual **Admin → Delivery Zones** console (`/admin/shipping`) instead of writing SQL by hand!
+> - **PIN Radius Finder (Map):** Pick any village farm shortcut (auto-populated from active vendors' `pickupPincode`), PIN code, or lat/lng + km radius to enable surrounding PINs as **Manual (Farmer / Local Rider)** or **Shiprocket** and toggle **Local Fresh (1–2d)**.
+> - **Distance Slabs & Rates (km):** Configure your **Default Origin Hub**, road factor (`1.25×`), **Auto-Origin from Vendor's Pickup PIN** (`Manual Zones Only` recommended so each village vendor's orders automatically measure km from their own `pickupPincode`), and separate km slabs for Manual vs. Shiprocket.
+> - **Unlisted PINs remain blocked** at both `/api/shipping/quote` and `/api/checkout/create-order`.
+
+If you want to seed initial PIN codes via SQL on an empty database:
 
 ```sql
 INSERT INTO public.serviceable_pincodes
-  (pincode, city, state, local_fresh_ok, delivery_slots)
+  (pincode, city, state, local_fresh_ok, dispatch_mode, delivery_slots)
 VALUES
-  ('522001', 'Guntur',    'Andhra Pradesh', true,  '["Morning 8am-12pm","Evening 4pm-8pm"]'::jsonb),
-  ('500001', 'Hyderabad', 'Telangana',      true,  '["Morning 8am-12pm","Evening 4pm-8pm"]'::jsonb),
-  ('560001', 'Bengaluru', 'Karnataka',      false, '[]'::jsonb),
-  ('600001', 'Chennai',   'Tamil Nadu',     false, '[]'::jsonb),
-  ('400001', 'Mumbai',    'Maharashtra',    false, '[]'::jsonb),
-  ('110001', 'New Delhi', 'Delhi',          false, '[]'::jsonb)
+  ('505455', 'Karim Nagar', 'Telangana', true,  'MANUAL',     '["Morning 8am-12pm","Evening 4pm-8pm"]'::jsonb),
+  ('500081', 'Hyderabad',   'Telangana', true,  'MANUAL',     '["Morning 8am-12pm","Evening 4pm-8pm"]'::jsonb),
+  ('560001', 'Bengaluru',   'Karnataka', false, 'SHIPROCKET', '[]'::jsonb)
 ON CONFLICT (pincode) DO NOTHING;
 ```
 
-> **Important:** Products assigned to `LOCAL_FRESH` can only be checked out to PIN codes where `local_fresh_ok = true`.
+> **Important:** Products assigned to `LOCAL_FRESH` can only be checked out to PIN codes where `local_fresh_ok = true`. You can edit any village vendor's **Pickup PIN Code** and full profile anytime at `/admin/vendors/[id]`.
 
 ### 2C. Optional — Weekly International Export Slabs & First Open Batch
 

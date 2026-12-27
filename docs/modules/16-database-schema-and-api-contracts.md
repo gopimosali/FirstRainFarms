@@ -29,7 +29,7 @@ Every table below has a complete PostgreSQL DDL across registered Drizzle migrat
 | `POST /api/auth/step-up` | Authenticated Google Re-auth | Stamps `sessions.step_up_verified_at` for high-risk refunds, payouts & staff permission changes |
 | `POST /api/invitations/accept` | Verified Google OAuth | Atomically claims an open invitation (`accepted_at IS NULL`) and grants template permissions |
 | `GET/PUT/DELETE /api/cart` | Signed Rotating `HttpOnly` Cookie | Server-side cart backed by `public.carts` with live stock caps and DB upsell resolution |
-| `GET /api/shipping/pincode?pincode=...` | Public + Rate Limit | Live PIN serviceability & local-fresh check against `serviceable_pincodes` |
+| `GET /api/shipping/pincode?pincode=...&product_id=...` | Public + Rate Limit | Live PIN serviceability, dispatch mode, distance km (server-side vendor `pickup_pincode` resolution when `product_id` is passed), and local-fresh check against `serviceable_pincodes` |
 | `POST /api/shipping/quote` | Public + Rate Limit | Validate domestic PIN or international country eligibility, volumetric weight, export weight caps & GST |
 | `GET /api/shipping/export-batch/next` | Public | Next `OPEN` weekly international export batch countdown & corridor weight slabs |
 | `POST /api/checkout/create-order` | Public / Customer + Rate Limit | Re-validate cart, PIN, FSSAI & coupon scope; commit short PG tx (FEFO + wallet hold); automatically routes to Day-1 Manual UPI (24h hold) when `RAZORPAY_KEY_SECRET` is unset, or creates Razorpay order outside DB tx |
@@ -41,7 +41,7 @@ Every table below has a complete PostgreSQL DDL across registered Drizzle migrat
 | `POST /api/admin/orders/dispatch` | `orders:fulfill` | Records manual courier & AWB (`provider = 'MANUAL'`) into `shipments` + `shipment_events` |
 | `POST /api/admin/orders/deliver` | `orders:fulfill` | Marks order delivered and starts 48h domestic vendor settlement clock |
 | `GET /api/admin/shipping/radius` | `shipping:manage` | Offline 19,238-PIN India radius search around any PIN or lat/lng, annotated with active status & `MANUAL` / `SHIPROCKET` dispatch mode |
-| `GET/POST/DELETE /api/admin/shipping/pincodes` | `shipping:manage` | Manage serviceable PIN codes, `local_fresh_ok`, `dispatch_mode` (`MANUAL` / `SHIPROCKET`), and optional per-zone origin PIN/lat/lng |
+| `GET/POST/DELETE /api/admin/shipping/pincodes` | `shipping:manage` | Manage serviceable PIN codes, `local_fresh_ok`, `dispatch_mode` (`MANUAL` / `SHIPROCKET`), optional per-zone origin PIN/lat/lng, and `clear_origin` reset to Auto Vendor/Hub origin |
 | `GET/PUT /api/admin/shipping/rules` | `shipping:manage` | Read & save km-based domestic distance slabs (separate `MANUAL` and `SHIPROCKET` bands), default hub origin, vendor pickup auto-origin mode (`vendor_origin_scope`), and road multiplier (`domestic_shipping_rules`) |
 | `GET /api/admin/orders/[id]/invoice` | `orders:read` | Renders printable statutory GST Tax Invoice / Zero-Rated Export Invoice from immutable snapshots |
 | `POST /api/admin/refunds` | `orders:refund` (+ Step-Up) | 3-phase recoverable refund state machine, Razorpay→Wallet waterfall, gap-free GST Credit Note |
