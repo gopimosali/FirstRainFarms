@@ -108,7 +108,7 @@ export async function GET(request: Request) {
         o.razorpayPaymentId ?? '',
         (o.subtotalPaise / 100).toFixed(2),
         (o.discountPaise / 100).toFixed(2),
-        ((o.shippingFeePaise + o.shippingTaxPaise) / 100).toFixed(2),
+        (o.shippingFeePaise / 100).toFixed(2),
         (o.taxTotalPaise / 100).toFixed(2),
         (o.grandTotalPaise / 100).toFixed(2),
         (o.refundedTotalPaise / 100).toFixed(2),

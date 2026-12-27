@@ -14,7 +14,7 @@ import {
 import { schema } from '@/lib/db';
 import { getEnv } from '@/lib/env';
 import { executeGuardedMutation } from '@/lib/server/action-wrapper';
-import { resolveGstStateCode } from '@/lib/tax/gst';
+import { calculateInvoiceTaxTotals, resolveGstStateCode } from '@/lib/tax/gst';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 
 const confirmManualPaymentSchema = z.object({
@@ -491,10 +491,15 @@ export async function confirmManualOrderPayment(rawInput: unknown) {
         documentNumber = issued.documentNumber;
 
         const shippingState = String((order.shippingAddressJson as { state?: string })?.state ?? '');
-        const taxableSum = items.reduce((s, i) => s + i.taxableValuePaise, 0);
-        const cgstSum = items.reduce((s, i) => s + i.cgstPaise, 0);
-        const sgstSum = items.reduce((s, i) => s + i.sgstPaise, 0);
-        const igstSum = items.reduce((s, i) => s + i.igstPaise, 0);
+        const totals = calculateInvoiceTaxTotals({
+          items,
+          shippingFeePaise: order.shippingFeePaise,
+          shippingGstRateBps: order.shippingGstRateBps,
+          shippingTaxPaise: order.shippingTaxPaise,
+          originState: '37',
+          destinationState: shippingState,
+          isExport: order.isExport,
+        });
 
         await tx.insert(schema.invoicesAndCreditNotes).values({
           documentType: docType,
@@ -508,10 +513,10 @@ export async function confirmManualOrderPayment(rawInput: unknown) {
           originStateCode: '37',
           iecCode: order.isExport ? (env.EXPORT_IEC_CODE ?? null) : null,
           lutNumber: order.isExport ? (env.EXPORT_LUT_NUMBER ?? null) : null,
-          taxableTotalPaise: taxableSum,
-          cgstTotalPaise: cgstSum,
-          sgstTotalPaise: sgstSum,
-          igstTotalPaise: igstSum,
+          taxableTotalPaise: totals.taxableTotalPaise,
+          cgstTotalPaise: totals.cgstTotalPaise,
+          sgstTotalPaise: totals.sgstTotalPaise,
+          igstTotalPaise: totals.igstTotalPaise,
           grandTotalPaise: order.grandTotalPaise,
           pdfR2Key: `invoices/${issued.fiscalYear}/${documentNumber.replace(/\//g, '-')}.pdf`,
           commercialInvoiceR2Key: order.isExport

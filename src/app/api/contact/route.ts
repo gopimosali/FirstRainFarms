@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getDb, schema } from '@/lib/db';
+import { renderContactInquiryEmail } from '@/lib/email/templates';
 import { sendGuardedTransactionalEmail } from '@/lib/notifications/mailer';
 import { checkSlidingLimit, verifyTurnstileToken } from '@/lib/security/rate-limit';
 import { getPaymentSupportSettings } from '@/lib/settings/storefront-settings';
@@ -55,15 +56,6 @@ const contactSchema = z
     message: 'Please share either a phone/WhatsApp number or an email address so we can reply.',
     path: ['phone'],
   });
-
-function escapeHtml(raw: string): string {
-  return raw
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
 
 export async function POST(request: Request) {
   let body: unknown;
@@ -150,21 +142,15 @@ export async function POST(request: Request) {
       ipAddress: ip.slice(0, 64),
     });
 
-    const html = `
-      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; color: #1E3F32; line-height: 1.6; max-width: 600px;">
-        <p style="font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: #A65A38; font-weight: 700; margin: 0 0 8px;">
-          First Rain Farms · Website Message (${escapeHtml(referenceCode)})
-        </p>
-        <h2 style="margin: 0 0 16px; font-size: 20px;">${escapeHtml(topicLabel)}</h2>
-        <table style="width: 100%; border-collapse: collapse; margin-bottom: 16px; font-size: 14px;">
-          <tr><td style="padding: 6px 0; color: #555; width: 130px;"><strong>From:</strong></td><td style="padding: 6px 0;">${escapeHtml(parsed.data.name)}</td></tr>
-          ${phoneClean ? `<tr><td style="padding: 6px 0; color: #555;"><strong>Phone / WA:</strong></td><td style="padding: 6px 0;">${escapeHtml(phoneClean)}</td></tr>` : ''}
-          ${emailClean ? `<tr><td style="padding: 6px 0; color: #555;"><strong>Email:</strong></td><td style="padding: 6px 0;">${escapeHtml(emailClean)}</td></tr>` : ''}
-          ${orderClean ? `<tr><td style="padding: 6px 0; color: #555;"><strong>Order #:</strong></td><td style="padding: 6px 0;">${escapeHtml(orderClean)}</td></tr>` : ''}
-        </table>
-        <div style="background: #FAF8F3; border: 1px solid #E5DFD2; border-radius: 12px; padding: 16px; white-space: pre-wrap; font-size: 14px;">${escapeHtml(parsed.data.message)}</div>
-      </div>
-    `;
+    const html = renderContactInquiryEmail({
+      referenceCode,
+      topicLabel,
+      senderName: parsed.data.name,
+      phone: phoneClean,
+      email: emailClean,
+      orderNumber: orderClean,
+      message: parsed.data.message,
+    });
 
     await sendGuardedTransactionalEmail({
       to: settings.support_email,

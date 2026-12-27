@@ -163,6 +163,132 @@ export function calculateShippingGst(input: {
   };
 }
 
+export interface ShippingGstBreakdown {
+  shippingFeePaise: number;
+  shippingGstRateBps: number;
+  taxableValuePaise: number;
+  gstAmountPaise: number;
+  cgstPaise: number;
+  sgstPaise: number;
+  igstPaise: number;
+}
+
+/**
+ * Splits a GST-inclusive shipping fee into exact integer-paise taxable value and
+ * CGST/SGST (intra-state) or IGST (inter-state), or 0% GST for zero-rated LUT exports.
+ * Guarantees: taxableValuePaise + cgstPaise + sgstPaise + igstPaise === shippingFeePaise.
+ */
+export function calculateShippingGstBreakdown(input: {
+  shippingFeePaise: number;
+  shippingGstRateBps: number;
+  shippingTaxPaise?: number;
+  originState: string;
+  destinationState: string;
+  isExport: boolean;
+}): ShippingGstBreakdown {
+  const { shippingFeePaise, shippingGstRateBps, originState, destinationState, isExport } = input;
+  assertNonNegativeInt(shippingFeePaise, 'shippingFeePaise');
+  assertNonNegativeInt(shippingGstRateBps, 'shippingGstRateBps');
+
+  if (isExport || shippingFeePaise === 0 || shippingGstRateBps === 0) {
+    return {
+      shippingFeePaise,
+      shippingGstRateBps: isExport ? 0 : shippingGstRateBps,
+      taxableValuePaise: shippingFeePaise,
+      gstAmountPaise: 0,
+      cgstPaise: 0,
+      sgstPaise: 0,
+      igstPaise: 0,
+    };
+  }
+
+  let gstAmountPaise: number;
+  if (input.shippingTaxPaise !== undefined) {
+    assertNonNegativeInt(input.shippingTaxPaise, 'shippingTaxPaise');
+    gstAmountPaise = Math.min(input.shippingTaxPaise, shippingFeePaise);
+  } else {
+    const taxable = Math.round((shippingFeePaise * 10000) / (10000 + shippingGstRateBps));
+    gstAmountPaise = shippingFeePaise - taxable;
+  }
+
+  const taxableValuePaise = shippingFeePaise - gstAmountPaise;
+  const originStateCode = resolveGstStateCode(originState);
+  const destinationStateCode = resolveGstStateCode(destinationState);
+  const isIntraState = Boolean(
+    originStateCode && destinationStateCode && originStateCode === destinationStateCode,
+  );
+
+  if (isIntraState) {
+    const cgstPaise = Math.floor(gstAmountPaise / 2);
+    const sgstPaise = gstAmountPaise - cgstPaise;
+    return {
+      shippingFeePaise,
+      shippingGstRateBps,
+      taxableValuePaise,
+      gstAmountPaise,
+      cgstPaise,
+      sgstPaise,
+      igstPaise: 0,
+    };
+  }
+
+  return {
+    shippingFeePaise,
+    shippingGstRateBps,
+    taxableValuePaise,
+    gstAmountPaise,
+    cgstPaise: 0,
+    sgstPaise: 0,
+    igstPaise: gstAmountPaise,
+  };
+}
+
+/**
+ * Computes statutory invoice tax totals combining all line items AND shipping (composite supply).
+ */
+export function calculateInvoiceTaxTotals(input: {
+  items: Array<{
+    taxableValuePaise: number;
+    cgstPaise: number;
+    sgstPaise: number;
+    igstPaise: number;
+  }>;
+  shippingFeePaise: number;
+  shippingGstRateBps: number;
+  shippingTaxPaise?: number;
+  originState: string;
+  destinationState: string;
+  isExport: boolean;
+}): {
+  taxableTotalPaise: number;
+  cgstTotalPaise: number;
+  sgstTotalPaise: number;
+  igstTotalPaise: number;
+  shipping: ShippingGstBreakdown;
+} {
+  const shipping = calculateShippingGstBreakdown({
+    shippingFeePaise: input.shippingFeePaise,
+    shippingGstRateBps: input.shippingGstRateBps,
+    shippingTaxPaise: input.shippingTaxPaise,
+    originState: input.originState,
+    destinationState: input.destinationState,
+    isExport: input.isExport,
+  });
+
+  const itemTaxable = input.items.reduce((s, i) => s + i.taxableValuePaise, 0);
+  const itemCgst = input.items.reduce((s, i) => s + i.cgstPaise, 0);
+  const itemSgst = input.items.reduce((s, i) => s + i.sgstPaise, 0);
+  const itemIgst = input.items.reduce((s, i) => s + i.igstPaise, 0);
+
+  return {
+    taxableTotalPaise: itemTaxable + shipping.taxableValuePaise,
+    cgstTotalPaise: itemCgst + shipping.cgstPaise,
+    sgstTotalPaise: itemSgst + shipping.sgstPaise,
+    igstTotalPaise: itemIgst + shipping.igstPaise,
+    shipping,
+  };
+}
+
 /**
  * Allocates a cart-level discount proportionally across line items in integer paise.
  * Assigns any 1-paisa rounding remainder to the largest line item so totals match to the exact paisa.

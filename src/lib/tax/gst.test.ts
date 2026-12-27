@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   allocateProportionalDiscount,
   calculateBillableWeightGrams,
+  calculateInvoiceTaxTotals,
   calculateLineGst,
   calculateRefundWaterfall,
   calculateShippingGst,
+  calculateShippingGstBreakdown,
 } from './gst';
 
 describe('Indian GST & Financial Math (Integer Paise)', () => {
@@ -72,6 +74,52 @@ describe('Indian GST & Financial Math (Integer Paise)', () => {
     });
     expect(intl.shippingGstRateBps).toBe(0);
     expect(intl.shippingTaxPaise).toBe(0);
+  });
+
+  it('breaks down domestic shipping GST into exact intra-state CGST+SGST or inter-state IGST and folds into invoice totals', () => {
+    const intra = calculateShippingGstBreakdown({
+      shippingFeePaise: 7900,
+      shippingGstRateBps: 500,
+      originState: 'Andhra Pradesh',
+      destinationState: 'AP',
+      isExport: false,
+    });
+    expect(intra.taxableValuePaise + intra.cgstPaise + intra.sgstPaise).toBe(7900);
+    expect(intra.igstPaise).toBe(0);
+    expect(intra.cgstPaise + intra.sgstPaise).toBe(intra.gstAmountPaise);
+
+    const inter = calculateShippingGstBreakdown({
+      shippingFeePaise: 9900,
+      shippingGstRateBps: 1200,
+      originState: '37',
+      destinationState: 'Karnataka',
+      isExport: false,
+    });
+    expect(inter.taxableValuePaise + inter.igstPaise).toBe(9900);
+    expect(inter.cgstPaise).toBe(0);
+    expect(inter.sgstPaise).toBe(0);
+
+    const item = calculateLineGst({
+      lineTotalPaise: 89900,
+      gstRateBps: 500,
+      originState: '37',
+      destinationState: '37',
+      isExport: false,
+    });
+    const invoiceTotals = calculateInvoiceTaxTotals({
+      items: [item],
+      shippingFeePaise: 7900,
+      shippingGstRateBps: 500,
+      originState: '37',
+      destinationState: '37',
+      isExport: false,
+    });
+    expect(
+      invoiceTotals.taxableTotalPaise +
+        invoiceTotals.cgstTotalPaise +
+        invoiceTotals.sgstTotalPaise +
+        invoiceTotals.igstTotalPaise,
+    ).toBe(89900 + 7900);
   });
 
   it('allocates cart-level coupons proportionally to the exact paisa', () => {

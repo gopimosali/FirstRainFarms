@@ -20,6 +20,7 @@ import {
 import {
   allocateProportionalDiscount,
   calculateBillableWeightGrams,
+  calculateInvoiceTaxTotals,
   calculateLineGst,
   calculateShippingGst,
   resolveGstStateCode,
@@ -1087,10 +1088,15 @@ export async function createPrepaidOrder(
     if (isZeroDueWalletOrder) {
       const docType = isExport ? 'EXPORT_INVOICE' : 'TAX_INVOICE';
       const { fiscalYear, documentNumber } = await nextStatutoryDocumentNumber(tx, docType);
-      const cgstSum = computedLines.reduce((s, l) => s + l.gst.cgstPaise, 0);
-      const sgstSum = computedLines.reduce((s, l) => s + l.gst.sgstPaise, 0);
-      const igstSum = computedLines.reduce((s, l) => s + l.gst.igstPaise, 0);
-      const taxableSum = computedLines.reduce((s, l) => s + l.gst.taxableValuePaise, 0);
+      const totals = calculateInvoiceTaxTotals({
+        items: computedLines.map((l) => l.gst),
+        shippingFeePaise,
+        shippingGstRateBps,
+        shippingTaxPaise,
+        originState: '37',
+        destinationState: input.shipping_address.state,
+        isExport,
+      });
 
       await tx.insert(schema.invoicesAndCreditNotes).values({
         documentType: docType,
@@ -1104,10 +1110,10 @@ export async function createPrepaidOrder(
         originStateCode: '37',
         iecCode: isExport ? (env.EXPORT_IEC_CODE ?? null) : null,
         lutNumber: isExport ? (env.EXPORT_LUT_NUMBER ?? null) : null,
-        taxableTotalPaise: taxableSum,
-        cgstTotalPaise: cgstSum,
-        sgstTotalPaise: sgstSum,
-        igstTotalPaise: igstSum,
+        taxableTotalPaise: totals.taxableTotalPaise,
+        cgstTotalPaise: totals.cgstTotalPaise,
+        sgstTotalPaise: totals.sgstTotalPaise,
+        igstTotalPaise: totals.igstTotalPaise,
         grandTotalPaise,
         pdfR2Key: `invoices/${fiscalYear}/${documentNumber.replace(/\//g, '-')}.pdf`,
         commercialInvoiceR2Key: isExport

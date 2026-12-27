@@ -258,9 +258,11 @@ export default async function AdminOrderDetailPage({
                   </div>
                 )}
                 <div className="flex justify-between">
-                  <span className="text-frf-forest/70">Shipping + Tax</span>
+                  <span className="text-frf-forest/70">Shipping (incl. GST)</span>
                   <span className="font-mono">
-                    {formatInrFromPaise(order.shippingFeePaise + order.shippingTaxPaise)}
+                    {order.shippingFeePaise > 0
+                      ? formatInrFromPaise(order.shippingFeePaise)
+                      : 'Free'}
                   </span>
                 </div>
                 <div className="flex justify-between">
