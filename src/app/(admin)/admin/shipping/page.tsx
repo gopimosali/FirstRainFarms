@@ -10,8 +10,13 @@ import { getDomesticShippingRulesUncached } from '@/lib/settings/storefront-sett
 import {
   computeEstimatedRoadKm,
   normalizeDispatchMode,
+  resolveDomesticOrigin,
 } from '@/lib/shipping/domestic-rates';
-import { lookupIndiaPincode } from '@/lib/shipping/india-pincodes';
+import {
+  buildVendorOriginCandidates,
+  lookupIndiaPincode,
+  resolveZoneOriginCandidate,
+} from '@/lib/shipping/india-pincodes';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,25 +41,34 @@ export default async function AdminShippingPage() {
         pickupPincode: schema.vendors.pickupPincode,
       })
       .from(schema.vendors)
-      .where(eq(schema.vendors.status, 'APPROVED'))
-      .orderBy(asc(schema.vendors.village))
-      .limit(12),
+      .where(eq(schema.vendors.status, 'ACTIVE'))
+      .orderBy(asc(schema.vendors.village)),
     getDomesticShippingRulesUncached(),
   ]);
 
+  const vendorOrigins = buildVendorOriginCandidates(
+    vendorRows.map((v) => ({
+      pickupPincode: v.pickupPincode,
+      village: v.village,
+      businessName: v.name,
+    })),
+  );
+
   const initialPincodes: ActivePincodeRow[] = pincodeRows.map((row) => {
+    const dispatchMode = normalizeDispatchMode(row.dispatchMode);
     const geo = lookupIndiaPincode(row.pincode);
-    const originPinGeo = row.originPincode ? lookupIndiaPincode(row.originPincode) : null;
-    const originCoords =
-      row.originLat != null && row.originLng != null
-        ? { lat: row.originLat, lng: row.originLng }
-        : originPinGeo
-          ? { lat: originPinGeo.lat, lng: originPinGeo.lng }
-          : { lat: initialRules.default_origin_lat, lng: initialRules.default_origin_lng };
+    const zoneOrigin = resolveZoneOriginCandidate(row);
+    const resolvedOrigin = resolveDomesticOrigin({
+      rules: initialRules,
+      dispatchMode,
+      zoneOrigin,
+      vendorOrigins,
+      destinationLatLng: geo ? { lat: geo.lat, lng: geo.lng } : null,
+    });
 
     const distanceKm = geo
       ? computeEstimatedRoadKm(
-          originCoords,
+          resolvedOrigin,
           { lat: geo.lat, lng: geo.lng },
           initialRules.road_distance_factor,
         )
@@ -65,10 +79,13 @@ export default async function AdminShippingPage() {
       city: row.city,
       state: row.state,
       localFreshOk: row.localFreshOk,
-      dispatchMode: normalizeDispatchMode(row.dispatchMode),
+      dispatchMode,
       originPincode: row.originPincode ?? null,
       originLat: row.originLat ?? null,
       originLng: row.originLng ?? null,
+      effectiveOriginSource: resolvedOrigin.source,
+      effectiveOriginPincode: resolvedOrigin.pincode,
+      effectiveOriginLabel: resolvedOrigin.label,
       distanceKm,
       deliverySlots: row.deliverySlots ?? [],
       lat: geo?.lat ?? null,
@@ -77,9 +94,16 @@ export default async function AdminShippingPage() {
     };
   });
 
-  const vendorHubs: VendorHubShortcut[] = vendorRows.filter((v) =>
-    /^\d{6}$/.test(v.pickupPincode),
-  );
+  const vendorHubs: VendorHubShortcut[] = vendorRows
+    .filter((v) => /^\d{6}$/.test(v.pickupPincode))
+    .map((v) => {
+      const geo = lookupIndiaPincode(v.pickupPincode);
+      return {
+        ...v,
+        lat: geo?.lat ?? null,
+        lng: geo?.lng ?? null,
+      };
+    });
 
   return (
     <div className="space-y-6">

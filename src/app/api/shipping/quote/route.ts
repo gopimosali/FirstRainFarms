@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { selectExportShippingSlab } from '@/lib/checkout/engine';
@@ -8,8 +8,13 @@ import { getDomesticShippingRules } from '@/lib/settings/storefront-settings';
 import {
   calculateDomesticDistanceShipping,
   normalizeDispatchMode,
+  type DomesticOriginSource,
 } from '@/lib/shipping/domestic-rates';
-import { lookupIndiaPincode } from '@/lib/shipping/india-pincodes';
+import {
+  buildVendorOriginCandidates,
+  lookupIndiaPincode,
+  resolveZoneOriginCandidate,
+} from '@/lib/shipping/india-pincodes';
 import { calculateBillableWeightGrams, calculateShippingGst } from '@/lib/tax/gst';
 
 export const dynamic = 'force-dynamic';
@@ -64,10 +69,12 @@ export async function POST(request: Request) {
     .select({
       variant: schema.productVariants,
       product: schema.products,
+      vendor: schema.vendors,
       profile: schema.shippingProfiles,
     })
     .from(schema.productVariants)
     .innerJoin(schema.products, eq(schema.productVariants.productId, schema.products.id))
+    .innerJoin(schema.vendors, eq(schema.products.vendorId, schema.vendors.id))
     .innerJoin(
       schema.shippingProfiles,
       eq(schema.productVariants.shippingProfileId, schema.shippingProfiles.id),
@@ -77,8 +84,50 @@ export async function POST(request: Request) {
         inArray(schema.productVariants.id, variantIds),
         eq(schema.productVariants.isActive, true),
         eq(schema.products.approvalStatus, 'APPROVED'),
+        isNull(schema.products.deletedAt),
+        eq(schema.vendors.status, 'ACTIVE'),
       ),
     );
+
+  // Include component vendors for any virtual bundles in the cart so vendor origin matches checkout 1:1
+  const bundleComponentVendors = await db
+    .select({
+      bundleVariantId: schema.bundles.productVariantId,
+      pickupPincode: schema.vendors.pickupPincode,
+      village: schema.vendors.village,
+      businessName: schema.vendors.businessName,
+    })
+    .from(schema.bundles)
+    .innerJoin(schema.bundleItems, eq(schema.bundleItems.bundleId, schema.bundles.id))
+    .innerJoin(
+      schema.productVariants,
+      eq(schema.bundleItems.componentVariantId, schema.productVariants.id),
+    )
+    .innerJoin(schema.products, eq(schema.productVariants.productId, schema.products.id))
+    .innerJoin(schema.vendors, eq(schema.products.vendorId, schema.vendors.id))
+    .where(
+      and(
+        inArray(schema.bundles.productVariantId, variantIds),
+        eq(schema.bundles.isActive, true),
+        eq(schema.productVariants.isActive, true),
+        eq(schema.products.approvalStatus, 'APPROVED'),
+        isNull(schema.products.deletedAt),
+        eq(schema.vendors.status, 'ACTIVE'),
+      ),
+    );
+  const bundleVendorsByVariant = new Map<
+    string,
+    Array<{ pickupPincode: string; village: string; businessName: string }>
+  >();
+  for (const bv of bundleComponentVendors) {
+    const list = bundleVendorsByVariant.get(bv.bundleVariantId) ?? [];
+    list.push({
+      pickupPincode: bv.pickupPincode,
+      village: bv.village,
+      businessName: bv.businessName,
+    });
+    bundleVendorsByVariant.set(bv.bundleVariantId, list);
+  }
 
   const byId = new Map(rows.map((r) => [r.variant.id, r]));
   let subtotalPaise = 0;
@@ -87,11 +136,22 @@ export async function POST(request: Request) {
   let minFreeAbove: number | null = null;
   let requiresLocal = false;
   const gstRates: number[] = [];
+  const cartVendors: Array<{ pickupPincode: string; village: string; businessName: string }> = [];
 
   for (const item of items) {
     const rec = byId.get(item.variant_id);
     if (!rec) {
       return NextResponse.json({ error: `Unknown variant ${item.variant_id}` }, { status: 400 });
+    }
+    const bundleVendors = bundleVendorsByVariant.get(item.variant_id);
+    if (bundleVendors && bundleVendors.length > 0) {
+      cartVendors.push(...bundleVendors);
+    } else {
+      cartVendors.push({
+        pickupPincode: rec.vendor.pickupPincode,
+        village: rec.vendor.village,
+        businessName: rec.vendor.businessName,
+      });
     }
     if (isExport) {
       if (rec.variant.isMadeToOrder) {
@@ -149,6 +209,8 @@ export async function POST(request: Request) {
     let carrierLabel: string | null = null;
     let distanceKm: number | null = null;
     let matchedSlabLabel: string | null = null;
+    let originSource: DomesticOriginSource | null = null;
+    let originPincode: string | null = null;
 
     if (pincode) {
       const [pin] = await db
@@ -174,19 +236,17 @@ export async function POST(request: Request) {
 
       const mode = normalizeDispatchMode(pin.dispatchMode);
       const destGeo = lookupIndiaPincode(pin.pincode);
-      const originPinGeo = pin.originPincode ? lookupIndiaPincode(pin.originPincode) : null;
-      const originLatLng =
-        pin.originLat != null && pin.originLng != null
-          ? { lat: pin.originLat, lng: pin.originLng }
-          : originPinGeo
-            ? { lat: originPinGeo.lat, lng: originPinGeo.lng }
-            : null;
+      const zoneOrigin = resolveZoneOriginCandidate(pin);
+      const vendorOrigins = buildVendorOriginCandidates(cartVendors);
 
       const calc = calculateDomesticDistanceShipping({
         rules,
         dispatchMode: mode,
         destinationLatLng: destGeo ? { lat: destGeo.lat, lng: destGeo.lng } : null,
-        originLatLng,
+        originLatLng: zoneOrigin ? { lat: zoneOrigin.lat, lng: zoneOrigin.lng } : null,
+        originPincode: zoneOrigin?.pincode ?? null,
+        originLabel: zoneOrigin?.label ?? null,
+        vendorOrigins,
         subtotalPaise,
         fallbackBaseFeePaise: maxDomesticBaseFee,
         fallbackFreeAbovePaise: minFreeAbove,
@@ -198,6 +258,8 @@ export async function POST(request: Request) {
       carrierLabel = calc.carrierLabel;
       distanceKm = calc.distanceKm;
       matchedSlabLabel = calc.matchedSlabLabel;
+      originSource = calc.originSource;
+      originPincode = calc.originPincode;
       pincodeInfo = {
         city: pin.city,
         state: pin.state,
@@ -229,6 +291,8 @@ export async function POST(request: Request) {
       carrier_label: carrierLabel,
       distance_km: distanceKm,
       matched_slab_label: matchedSlabLabel,
+      origin_source: originSource,
+      origin_pincode: originPincode,
       pincode_info: pincodeInfo,
     });
   }

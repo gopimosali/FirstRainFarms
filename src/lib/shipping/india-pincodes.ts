@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import type { OriginCandidate } from './domestic-rates';
 
 export interface IndiaPincodeRecord {
   pincode: string;
@@ -175,4 +176,60 @@ export function findPincodesInRadius(input: {
 
   matches.sort((a, b) => a.distanceKm - b.distanceKm || a.pincode.localeCompare(b.pincode));
   return matches.slice(0, limit);
+}
+
+/**
+ * Resolves explicit saved per-zone origin coordinates on `serviceable_pincodes`.
+ */
+export function resolveZoneOriginCandidate(row: {
+  originPincode?: string | null;
+  originLat?: number | null;
+  originLng?: number | null;
+}): OriginCandidate | null {
+  if (row.originLat != null && row.originLng != null) {
+    return {
+      lat: row.originLat,
+      lng: row.originLng,
+      pincode: row.originPincode ?? null,
+      label: row.originPincode ? `Zone ${row.originPincode}` : 'Saved Zone Origin',
+    };
+  }
+  if (row.originPincode) {
+    const geo = lookupIndiaPincode(row.originPincode);
+    if (geo) {
+      return {
+        lat: geo.lat,
+        lng: geo.lng,
+        pincode: geo.pincode,
+        label: geo.city,
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolves valid vendor `pickupPincode` entries into `OriginCandidate`s using the
+ * bundled India PIN directory. Unrecognized or missing vendor PINs are skipped safely.
+ */
+export function buildVendorOriginCandidates(
+  vendors: Array<{
+    pickupPincode: string | null | undefined;
+    village?: string | null;
+    businessName?: string | null;
+  }>,
+): OriginCandidate[] {
+  const results: OriginCandidate[] = [];
+  for (const v of vendors) {
+    if (!v.pickupPincode) continue;
+    const geo = lookupIndiaPincode(v.pickupPincode);
+    if (!geo) continue;
+    results.push({
+      lat: geo.lat,
+      lng: geo.lng,
+      pincode: geo.pincode,
+      label: v.village?.trim() || v.businessName?.trim() || geo.city,
+    });
+  }
+  return results;
 }

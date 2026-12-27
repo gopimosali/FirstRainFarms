@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   Compass,
@@ -18,6 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   selectDistanceSlab,
   type DispatchMode,
+  type DomesticOriginSource,
   type DomesticShippingRules,
 } from '@/lib/shipping/domestic-rates';
 import { formatInrFromPaise } from '@/lib/tax/gst';
@@ -46,6 +48,9 @@ export interface ActivePincodeRow {
   originPincode: string | null;
   originLat: number | null;
   originLng: number | null;
+  effectiveOriginSource: DomesticOriginSource;
+  effectiveOriginPincode: string | null;
+  effectiveOriginLabel: string | null;
   distanceKm: number | null;
   deliverySlots: string[];
   lat: number | null;
@@ -58,6 +63,8 @@ export interface VendorHubShortcut {
   name: string;
   village: string;
   pickupPincode: string;
+  lat: number | null;
+  lng: number | null;
 }
 
 interface SuggestionItem {
@@ -337,12 +344,18 @@ export function DeliveryZonesWorkspace({
           pincodes: payload,
           local_fresh_ok: localFreshFlag,
           dispatch_mode: dispatchMode,
-          save_origin: Boolean(saveZoneOrigin && center),
-          origin_pincode: center?.pincode ?? null,
-          origin_lat: center?.lat ?? null,
-          origin_lng: center?.lng ?? null,
+          ...(saveZoneOrigin && center
+            ? {
+                save_origin: true,
+                origin_pincode: center.pincode ?? null,
+                origin_lat: center.lat,
+                origin_lng: center.lng,
+              }
+            : {
+                clear_origin: true,
+              }),
           source_note: center
-            ? `${radiusKm} km ${dispatchMode} radius around ${center.label}`
+            ? `${radiusKm} km ${dispatchMode} radius around ${center.label}${saveZoneOrigin ? '' : ' (auto origin)'}`
             : undefined,
         }),
       });
@@ -415,7 +428,12 @@ export function DeliveryZonesWorkspace({
 
   async function handleBulkUpdateActive(
     pincodes: string[],
-    patch: { localFreshOk?: boolean; dispatchMode?: DispatchMode },
+    patch: {
+      localFreshOk?: boolean;
+      dispatchMode?: DispatchMode;
+      origin?: { pincode: string; lat: number; lng: number; label: string };
+      clearOrigin?: boolean;
+    },
   ) {
     if (pincodes.length === 0) return;
     setSaving(true);
@@ -433,11 +451,24 @@ export function DeliveryZonesWorkspace({
           })),
           ...(patch.localFreshOk !== undefined ? { local_fresh_ok: patch.localFreshOk } : {}),
           ...(patch.dispatchMode !== undefined ? { dispatch_mode: patch.dispatchMode } : {}),
-          source_note: patch.dispatchMode
-            ? `Switched dispatch mode to ${patch.dispatchMode}`
-            : patch.localFreshOk
-              ? 'Marked Local Fresh OK'
-              : 'Switched to Standard Delivery',
+          ...(patch.origin
+            ? {
+                save_origin: true,
+                origin_pincode: patch.origin.pincode,
+                origin_lat: patch.origin.lat,
+                origin_lng: patch.origin.lng,
+              }
+            : {}),
+          ...(patch.clearOrigin ? { clear_origin: true } : {}),
+          source_note: patch.clearOrigin
+            ? 'Cleared zone origin (switched to Auto Vendor/Hub origin)'
+            : patch.origin
+              ? `Set zone origin to ${patch.origin.label} (${patch.origin.pincode})`
+              : patch.dispatchMode
+                ? `Switched dispatch mode to ${patch.dispatchMode}`
+                : patch.localFreshOk
+                  ? 'Marked Local Fresh OK'
+                  : 'Switched to Standard Delivery',
         }),
       });
       const data = await res.json();
@@ -493,6 +524,33 @@ export function DeliveryZonesWorkspace({
 
   const primaryMatches = useMemo(() => matches.filter((m) => m.withinPrimaryRadius), [matches]);
   const bufferMatches = useMemo(() => matches.filter((m) => !m.withinPrimaryRadius), [matches]);
+
+  const primaryVendorHub = useMemo(
+    () => vendorHubs.find((h) => h.lat !== null && h.lng !== null) ?? null,
+    [vendorHubs],
+  );
+
+  const uniqueVendorPinCount = useMemo(
+    () => new Set(vendorHubs.map((h) => h.pickupPincode)).size,
+    [vendorHubs],
+  );
+
+  const legacyFarManualPins = useMemo(
+    () =>
+      activePincodes.filter(
+        (p) =>
+          p.dispatchMode === 'MANUAL' &&
+          p.effectiveOriginSource === 'DEFAULT_HUB' &&
+          p.distanceKm !== null &&
+          p.distanceKm > 50,
+      ),
+    [activePincodes],
+  );
+
+  const vendorAutoOriginActiveCount = useMemo(
+    () => activePincodes.filter((p) => p.effectiveOriginSource === 'VENDOR').length,
+    [activePincodes],
+  );
 
   const stats = useMemo(() => {
     const localFresh = activePincodes.filter((p) => p.localFreshOk).length;
@@ -553,6 +611,92 @@ export function DeliveryZonesWorkspace({
           <p className="mt-1 font-heading text-2xl font-bold text-stone-800">{stats.localFresh}</p>
         </div>
       </div>
+
+      {/* Info banner confirming Vendor Pickup Auto-Origin is active */}
+      {legacyFarManualPins.length === 0 && vendorAutoOriginActiveCount > 0 && (
+        <div className="flex flex-col gap-2 rounded-xl border border-emerald-200 bg-emerald-50/75 px-4 py-3 text-xs text-emerald-950 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2.5">
+            <Sprout className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700" />
+            <p>
+              <strong>Auto-Origin from Vendor Pickup PIN is ON</strong> (
+              {rules.vendor_origin_scope === 'ALL' ? 'All Domestic Zones' : 'Manual Zones Only'}).{' '}
+              {vendorAutoOriginActiveCount} PIN code
+              {vendorAutoOriginActiveCount === 1 ? '' : 's'} without a pinned zone origin
+              automatically measure distance from the product&apos;s village vendor{' '}
+              {primaryVendorHub && uniqueVendorPinCount === 1 ? (
+                <>
+                  (<strong>{primaryVendorHub.village}</strong> ·{' '}
+                  <code className="font-mono font-semibold">{primaryVendorHub.pickupPincode}</code>)
+                </>
+              ) : (
+                <>pickup PIN</>
+              )}
+              .
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setTab('slabs')}
+            className="inline-flex h-8 shrink-0 items-center rounded-lg border border-emerald-300 bg-white px-3 text-[11px] font-semibold text-emerald-900 hover:bg-emerald-100"
+          >
+            Configure Origin Mode
+          </button>
+        </div>
+      )}
+
+      {/* Warning when Manual PINs lack a saved local origin and fall back to a distant Default Hub */}
+      {legacyFarManualPins.length > 0 && (
+        <div className="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50/90 p-4 text-xs text-amber-950 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+            <div>
+              <p className="font-bold">
+                {legacyFarManualPins.length} Manual PIN code
+                {legacyFarManualPins.length === 1 ? '' : 's'} have no local origin saved yet
+              </p>
+              <p className="mt-0.5 text-amber-900/80">
+                They are currently measuring distance from your Default Hub (
+                <code className="font-mono font-semibold">{rules.default_origin_pincode}</code> ·{' '}
+                {rules.default_origin_label}), which makes local PINs show ~
+                {legacyFarManualPins[0]?.distanceKm} km. Assign a local farm origin or update your
+                Default Hub PIN.
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {primaryVendorHub && primaryVendorHub.lat !== null && primaryVendorHub.lng !== null && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() =>
+                  handleBulkUpdateActive(
+                    legacyFarManualPins.map((p) => p.pincode),
+                    {
+                      origin: {
+                        pincode: primaryVendorHub.pickupPincode,
+                        lat: primaryVendorHub.lat!,
+                        lng: primaryVendorHub.lng!,
+                        label: primaryVendorHub.village,
+                      },
+                    },
+                  )
+                }
+                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-frf-forest px-3.5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta disabled:opacity-50"
+              >
+                <Sprout className="h-3.5 w-3.5" />
+                Set Origin to {primaryVendorHub.village} ({primaryVendorHub.pickupPincode})
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setTab('slabs')}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 text-xs font-semibold text-amber-950 hover:bg-amber-100"
+            >
+              Change Default Hub PIN
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Mode Switcher Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -974,8 +1118,8 @@ export function DeliveryZonesWorkspace({
                       Save map center as origin for km distance slabs
                     </strong>
                     <span className="block text-[11px] text-stone-500">
-                      Measures delivery distance from this exact hub/farm point instead of the
-                      default store hub.
+                      Pins these PINs to this exact map point. Leave unchecked to auto-measure from
+                      each product&apos;s vendor pickup PIN (when enabled) or Default Hub.
                     </span>
                   </span>
                 </label>
@@ -1174,6 +1318,42 @@ export function DeliveryZonesWorkspace({
                 >
                   Standard Only
                 </button>
+                {primaryVendorHub && primaryVendorHub.lat !== null && primaryVendorHub.lng !== null && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() =>
+                      handleBulkUpdateActive(Array.from(selectedActivePins), {
+                        origin: {
+                          pincode: primaryVendorHub.pickupPincode,
+                          lat: primaryVendorHub.lat!,
+                          lng: primaryVendorHub.lng!,
+                          label: primaryVendorHub.village,
+                        },
+                      })
+                    }
+                    className="rounded-lg border border-frf-forest/25 bg-white px-3 py-1.5 font-semibold text-frf-forest hover:bg-frf-cream"
+                  >
+                    Pin Origin: {primaryVendorHub.village} ({primaryVendorHub.pickupPincode})
+                  </button>
+                )}
+                {Array.from(selectedActivePins).some((pin) => {
+                  const row = activePincodes.find((r) => r.pincode === pin);
+                  return row?.originLat !== null || row?.originPincode !== null;
+                }) && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() =>
+                      handleBulkUpdateActive(Array.from(selectedActivePins), {
+                        clearOrigin: true,
+                      })
+                    }
+                    className="rounded-lg border border-emerald-200 bg-white px-3 py-1.5 font-semibold text-emerald-800 hover:bg-emerald-50"
+                  >
+                    Reset to Auto Origin
+                  </button>
+                )}
                 <button
                   type="button"
                   disabled={saving}
@@ -1303,12 +1483,36 @@ export function DeliveryZonesWorkspace({
                             return (
                               <>
                                 <span>
-                                  {row.distanceKm !== null ? `${row.distanceKm} km` : '—'}
+                                  {row.distanceKm !== null
+                                    ? `${
+                                        row.effectiveOriginSource === 'VENDOR' &&
+                                        uniqueVendorPinCount > 1
+                                          ? 'up to '
+                                          : ''
+                                      }${row.distanceKm} km`
+                                    : '—'}
                                   {slab ? ` · ${formatInrFromPaise(slab.fee_paise)}` : ''}
                                 </span>
-                                {row.originPincode && (
+                                {row.effectiveOriginSource === 'ZONE' ? (
                                   <span className="block text-[10px] text-stone-400">
-                                    from {row.originPincode}
+                                    from Zone {row.effectiveOriginPincode ?? 'Origin'}
+                                  </span>
+                                ) : row.effectiveOriginSource === 'VENDOR' ? (
+                                  <span className="block text-[10px] font-medium text-emerald-700">
+                                    Auto · Vendor {row.effectiveOriginPincode ?? 'PIN'}
+                                    {uniqueVendorPinCount > 1 ? ` (max of ${uniqueVendorPinCount})` : ''}
+                                  </span>
+                                ) : (
+                                  <span
+                                    className={`block text-[10px] ${
+                                      row.dispatchMode === 'MANUAL' &&
+                                      row.distanceKm !== null &&
+                                      row.distanceKm > 50
+                                        ? 'font-semibold text-amber-700'
+                                        : 'text-stone-400'
+                                    }`}
+                                  >
+                                    from Hub {rules.default_origin_pincode}
                                   </span>
                                 )}
                               </>
@@ -1369,6 +1573,7 @@ export function DeliveryZonesWorkspace({
       {tab === 'slabs' && (
         <DistanceSlabsEditor
           initialRules={rules}
+          vendorHubs={vendorHubs}
           onSaved={(nextRules) => {
             setRules(nextRules);
             void refreshActivePincodes();

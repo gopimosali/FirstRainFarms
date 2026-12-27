@@ -64,7 +64,9 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
     }
     setCheckingPin(true);
     try {
-      const res = await fetch(`/api/shipping/pincode?pincode=${encodeURIComponent(cleaned)}`);
+      const res = await fetch(
+        `/api/shipping/pincode?pincode=${encodeURIComponent(cleaned)}&product_id=${encodeURIComponent(product.id)}`,
+      );
       const data = (await res.json()) as {
         serviceable: boolean;
         city?: string;

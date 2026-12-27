@@ -4,6 +4,7 @@ import {
   computeEstimatedRoadKm,
   DEFAULT_DOMESTIC_SHIPPING_RULES,
   domesticShippingRulesSchema,
+  resolveDomesticOrigin,
   selectDistanceSlab,
 } from './domestic-rates';
 
@@ -157,5 +158,124 @@ describe('Domestic Distance-Slab Shipping Calculator (km)', () => {
       35,
     );
     expect(highest?.id).toBe('s2');
+  });
+
+  it('auto-resolves origin from vendor pickupPincode per vendor_origin_scope and respects precedence', () => {
+    const ambaripetOrigin = {
+      lat: 18.376,
+      lng: 79.2449,
+      pincode: '505455',
+      label: 'Ambaripet',
+    };
+    const karimNagarDest = { lat: 18.376, lng: 79.2449 }; // 505327
+
+    // 1. Default scope is MANUAL_ONLY: MANUAL PIN without zone origin uses vendor pickup PIN (0 km -> ₹29)
+    const manualAuto = calculateDomesticDistanceShipping({
+      rules: DEFAULT_DOMESTIC_SHIPPING_RULES,
+      dispatchMode: 'MANUAL',
+      destinationLatLng: karimNagarDest,
+      vendorOrigins: [ambaripetOrigin],
+      subtotalPaise: 30000,
+      fallbackBaseFeePaise: 4900,
+    });
+    expect(manualAuto.originSource).toBe('VENDOR');
+    expect(manualAuto.originPincode).toBe('505455');
+    expect(manualAuto.distanceKm).toBe(0);
+    expect(manualAuto.shippingFeePaise).toBe(2900);
+
+    // 2. Under MANUAL_ONLY, SHIPROCKET PIN without zone origin still uses Default Hub (500081 -> ~171 km -> ₹79)
+    const srUnderManualOnly = calculateDomesticDistanceShipping({
+      rules: DEFAULT_DOMESTIC_SHIPPING_RULES,
+      dispatchMode: 'SHIPROCKET',
+      destinationLatLng: karimNagarDest,
+      vendorOrigins: [ambaripetOrigin],
+      subtotalPaise: 30000,
+      fallbackBaseFeePaise: 6900,
+    });
+    expect(srUnderManualOnly.originSource).toBe('DEFAULT_HUB');
+    expect(srUnderManualOnly.originPincode).toBe('500081');
+    expect(srUnderManualOnly.distanceKm).toBeGreaterThan(100);
+    expect(srUnderManualOnly.shippingFeePaise).toBe(7900);
+
+    // 3. Under ALL, SHIPROCKET PIN without zone origin also uses vendor pickup PIN (0 km -> ₹59)
+    const srUnderAll = calculateDomesticDistanceShipping({
+      rules: { ...DEFAULT_DOMESTIC_SHIPPING_RULES, vendor_origin_scope: 'ALL' },
+      dispatchMode: 'SHIPROCKET',
+      destinationLatLng: karimNagarDest,
+      vendorOrigins: [ambaripetOrigin],
+      subtotalPaise: 30000,
+      fallbackBaseFeePaise: 6900,
+    });
+    expect(srUnderAll.originSource).toBe('VENDOR');
+    expect(srUnderAll.originPincode).toBe('505455');
+    expect(srUnderAll.distanceKm).toBe(0);
+    expect(srUnderAll.shippingFeePaise).toBe(5900);
+
+    // 4. Under OFF, MANUAL PIN without zone origin ignores vendor pickup PIN and uses Default Hub
+    const manualUnderOff = calculateDomesticDistanceShipping({
+      rules: { ...DEFAULT_DOMESTIC_SHIPPING_RULES, vendor_origin_scope: 'OFF' },
+      dispatchMode: 'MANUAL',
+      destinationLatLng: karimNagarDest,
+      vendorOrigins: [ambaripetOrigin],
+      subtotalPaise: 30000,
+      fallbackBaseFeePaise: 4900,
+    });
+    expect(manualUnderOff.originSource).toBe('DEFAULT_HUB');
+    expect(manualUnderOff.originPincode).toBe('500081');
+    expect(manualUnderOff.distanceKm).toBeGreaterThan(100);
+
+    // 5. Explicit per-zone origin always takes highest precedence over vendor pickup PIN
+    const zoneOverride = calculateDomesticDistanceShipping({
+      rules: { ...DEFAULT_DOMESTIC_SHIPPING_RULES, vendor_origin_scope: 'ALL' },
+      dispatchMode: 'MANUAL',
+      originLatLng: { lat: 17.9689, lng: 79.5941 },
+      originPincode: '506001',
+      destinationLatLng: karimNagarDest,
+      vendorOrigins: [ambaripetOrigin],
+      subtotalPaise: 30000,
+      fallbackBaseFeePaise: 4900,
+    });
+    expect(zoneOverride.originSource).toBe('ZONE');
+    expect(zoneOverride.originPincode).toBe('506001');
+    expect(zoneOverride.distanceKm).toBeGreaterThan(50);
+
+    // 6. Multi-vendor cart picks the farthest vendor deterministically regardless of input order
+    const hyderabadVendor = {
+      lat: 17.4486,
+      lng: 78.3908,
+      pincode: '500081',
+      label: 'Hyderabad Producer',
+    };
+    const multiA = resolveDomesticOrigin({
+      rules: DEFAULT_DOMESTIC_SHIPPING_RULES,
+      dispatchMode: 'MANUAL',
+      vendorOrigins: [ambaripetOrigin, hyderabadVendor],
+      destinationLatLng: karimNagarDest,
+    });
+    const multiB = resolveDomesticOrigin({
+      rules: DEFAULT_DOMESTIC_SHIPPING_RULES,
+      dispatchMode: 'MANUAL',
+      vendorOrigins: [hyderabadVendor, ambaripetOrigin],
+      destinationLatLng: karimNagarDest,
+    });
+    expect(multiA.source).toBe('VENDOR');
+    expect(multiA.pincode).toBe('500081');
+    expect(multiB.pincode).toBe('500081');
+
+    // 7. Missing/empty vendorOrigins falls back cleanly to Default Hub
+    const emptyVendors = resolveDomesticOrigin({
+      rules: DEFAULT_DOMESTIC_SHIPPING_RULES,
+      dispatchMode: 'MANUAL',
+      vendorOrigins: [],
+      destinationLatLng: karimNagarDest,
+    });
+    expect(emptyVendors.source).toBe('DEFAULT_HUB');
+    expect(emptyVendors.pincode).toBe('500081');
+
+    // 8. Legacy persisted JSON without vendor_origin_scope defaults cleanly to MANUAL_ONLY
+    const legacyRules: Record<string, unknown> = { ...DEFAULT_DOMESTIC_SHIPPING_RULES };
+    delete legacyRules.vendor_origin_scope;
+    const parsedLegacy = domesticShippingRulesSchema.parse(legacyRules);
+    expect(parsedLegacy.vendor_origin_scope).toBe('MANUAL_ONLY');
   });
 });

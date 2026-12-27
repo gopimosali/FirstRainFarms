@@ -9,8 +9,13 @@ import { getDomesticShippingRules } from '@/lib/settings/storefront-settings';
 import {
   calculateDomesticDistanceShipping,
   normalizeDispatchMode,
+  type DomesticOriginSource,
 } from '@/lib/shipping/domestic-rates';
-import { lookupIndiaPincode } from '@/lib/shipping/india-pincodes';
+import {
+  buildVendorOriginCandidates,
+  lookupIndiaPincode,
+  resolveZoneOriginCandidate,
+} from '@/lib/shipping/india-pincodes';
 import {
   allocateProportionalDiscount,
   calculateBillableWeightGrams,
@@ -711,6 +716,8 @@ export async function createPrepaidOrder(
       shipping_carrier_label: string;
       shipping_distance_km: number | null;
       shipping_slab_label: string | null;
+      shipping_origin_source: DomesticOriginSource;
+      shipping_origin_pincode: string | null;
     } | null = null;
 
     if (!isExport) {
@@ -730,19 +737,23 @@ export async function createPrepaidOrder(
 
       const dispatchMode = normalizeDispatchMode(pinRow.dispatchMode);
       const destGeo = lookupIndiaPincode(pinRow.pincode);
-      const originPinGeo = pinRow.originPincode ? lookupIndiaPincode(pinRow.originPincode) : null;
-      const originLatLng =
-        pinRow.originLat != null && pinRow.originLng != null
-          ? { lat: pinRow.originLat, lng: pinRow.originLng }
-          : originPinGeo
-            ? { lat: originPinGeo.lat, lng: originPinGeo.lng }
-            : null;
+      const zoneOrigin = resolveZoneOriginCandidate(pinRow);
+      const vendorOrigins = buildVendorOriginCandidates(
+        plannedLines.map((line) => ({
+          pickupPincode: line.meta.vendor.pickupPincode,
+          village: line.meta.vendor.village,
+          businessName: line.meta.vendor.businessName,
+        })),
+      );
 
       const calc = calculateDomesticDistanceShipping({
         rules: domesticRules!,
         dispatchMode,
         destinationLatLng: destGeo ? { lat: destGeo.lat, lng: destGeo.lng } : null,
-        originLatLng,
+        originLatLng: zoneOrigin ? { lat: zoneOrigin.lat, lng: zoneOrigin.lng } : null,
+        originPincode: zoneOrigin?.pincode ?? null,
+        originLabel: zoneOrigin?.label ?? null,
+        vendorOrigins,
         subtotalPaise,
         fallbackBaseFeePaise: maxDomesticBaseFee,
         fallbackFreeAbovePaise: minFreeAbove,
@@ -755,6 +766,8 @@ export async function createPrepaidOrder(
         shipping_carrier_label: calc.carrierLabel,
         shipping_distance_km: calc.distanceKm,
         shipping_slab_label: calc.matchedSlabLabel,
+        shipping_origin_source: calc.originSource,
+        shipping_origin_pincode: calc.originPincode,
       };
     } else {
       const zoneRates = await tx

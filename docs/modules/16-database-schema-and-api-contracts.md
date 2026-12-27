@@ -42,7 +42,7 @@ Every table below has a complete PostgreSQL DDL across registered Drizzle migrat
 | `POST /api/admin/orders/deliver` | `orders:fulfill` | Marks order delivered and starts 48h domestic vendor settlement clock |
 | `GET /api/admin/shipping/radius` | `shipping:manage` | Offline 19,238-PIN India radius search around any PIN or lat/lng, annotated with active status & `MANUAL` / `SHIPROCKET` dispatch mode |
 | `GET/POST/DELETE /api/admin/shipping/pincodes` | `shipping:manage` | Manage serviceable PIN codes, `local_fresh_ok`, `dispatch_mode` (`MANUAL` / `SHIPROCKET`), and optional per-zone origin PIN/lat/lng |
-| `GET/PUT /api/admin/shipping/rules` | `shipping:manage` | Read & save km-based domestic distance slabs (separate `MANUAL` and `SHIPROCKET` bands), default hub origin, and road multiplier (`domestic_shipping_rules`) |
+| `GET/PUT /api/admin/shipping/rules` | `shipping:manage` | Read & save km-based domestic distance slabs (separate `MANUAL` and `SHIPROCKET` bands), default hub origin, vendor pickup auto-origin mode (`vendor_origin_scope`), and road multiplier (`domestic_shipping_rules`) |
 | `GET /api/admin/orders/[id]/invoice` | `orders:read` | Renders printable statutory GST Tax Invoice / Zero-Rated Export Invoice from immutable snapshots |
 | `POST /api/admin/refunds` | `orders:refund` (+ Step-Up) | 3-phase recoverable refund state machine, Razorpay→Wallet waterfall, gap-free GST Credit Note |
 | `GET /api/admin/reports/export?type=orders\|gst` | `reports:view` | Downloads RFC-4180 CSV for Orders or GSTR-1 Table-12 GST HSN Pack |

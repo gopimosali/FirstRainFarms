@@ -18,6 +18,7 @@ import {
   DEFAULT_DOMESTIC_SHIPPING_RULES,
   type DistanceSlab,
   type DomesticShippingRules,
+  type VendorOriginScope,
 } from '@/lib/shipping/domestic-rates';
 
 interface EditableSlabRow {
@@ -97,15 +98,28 @@ function parseEditableRows(
 
 interface DistanceSlabsEditorProps {
   initialRules: DomesticShippingRules;
+  vendorHubs?: Array<{
+    id: string;
+    name: string;
+    village: string;
+    pickupPincode: string;
+  }>;
   onSaved: (nextRules: DomesticShippingRules) => void;
 }
 
-export function DistanceSlabsEditor({ initialRules, onSaved }: DistanceSlabsEditorProps) {
+export function DistanceSlabsEditor({
+  initialRules,
+  vendorHubs = [],
+  onSaved,
+}: DistanceSlabsEditorProps) {
   const [originPin, setOriginPin] = useState(initialRules.default_origin_pincode);
   const [originLabel, setOriginLabel] = useState(initialRules.default_origin_label);
   const [originLat, setOriginLat] = useState(String(initialRules.default_origin_lat));
   const [originLng, setOriginLng] = useState(String(initialRules.default_origin_lng));
   const [roadFactor, setRoadFactor] = useState(String(initialRules.road_distance_factor));
+  const [vendorOriginScope, setVendorOriginScope] = useState<VendorOriginScope>(
+    initialRules.vendor_origin_scope ?? 'MANUAL_ONLY',
+  );
   const [manualRows, setManualRows] = useState<EditableSlabRow[]>(() =>
     toEditableRows(initialRules.manual_slabs),
   );
@@ -184,6 +198,7 @@ export function DistanceSlabsEditor({ initialRules, onSaved }: DistanceSlabsEdit
     setOriginLat(String(DEFAULT_DOMESTIC_SHIPPING_RULES.default_origin_lat));
     setOriginLng(String(DEFAULT_DOMESTIC_SHIPPING_RULES.default_origin_lng));
     setRoadFactor(String(DEFAULT_DOMESTIC_SHIPPING_RULES.road_distance_factor));
+    setVendorOriginScope(DEFAULT_DOMESTIC_SHIPPING_RULES.vendor_origin_scope);
     setManualRows(toEditableRows(DEFAULT_DOMESTIC_SHIPPING_RULES.manual_slabs));
     setShiprocketRows(toEditableRows(DEFAULT_DOMESTIC_SHIPPING_RULES.shiprocket_slabs));
     setMessage({
@@ -236,6 +251,7 @@ export function DistanceSlabsEditor({ initialRules, onSaved }: DistanceSlabsEdit
           default_origin_lat: lat,
           default_origin_lng: lng,
           road_distance_factor: factor,
+          vendor_origin_scope: vendorOriginScope,
           manual_slabs: manualParsed.slabs,
           shiprocket_slabs: shiprocketParsed.slabs,
         }),
@@ -247,6 +263,7 @@ export function DistanceSlabsEditor({ initialRules, onSaved }: DistanceSlabsEdit
       }
 
       const saved = data.rules as DomesticShippingRules;
+      setVendorOriginScope(saved.vendor_origin_scope);
       setManualRows(toEditableRows(saved.manual_slabs));
       setShiprocketRows(toEditableRows(saved.shiprocket_slabs));
       setMessage({
@@ -516,6 +533,83 @@ export function DistanceSlabsEditor({ initialRules, onSaved }: DistanceSlabsEdit
                 {lbl}
               </button>
             ))}
+          </div>
+        </div>
+
+        {/* Auto-Origin from Vendor pickupPincode */}
+        <div className="mt-4 border-t border-stone-100 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h4 className="flex items-center gap-1.5 text-xs font-bold text-frf-forest">
+                <Sprout className="h-3.5 w-3.5 text-emerald-700" />
+                Auto-Origin from Vendor&apos;s Pickup PIN
+              </h4>
+              <p className="mt-0.5 text-[11px] text-stone-600">
+                When a serviceable PIN does not have a pinned map-zone origin, automatically measure
+                distance from the product&apos;s village vendor{' '}
+                <code className="font-mono">pickupPincode</code> (falls back to Default Hub if
+                unavailable; multi-vendor carts use the farthest vendor).
+              </p>
+            </div>
+            {vendorHubs.length > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">
+                <Sprout className="h-3 w-3" />
+                Active:{' '}
+                {vendorHubs
+                  .slice(0, 3)
+                  .map((h) => `${h.village} (${h.pickupPincode})`)
+                  .join(', ')}
+                {vendorHubs.length > 3 ? ` +${vendorHubs.length - 3}` : ''}
+              </span>
+            )}
+          </div>
+
+          <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
+            {(
+              [
+                {
+                  value: 'MANUAL_ONLY' as const,
+                  title: 'Manual Zones Only (Recommended)',
+                  desc: 'Farmer / Local Rider PINs auto-measure from the vendor’s pickup PIN; Shiprocket PINs use the Default Hub.',
+                },
+                {
+                  value: 'ALL' as const,
+                  title: 'All Domestic Zones',
+                  desc: 'Both Manual and Shiprocket PINs without a saved zone origin auto-measure from the vendor’s pickup PIN.',
+                },
+                {
+                  value: 'OFF' as const,
+                  title: 'Off (Hub / Zone Only)',
+                  desc: 'Ignore vendor pickup PINs and always measure from the saved zone origin or Default Hub.',
+                },
+              ] as const
+            ).map((opt) => {
+              const active = vendorOriginScope === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  onClick={() => setVendorOriginScope(opt.value)}
+                  className={`rounded-xl border p-3 text-left transition-colors ${
+                    active
+                      ? 'border-frf-forest bg-frf-cream/55 ring-1 ring-frf-forest/20'
+                      : 'border-stone-200 bg-stone-50/60 hover:border-frf-terracotta/60 hover:bg-white'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-frf-forest">{opt.title}</span>
+                    <span
+                      className={`h-3.5 w-3.5 shrink-0 rounded-full border-2 ${
+                        active
+                          ? 'border-frf-forest bg-frf-forest'
+                          : 'border-stone-300 bg-white'
+                      }`}
+                    />
+                  </div>
+                  <p className="mt-1 text-[11px] leading-relaxed text-stone-600">{opt.desc}</p>
+                </button>
+              );
+            })}
           </div>
         </div>
       </section>

@@ -5,6 +5,26 @@ export const DOMESTIC_SHIPPING_RULES_KEY = 'domestic_shipping_rules';
 export const dispatchModeSchema = z.enum(['MANUAL', 'SHIPROCKET']);
 export type DispatchMode = z.infer<typeof dispatchModeSchema>;
 
+export const vendorOriginScopeSchema = z.enum(['OFF', 'MANUAL_ONLY', 'ALL']);
+export type VendorOriginScope = z.infer<typeof vendorOriginScopeSchema>;
+
+export type DomesticOriginSource = 'ZONE' | 'VENDOR' | 'DEFAULT_HUB';
+
+export interface OriginCandidate {
+  lat: number;
+  lng: number;
+  pincode?: string | null;
+  label?: string | null;
+}
+
+export interface ResolvedDomesticOrigin {
+  lat: number;
+  lng: number;
+  pincode: string | null;
+  label: string | null;
+  source: DomesticOriginSource;
+}
+
 export const distanceSlabSchema = z
   .object({
     id: z.string().trim().min(1).max(60),
@@ -59,6 +79,7 @@ export const domesticShippingRulesSchema = z.object({
     .min(1, 'Road multiplier must be at least 1.0')
     .max(2, 'Road multiplier cannot exceed 2.0')
     .default(1.25),
+  vendor_origin_scope: vendorOriginScopeSchema.default('MANUAL_ONLY'),
   manual_slabs: slabListSchema,
   shiprocket_slabs: slabListSchema,
 });
@@ -71,6 +92,7 @@ export const DEFAULT_DOMESTIC_SHIPPING_RULES: DomesticShippingRules = {
   default_origin_lat: 17.4486,
   default_origin_lng: 78.3908,
   road_distance_factor: 1.25,
+  vendor_origin_scope: 'MANUAL_ONLY',
   manual_slabs: [
     {
       id: 'manual-0-5',
@@ -183,6 +205,101 @@ export function normalizeDispatchMode(raw: string | null | undefined): DispatchM
   return raw === 'SHIPROCKET' ? 'SHIPROCKET' : 'MANUAL';
 }
 
+export function shouldUseVendorOrigin(
+  scope: VendorOriginScope | undefined,
+  dispatchMode: DispatchMode,
+): boolean {
+  const effectiveScope = scope ?? 'MANUAL_ONLY';
+  if (effectiveScope === 'ALL') return true;
+  if (effectiveScope === 'MANUAL_ONLY') return dispatchMode === 'MANUAL';
+  return false;
+}
+
+/**
+ * Deterministic domestic origin resolution shared by `/api/shipping/quote`,
+ * `/api/shipping/pincode`, `checkout/engine.ts`, and `/admin/shipping`.
+ *
+ * Precedence:
+ * 1. Explicit per-zone saved origin on `serviceable_pincodes` (`ZONE`)
+ * 2. Product vendor's `pickupPincode` when `vendor_origin_scope` applies (`VENDOR`)
+ *    - Multi-vendor carts deterministically choose the farthest vendor origin from the
+ *      destination (conservative against undercharging shipping, order-independent).
+ * 3. Storefront `default_origin_lat`/`lng` hub fallback (`DEFAULT_HUB`)
+ */
+export function resolveDomesticOrigin(input: {
+  rules: DomesticShippingRules;
+  dispatchMode: DispatchMode;
+  zoneOrigin?: OriginCandidate | null;
+  vendorOrigins?: OriginCandidate[];
+  destinationLatLng?: { lat: number; lng: number } | null;
+}): ResolvedDomesticOrigin {
+  if (input.zoneOrigin) {
+    return {
+      lat: input.zoneOrigin.lat,
+      lng: input.zoneOrigin.lng,
+      pincode: input.zoneOrigin.pincode ?? null,
+      label: input.zoneOrigin.label ?? null,
+      source: 'ZONE',
+    };
+  }
+
+  const vendorCandidates = input.vendorOrigins ?? [];
+  if (
+    shouldUseVendorOrigin(input.rules.vendor_origin_scope, input.dispatchMode) &&
+    vendorCandidates.length > 0
+  ) {
+    // Deduplicate vendor origins deterministically by PIN or rounded coords
+    const uniqueMap = new Map<string, OriginCandidate>();
+    for (const candidate of vendorCandidates) {
+      if (!Number.isFinite(candidate.lat) || !Number.isFinite(candidate.lng)) continue;
+      const key =
+        candidate.pincode?.trim() || `${candidate.lat.toFixed(4)},${candidate.lng.toFixed(4)}`;
+      if (!uniqueMap.has(key)) {
+        uniqueMap.set(key, candidate);
+      }
+    }
+
+    const unique = Array.from(uniqueMap.values()).sort((a, b) =>
+      (a.pincode ?? '').localeCompare(b.pincode ?? ''),
+    );
+
+    if (unique.length > 0) {
+      let chosen = unique[0]!;
+      if (input.destinationLatLng && unique.length > 1) {
+        let maxKm = -1;
+        for (const candidate of unique) {
+          const km = calculateHaversineKm(
+            candidate.lat,
+            candidate.lng,
+            input.destinationLatLng.lat,
+            input.destinationLatLng.lng,
+          );
+          if (km > maxKm) {
+            maxKm = km;
+            chosen = candidate;
+          }
+        }
+      }
+
+      return {
+        lat: chosen.lat,
+        lng: chosen.lng,
+        pincode: chosen.pincode ?? null,
+        label: chosen.label ?? null,
+        source: 'VENDOR',
+      };
+    }
+  }
+
+  return {
+    lat: input.rules.default_origin_lat,
+    lng: input.rules.default_origin_lng,
+    pincode: input.rules.default_origin_pincode,
+    label: input.rules.default_origin_label,
+    source: 'DEFAULT_HUB',
+  };
+}
+
 export function selectDistanceSlab(slabs: DistanceSlab[], distanceKm: number): DistanceSlab | null {
   if (slabs.length === 0) return null;
   const sorted = [...slabs].sort((a, b) => a.min_km - b.min_km);
@@ -208,6 +325,9 @@ export interface DomesticDistanceShippingInput {
   dispatchMode: DispatchMode;
   destinationLatLng: { lat: number; lng: number } | null;
   originLatLng?: { lat: number; lng: number } | null;
+  originPincode?: string | null;
+  originLabel?: string | null;
+  vendorOrigins?: OriginCandidate[];
   subtotalPaise: number;
   fallbackBaseFeePaise: number;
   fallbackFreeAbovePaise?: number | null;
@@ -223,6 +343,9 @@ export interface DomesticDistanceShippingResult {
   distanceKm: number | null;
   matchedSlabId: string | null;
   matchedSlabLabel: string | null;
+  originSource: DomesticOriginSource;
+  originPincode: string | null;
+  originLabel: string | null;
 }
 
 /**
@@ -237,10 +360,20 @@ export function calculateDomesticDistanceShipping(
   const slabs = mode === 'SHIPROCKET' ? input.rules.shiprocket_slabs : input.rules.manual_slabs;
   const carrierLabel = formatDispatchModeLabel(mode);
 
-  const origin = input.originLatLng ?? {
-    lat: input.rules.default_origin_lat,
-    lng: input.rules.default_origin_lng,
-  };
+  const resolvedOrigin = resolveDomesticOrigin({
+    rules: input.rules,
+    dispatchMode: mode,
+    zoneOrigin: input.originLatLng
+      ? {
+          lat: input.originLatLng.lat,
+          lng: input.originLatLng.lng,
+          pincode: input.originPincode ?? null,
+          label: input.originLabel ?? null,
+        }
+      : null,
+    vendorOrigins: input.vendorOrigins,
+    destinationLatLng: input.destinationLatLng,
+  });
 
   if (!input.destinationLatLng || slabs.length === 0) {
     const freeAbove = input.fallbackFreeAbovePaise ?? 99900;
@@ -258,11 +391,14 @@ export function calculateDomesticDistanceShipping(
       distanceKm: null,
       matchedSlabId: null,
       matchedSlabLabel: null,
+      originSource: resolvedOrigin.source,
+      originPincode: resolvedOrigin.pincode,
+      originLabel: resolvedOrigin.label,
     };
   }
 
   const distanceKm = computeEstimatedRoadKm(
-    origin,
+    resolvedOrigin,
     input.destinationLatLng,
     input.rules.road_distance_factor,
   );
@@ -284,6 +420,9 @@ export function calculateDomesticDistanceShipping(
       distanceKm,
       matchedSlabId: null,
       matchedSlabLabel: null,
+      originSource: resolvedOrigin.source,
+      originPincode: resolvedOrigin.pincode,
+      originLabel: resolvedOrigin.label,
     };
   }
 
@@ -300,5 +439,8 @@ export function calculateDomesticDistanceShipping(
     distanceKm,
     matchedSlabId: slab.id,
     matchedSlabLabel: slab.label,
+    originSource: resolvedOrigin.source,
+    originPincode: resolvedOrigin.pincode,
+    originLabel: resolvedOrigin.label,
   };
 }
