@@ -19,13 +19,15 @@ export const dynamic = 'force-dynamic';
 
 export default async function AdminVendorDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ saved?: string; error?: string }>;
 }) {
   const session = await requirePermission('vendors:manage');
   const canExecutePayouts = session.permissions.has('payouts:execute');
 
-  const { id } = await params;
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
 
   const db = getDb();
@@ -64,7 +66,7 @@ export default async function AdminVendorDetailPage({
     <div className="space-y-6">
       <ConsolePageHeader
         title={vendor.businessName}
-        description={`${vendor.village}, ${vendor.district}, ${vendor.state} (${vendor.stateCode}) · ${vendor.contactName} · ${vendor.contactEmail}`}
+        description={`${vendor.village}, ${vendor.district}, ${vendor.state} (${vendor.stateCode}) · Pickup PIN ${vendor.pickupPincode} · ${vendor.contactName} (${vendor.contactPhone}) · ${vendor.contactEmail}`}
         backHref="/admin/vendors"
         backLabel="Back to Vendors"
         actions={
@@ -104,17 +106,118 @@ export default async function AdminVendorDetailPage({
         />
       </div>
 
+      {sp.saved === '1' && (
+        <div
+          role="status"
+          className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-900"
+        >
+          Vendor profile updated and synced with Delivery Zones &amp; Auto-Origin shipping.
+        </div>
+      )}
+      {sp.error && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-900"
+        >
+          Could not update vendor: {sp.error}
+        </div>
+      )}
+
       <div className="grid gap-5 xl:grid-cols-2">
-        {/* Edit Vendor Settings, FSSAI & Commission */}
+        {/* Edit Vendor Profile, Location, Pickup PIN, FSSAI & Commission */}
         <form
           action={updateVendorAction}
           className="space-y-4 rounded-xl border border-frf-forest/12 bg-white p-5 text-xs shadow-2xs"
         >
           <input type="hidden" name="vendor_id" value={vendor.id} />
           <h2 className="font-heading text-sm font-bold text-frf-forest">
-            Status, Packing &amp; Commission Settings
+            Producer Profile, Pickup PIN &amp; Settings
           </h2>
           <div className="grid gap-3 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label className="mb-1 block font-semibold text-frf-forest">
+                Business / Farm Name *
+              </label>
+              <input
+                name="business_name"
+                required
+                defaultValue={vendor.businessName}
+                className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 text-sm"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold text-frf-forest">Contact Person *</label>
+              <input
+                name="contact_name"
+                required
+                defaultValue={vendor.contactName}
+                className="h-10 w-full rounded-lg border border-frf-forest/20 px-3"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold text-frf-forest">Contact Phone *</label>
+              <input
+                name="contact_phone"
+                required
+                defaultValue={vendor.contactPhone}
+                className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 font-mono"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label className="mb-1 block font-semibold text-frf-forest">Contact Email *</label>
+              <input
+                name="contact_email"
+                type="email"
+                required
+                defaultValue={vendor.contactEmail}
+                className="h-10 w-full rounded-lg border border-frf-forest/20 px-3"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold text-frf-forest">Village *</label>
+              <input
+                name="village"
+                required
+                defaultValue={vendor.village}
+                className="h-10 w-full rounded-lg border border-frf-forest/20 px-3"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold text-frf-forest">District *</label>
+              <input
+                name="district"
+                required
+                defaultValue={vendor.district}
+                className="h-10 w-full rounded-lg border border-frf-forest/20 px-3"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold text-frf-forest">State *</label>
+              <input
+                name="state"
+                required
+                defaultValue={vendor.state}
+                className="h-10 w-full rounded-lg border border-frf-forest/20 px-3"
+              />
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold text-frf-forest">
+                Pickup PIN Code *
+              </label>
+              <input
+                name="pickup_pincode"
+                required
+                inputMode="numeric"
+                maxLength={6}
+                pattern="\d{6}"
+                defaultValue={vendor.pickupPincode}
+                placeholder="505455"
+                className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 font-mono font-semibold"
+              />
+              <p className="mt-1 text-[11px] text-frf-forest/60">
+                Used for Delivery Zones map shortcut &amp; Auto-Origin km shipping.
+              </p>
+            </div>
             <div>
               <label className="mb-1 block font-semibold text-frf-forest">Account Status</label>
               <select
@@ -143,6 +246,28 @@ export default async function AdminVendorDetailPage({
                   </option>
                 ))}
               </select>
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold text-frf-forest">Tax Model</label>
+              <select
+                name="tax_model"
+                defaultValue={vendor.taxModel}
+                className="h-10 w-full rounded-lg border border-frf-forest/20 bg-white px-2.5"
+              >
+                <option value="PRINCIPAL_INVENTORY">
+                  Principal Inventory (First Rain Seller of Record)
+                </option>
+                <option value="MARKETPLACE_ECO">Marketplace ECO (Requires Vendor GSTIN)</option>
+              </select>
+            </div>
+            <div>
+              <label className="mb-1 block font-semibold text-frf-forest">GSTIN (Optional)</label>
+              <input
+                name="gstin"
+                defaultValue={vendor.gstin ?? ''}
+                placeholder="Required only for Marketplace ECO"
+                className="h-10 w-full rounded-lg border border-frf-forest/20 px-3 font-mono uppercase"
+              />
             </div>
             <div className="sm:col-span-2">
               <details

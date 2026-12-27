@@ -5,8 +5,13 @@ import { FULFILLMENT_MODE_OPTIONS } from '@/lib/shipping/fulfillment-labels';
 
 export const dynamic = 'force-dynamic';
 
-export default async function AdminCreateVendorPage() {
+export default async function AdminCreateVendorPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ error?: string }>;
+}) {
   await requirePermission('vendors:manage');
+  const sp = await searchParams;
 
   return (
     <div className="space-y-6">
@@ -16,6 +21,15 @@ export default async function AdminCreateVendorPage() {
         backHref="/admin/vendors"
         backLabel="Back to Village Producers"
       />
+
+      {sp.error && (
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-semibold text-rose-900"
+        >
+          Could not register vendor: {sp.error}
+        </div>
+      )}
 
       <form
         action={createVendorAction}

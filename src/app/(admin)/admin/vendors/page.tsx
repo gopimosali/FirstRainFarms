@@ -49,7 +49,7 @@ export default async function AdminVendorsPage({
   const filtered = vendors.filter(({ vendor }) => {
     if (statusFilter && vendor.status !== statusFilter) return false;
     if (q) {
-      const hay = `${vendor.businessName} ${vendor.village} ${vendor.state} ${vendor.contactEmail} ${vendor.fssaiLicenseNo ?? ''}`.toLowerCase();
+      const hay = `${vendor.businessName} ${vendor.village} ${vendor.district} ${vendor.state} ${vendor.pickupPincode} ${vendor.contactEmail} ${vendor.fssaiLicenseNo ?? ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -141,7 +141,12 @@ export default async function AdminVendorsPage({
                       </p>
                     </td>
                     <td className="px-4 py-3">
-                      {vendor.village}, {vendor.state} ({vendor.stateCode})
+                      <p>
+                        {vendor.village}, {vendor.state} ({vendor.stateCode})
+                      </p>
+                      <p className="font-mono text-[11px] text-frf-forest/60">
+                        Pickup PIN: {vendor.pickupPincode}
+                      </p>
                     </td>
                     <td className="px-4 py-3 text-[11px]">
                       <span className="font-mono">{(vendor.commissionBps / 100).toFixed(1)}%</span> ·{' '}

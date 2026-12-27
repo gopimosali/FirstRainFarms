@@ -31,7 +31,7 @@ export default function CheckoutPage() {
   const [line2, setLine2] = useState('');
   const [city, setCity] = useState('');
   const [stateName, setStateName] = useState('Telangana');
-  const [pincode, setPincode] = useState(delivery_pincode ?? '');
+  const [pincodeDraft, setPincodeDraft] = useState<string | null>(null);
   const [couponCode, setCouponCode] = useState('');
   const [quote, setQuote] = useState<{
     for_key: string;
@@ -47,6 +47,7 @@ export default function CheckoutPage() {
   const lastAutoFilledPinRef = useRef<string | null>(null);
 
   const isExport = destination_country_code !== 'IN';
+  const pincode = pincodeDraft ?? (!isExport ? (delivery_pincode ?? '') : '');
   const normalizedDomesticPin = !isExport && /^\d{6}$/.test(pincode.trim()) ? pincode.trim() : '';
   const currentQuoteKey = `${destination_country_code}|${normalizedDomesticPin}`;
   const activeQuote = quote?.for_key === currentQuoteKey ? quote : null;
@@ -62,7 +63,7 @@ export default function CheckoutPage() {
   }, [has_hydrated, hydrateFromServer]);
 
   useEffect(() => {
-    if (items.length === 0) return;
+    if (items.length === 0 || domesticPinIncomplete) return;
     const ctrl = new AbortController();
     fetch('/api/shipping/quote', {
       method: 'POST',
@@ -104,9 +105,25 @@ export default function CheckoutPage() {
           });
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (ctrl.signal.aborted) return;
+        setQuote({
+          for_key: currentQuoteKey,
+          shipping_fee_paise: 0,
+          subtotal_paise: subtotalPaise,
+          billable_weight_grams: 0,
+          error: 'Could not verify delivery right now. Please check your connection and try again.',
+        });
+      });
     return () => ctrl.abort();
-  }, [items, destination_country_code, normalizedDomesticPin, currentQuoteKey, subtotalPaise]);
+  }, [
+    items,
+    destination_country_code,
+    normalizedDomesticPin,
+    domesticPinIncomplete,
+    currentQuoteKey,
+    subtotalPaise,
+  ]);
 
   async function loadRazorpayScript(): Promise<boolean> {
     if (window.Razorpay) return true;
@@ -241,11 +258,14 @@ export default function CheckoutPage() {
     );
   }
 
-  const shippingFee = activeQuote?.shipping_fee_paise ?? 0;
+  const hasQuoteError = Boolean(activeQuote?.error);
+  const hasVerifiedQuote = Boolean(activeQuote && !activeQuote.error && !domesticPinIncomplete);
+  const shippingFee = hasVerifiedQuote ? activeQuote!.shipping_fee_paise : 0;
   const estTotal = subtotalPaise + shippingFee;
-  const freeAboveForPin = activeQuote?.free_shipping_threshold_paise ?? null;
-  const quotePendingOrBlocked =
-    !activeQuote || Boolean(activeQuote.error) || domesticPinIncomplete;
+  const freeAboveForPin = hasVerifiedQuote
+    ? (activeQuote!.free_shipping_threshold_paise ?? null)
+    : null;
+  const quotePendingOrBlocked = !hasVerifiedQuote;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
@@ -276,12 +296,15 @@ export default function CheckoutPage() {
               <select
                 aria-label="Shipping country"
                 value={destination_country_code}
-                onChange={(e) =>
+                onChange={(e) => {
+                  const nextCountry = e.target.value;
+                  const validIndianPin = /^\d{6}$/.test(pincode.trim()) ? pincode.trim() : null;
+                  setPincodeDraft(nextCountry === 'IN' ? null : '');
                   setDeliveryLocation({
-                    destination_country_code: e.target.value,
-                    delivery_pincode: e.target.value === 'IN' ? pincode || null : null,
-                  })
-                }
+                    destination_country_code: nextCountry,
+                    delivery_pincode: nextCountry === 'IN' ? validIndianPin : null,
+                  });
+                }}
                 className="min-h-10 max-w-full rounded-full border border-frf-forest/20 bg-white px-3 py-1.5 text-xs font-semibold text-frf-forest"
               >
                 <option value="IN">India (Domestic)</option>
@@ -355,7 +378,7 @@ export default function CheckoutPage() {
                 autoComplete="postal-code"
                 maxLength={isExport ? 12 : 6}
                 value={pincode}
-                onChange={(e) => setPincode(e.target.value)}
+                onChange={(e) => setPincodeDraft(e.target.value)}
                 placeholder={isExport ? 'ZIP / Postal code' : '6-digit PIN'}
                 className="h-11 rounded-xl border border-frf-forest/20 bg-white px-3.5 text-sm text-frf-forest focus:border-frf-terracotta focus:outline-none"
               />
@@ -436,19 +459,21 @@ export default function CheckoutPage() {
               <div className="flex justify-between">
                 <span className="text-frf-forest/75">
                   Shipping (
-                  {isExport
-                    ? 'Weekly Friday Air'
-                    : activeQuote?.carrier_label
-                      ? `${activeQuote.carrier_label}${activeQuote.distance_km != null ? ` · ${activeQuote.distance_km} km` : ''}`
-                      : domesticPinIncomplete
-                        ? 'Enter 6-digit PIN'
-                        : 'Calculating…'}
+                  {domesticPinIncomplete
+                    ? 'Enter 6-digit PIN'
+                    : hasQuoteError
+                      ? 'Not serviceable'
+                      : isExport
+                        ? 'Weekly Friday Air'
+                        : activeQuote?.carrier_label
+                          ? `${activeQuote.carrier_label}${activeQuote.distance_km != null ? ` · ${activeQuote.distance_km} km` : ''}`
+                          : 'Calculating…'}
                   )
                 </span>
                 <span className="font-semibold tabular-nums">
-                  {domesticPinIncomplete
+                  {domesticPinIncomplete || hasQuoteError
                     ? '—'
-                    : !activeQuote
+                    : !hasVerifiedQuote
                       ? '…'
                       : shippingFee === 0
                         ? 'Free'
@@ -456,7 +481,7 @@ export default function CheckoutPage() {
                 </span>
               </div>
               {!isExport &&
-                !domesticPinIncomplete &&
+                hasVerifiedQuote &&
                 shippingFee > 0 &&
                 freeAboveForPin != null &&
                 freeAboveForPin > subtotalPaise && (
@@ -468,7 +493,11 @@ export default function CheckoutPage() {
               <div className="flex justify-between border-t border-frf-forest/10 pt-3 text-base font-bold text-frf-forest">
                 <span>Total (Server-Verified)</span>
                 <span className="font-heading text-xl tabular-nums">
-                  {formatInrFromPaise(estTotal)}
+                  {domesticPinIncomplete || hasQuoteError
+                    ? '—'
+                    : !hasVerifiedQuote
+                      ? '…'
+                      : formatInrFromPaise(estTotal)}
                 </span>
               </div>
             </div>
