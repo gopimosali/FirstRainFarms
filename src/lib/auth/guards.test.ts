@@ -176,7 +176,9 @@ describe('Permission gates', () => {
     const adminHrefs = buildAdminNavGroups(invOnly).flatMap((g) => g.items.map((i) => i.href));
     const staffHrefs = buildStaffNavGroups(invOnly).flatMap((g) => g.items.map((i) => i.href));
     expect(adminHrefs).toContain('/admin/inventory');
+    expect(adminHrefs).toContain('/admin/guide');
     expect(staffHrefs).toContain('/admin/inventory');
+    expect(staffHrefs).toContain('/admin/guide');
     expect(adminHrefs).not.toContain('/admin/orders');
 
     const vendorProductsOnly = new Set<Permission>(['products:read', 'products:write']);
@@ -187,6 +189,7 @@ describe('Permission gates', () => {
     expect(vendorHrefs).toContain('/vendor/media');
     expect(vendorHrefs).not.toContain('/vendor/orders');
     expect(vendorHrefs).not.toContain('/vendor/payouts');
+    expect(vendorHrefs).not.toContain('/admin/guide');
 
     state.account = { vendorId: 'vendor-1', permissions: ['media:manage'] };
     await expect(requireAnyVendorScope(['products:read', 'media:manage'])).resolves.toMatchObject({

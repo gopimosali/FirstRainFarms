@@ -6,6 +6,15 @@
 
 ---
 
+## Internal User Guides (Start Here)
+
+- **[Staff & Operations User Guide](docs/STAFF_OPERATIONS_GUIDE.md)** — Plain-English handbook for founders & staff: glossary (Batch Codes, UTR, FEFO, Made-to-Order, Seasonal Windows), daily UPI verification & dispatch playbook, inventory/batch handling, roles, and troubleshooting.
+- **[Developer & AI Reference Guide](docs/DEVELOPER_GUIDE.md)** — Fast codebase map, local commands, end-to-end file pointers, common engineering checklists, and index to all 17 deep-dive module specs.
+- **[Zero-to-Live Product & Store Onboarding Guide](docs/PRODUCT_ONBOARDING_GUIDE.md)** — Step-by-step setup starting from a completely empty production database.
+- **[Brand Guidelines](docs/BRANDING.md)** — Colors, typography, asset paths, and village-storytelling claim guardrails.
+
+---
+
 ## Brand Identity Quick Reference
 
 Full brand guidelines, CSS tokens, typography, and asset paths live in [`docs/BRANDING.md`](docs/BRANDING.md) (web-optimized WebP assets in `public/`).
@@ -64,8 +73,8 @@ First Rain Farms is built so you can accept and fulfill real prepaid orders on D
 ```bash
 npm run typecheck      # tsc --noEmit
 npm run lint           # ESLint 10 flat config
-npm test               # Vitest unit & security regression suite (50 tests across 9 suites)
-npm run db:check       # Drizzle migration & snapshot integrity check (10 migrations: 0000–0009)
+npm test               # Vitest unit & security regression suite (76 tests across 14 suites)
+npm run db:check       # Drizzle migration & snapshot integrity check (13 migrations: 0000–0012)
 npm run build          # Production Next.js build
 ```
 

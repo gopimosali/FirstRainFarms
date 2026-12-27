@@ -17,6 +17,7 @@ export type ConsoleIconKey =
   | 'staff'
   | 'audit'
   | 'settings'
+  | 'guide'
   | 'approvals'
   | 'fulfillment'
   | 'support'
@@ -170,6 +171,11 @@ export function buildAdminNavGroups(
           icon: 'settings',
           requiredPermission: 'settings:manage',
         },
+        {
+          href: '/admin/guide',
+          label: 'User Guide',
+          icon: 'guide',
+        },
       ],
     },
   ];
@@ -239,6 +245,11 @@ export function buildStaffNavGroups(
           label: 'Stock & Batches',
           icon: 'inventory',
           requiredAnyPermission: ['products:read', 'inventory:adjust'],
+        },
+        {
+          href: '/admin/guide',
+          label: 'User Guide',
+          icon: 'guide',
         },
       ],
     },

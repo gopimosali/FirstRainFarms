@@ -25,6 +25,7 @@ Platform-wide administration and business oversight (requires internal non-vendo
 | **Reports & Analytics** | `/admin/reports`, `GET /api/admin/reports/export` | `reports:view` | Gross/Net sales, AOV, GST HSN Table-12 summary, vendor sales/commission performance, top products, and RFC-4180 CSV downloads (`orders` & `gst`). |
 | **Team & Access** | `/admin/staff`, `/admin/staff/invite`, `/admin/staff/[id]` | `users:manage` (+ Step-Up) | Invite-only Google onboarding with interactive `RolePermissionPicker` (pick a starting role to auto-populate all 5 grouped permission sets, check/uncheck individual permissions, vendor safety lock, custom `permissions_json` persistence), account suspension, and instant session revocation. |
 | **Audit Logs & Store Settings** | `/admin/audit`, `/admin/settings` | `audit:read` / `settings:manage` | Immutable privileged activity trail + live **Storefront Announcement Bar** (`storefront_announcement_bar` toggle, copy, optional safe link), configurable **UPI ID & Dynamic QR Generator** (`manual_payment_and_support`), and platform FSSAI compliance settings. |
+| **Internal User Guide** | `/admin/guide` | Any platform staff permission (`requireAnyPermission(ALL_PERMISSIONS)`) | Live web reader synced directly from `docs/` (`STAFF_OPERATIONS_GUIDE.md`, `DEVELOPER_GUIDE.md`, `PRODUCT_ONBOARDING_GUIDE.md`, `BRANDING.md`, and all 17 `docs/modules/*` specs) with full-text search, TOC, and strict allowlist loading. |
 
 ---
 

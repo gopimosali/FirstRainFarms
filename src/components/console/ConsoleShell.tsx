@@ -2,6 +2,7 @@
 
 import {
   BarChart3,
+  BookOpen,
   Boxes,
   CheckSquare,
   ChevronRight,
@@ -55,6 +56,7 @@ const ICON_MAP: Record<ConsoleIconKey, React.ComponentType<{ className?: string 
   staff: Users,
   audit: ScrollText,
   settings: SlidersHorizontal,
+  guide: BookOpen,
   approvals: CheckSquare,
   fulfillment: Truck,
   support: Headphones,

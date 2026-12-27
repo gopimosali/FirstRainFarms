@@ -50,6 +50,13 @@ You are working on **First Rain Farms (`FirstRainFarms.com`)**, a multi-vendor I
    - Tagline: *"Life Grows Here, Naturally."* · Colors: Cream `#F4EEE1`, Forest `#1E3F32`, Terracotta `#A65A38`, Sage `#6E8473`, Ochre `#C98A4B` · Fonts: `Libre Baskerville` (headings), `DM Sans` (body), `Lora` (accents). Use web-optimized logos/banners from `public/brand/` and icons from `public/`. Keep console sidebars clean crisp white (`bg-white`) with terracotta/cream accents (avoid heavy dark-green walls).
 10. **Audit, Compliance & Soft Deletes:** Never hard-delete core entities. Log all privileged admin/finance/permission mutations to `audit_logs`. First Rain Farms holds the platform-level FSSAI license in `/admin/settings` (`storefront_settings` key `platform_compliance`, with optional per-product overrides in `products.fssai_license_no`); village farmers/groups do not require individual FSSAI licenses and are never gated at checkout by vendor FSSAI fields.
 
+## Internal Guides & Canonical Docs
+
+- **`docs/STAFF_OPERATIONS_GUIDE.md`** — Plain-English operations handbook & glossary for founders and staff (daily UPI checks, batch codes, fulfillment, roles).
+- **`docs/DEVELOPER_GUIDE.md`** — Fast codebase map, local setup, end-to-end file pointers, and index to `docs/modules/01–17`.
+- **`docs/PRODUCT_ONBOARDING_GUIDE.md`** — Empty-database zero-to-live onboarding runbook.
+- **`docs/BRANDING.md`** — Brand tokens, asset paths, and copy claim guardrails.
+
 ## Modular Skills Index
 
 Before implementing a feature or onboarding a product, load the relevant skill in `.agents/skills/`:

@@ -17,6 +17,7 @@ const cspDirectives = [
 
 const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
+    '/admin/guide': ['./docs/**/*.md'],
     '/admin/shipping': ['./src/lib/shipping/data/india-pincodes.tsv.gz'],
     '/api/admin/shipping/radius': ['./src/lib/shipping/data/india-pincodes.tsv.gz'],
     '/api/admin/shipping/pincodes': ['./src/lib/shipping/data/india-pincodes.tsv.gz'],
