@@ -183,8 +183,9 @@ export default async function HarvestSharePage({
             : 'Small-Batch Indian Village Harvests'}
         </h1>
         <p className="mx-auto mt-2.5 max-w-2xl text-sm leading-relaxed text-frf-forest/75">
-          Every order on First Rain Farms connects your kitchen directly with Indian village farming
-          families — traditional methods, honest harvest dates, and zero anonymous middlemen.
+          Every real food belongs to a season, a living soil, and a family who knows its craft by
+          heart. First Rain Farms brings you closer to the source — connecting Indian village
+          farming families directly with homes that cherish honest, natural food.
         </p>
       </div>
 

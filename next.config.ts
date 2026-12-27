@@ -23,6 +23,7 @@ const nextConfig: NextConfig = {
     '/api/og/harvest-share': [
       './public/brand/logos/logo-circular-icon.webp',
       './public/og-social-preview.jpg',
+      './src/lib/brand/fonts/*',
     ],
   },
   images: {

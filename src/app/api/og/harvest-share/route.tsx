@@ -4,18 +4,81 @@ import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { ImageResponse } from 'next/og';
 import { NextResponse } from 'next/server';
 import sharp from 'sharp';
-import { sanitizeProductSlug } from '@/lib/brand/harvest-share';
+import {
+  buildTrackedShareUrl,
+  DEFAULT_APP_ORIGIN,
+  sanitizeProductSlug,
+} from '@/lib/brand/harvest-share';
+import { BRAND_QR_COLORS, buildBrandedQrSvg } from '@/lib/brand/qr';
 import { getDb, schema } from '@/lib/db';
 
 export const runtime = 'nodejs';
 
 const ALLOWED_IMAGE_ORIGINS = ['https://cdn.firstrainfarms.com/'];
 const PUBLIC_ROOT = path.resolve(process.cwd(), 'public');
+const FONTS_ROOT = path.resolve(process.cwd(), 'src/lib/brand/fonts');
 const MAX_FETCH_BYTES = 6 * 1024 * 1024;
+
+interface LoadedFont {
+  name: string;
+  data: ArrayBuffer;
+  weight: 400 | 500 | 600 | 700;
+  style: 'normal' | 'italic';
+}
+
+let cachedFontsPromise: Promise<LoadedFont[]> | null = null;
+
+function toArrayBuffer(buf: Buffer): ArrayBuffer {
+  return buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer;
+}
+
+async function loadBrandFonts(): Promise<LoadedFont[]> {
+  if (cachedFontsPromise) return cachedFontsPromise;
+  cachedFontsPromise = (async () => {
+    try {
+      const [baskerville, loraItalic, dmMedium, dmBold] = await Promise.all([
+        fs.readFile(path.join(FONTS_ROOT, 'LibreBaskerville-Bold.ttf')),
+        fs.readFile(path.join(FONTS_ROOT, 'Lora-MediumItalic.ttf')),
+        fs.readFile(path.join(FONTS_ROOT, 'DMSans-Medium.ttf')),
+        fs.readFile(path.join(FONTS_ROOT, 'DMSans-Bold.ttf')),
+      ]);
+      return [
+        {
+          name: 'Libre Baskerville',
+          data: toArrayBuffer(baskerville),
+          weight: 700 as const,
+          style: 'normal' as const,
+        },
+        {
+          name: 'Lora',
+          data: toArrayBuffer(loraItalic),
+          weight: 500 as const,
+          style: 'italic' as const,
+        },
+        {
+          name: 'DM Sans',
+          data: toArrayBuffer(dmMedium),
+          weight: 500 as const,
+          style: 'normal' as const,
+        },
+        {
+          name: 'DM Sans',
+          data: toArrayBuffer(dmBold),
+          weight: 700 as const,
+          style: 'normal' as const,
+        },
+      ];
+    } catch {
+      return [];
+    }
+  })();
+  return cachedFontsPromise;
+}
 
 interface OgProductTile {
   slug: string;
   title: string;
+  subtitle: string | null;
   village: string;
   state: string;
   imageDataUri: string | null;
@@ -78,7 +141,7 @@ async function loadAllowedProductImageDataUri(
 
     const jpegBuf = await sharp(Buffer.from(arrayBuf))
       .resize(width, height, { fit: 'cover', position: 'centre' })
-      .jpeg({ quality: 84, mozjpeg: true })
+      .jpeg({ quality: 86, mozjpeg: true })
       .toBuffer();
 
     return `data:image/jpeg;base64,${jpegBuf.toString('base64')}`;
@@ -90,8 +153,13 @@ async function loadAllowedProductImageDataUri(
 function truncateText(text: string, maxLen: number): string {
   const clean = text.trim();
   if (clean.length <= maxLen) return clean;
-  return `${clean.slice(0, maxLen - 1).trimEnd()}…`;
+  const sliced = clean.slice(0, maxLen - 1);
+  const lastSpace = sliced.lastIndexOf(' ');
+  const cut = lastSpace > Math.floor(maxLen * 0.6) ? sliced.slice(0, lastSpace) : sliced;
+  return `${cut.replace(/[,\-—;:\s]+$/, '')}…`;
 }
+
+const POSITIVE_BRAND_PILLS = ['Pure & Natural', 'Traditional Craft', 'Direct From Village'] as const;
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -117,6 +185,7 @@ export async function GET(request: Request) {
         .select({
           slug: schema.products.slug,
           title: schema.products.title,
+          subtitle: schema.products.subtitle,
           village: schema.products.villageOrigin,
           state: schema.products.stateOrigin,
           imageUrlsJson: schema.products.imageUrlsJson,
@@ -137,7 +206,7 @@ export async function GET(request: Request) {
         .map((s) => bySlug.get(s))
         .filter((r): r is NonNullable<typeof r> => Boolean(r));
 
-      const primaryDims = format === 'story' ? { w: 880, h: 760 } : { w: 540, h: 520 };
+      const primaryDims = format === 'story' ? { w: 940, h: 920 } : { w: 540, h: 520 };
       const sideDims = format === 'story' ? { w: 180, h: 180 } : { w: 150, h: 150 };
 
       tiles = await Promise.all(
@@ -148,6 +217,7 @@ export async function GET(request: Request) {
           return {
             slug: row.slug,
             title: row.title,
+            subtitle: row.subtitle ?? null,
             village: row.village,
             state: row.state,
             imageDataUri,
@@ -159,13 +229,14 @@ export async function GET(request: Request) {
     }
   }
 
-  const [logoDataUri, fallbackPhotoDataUri] = await Promise.all([
-    readLocalPublicAssetAsDataUri('/brand/logos/logo-circular-icon.webp', 96, 96, 'png'),
+  const [fonts, logoDataUri, fallbackPhotoDataUri] = await Promise.all([
+    loadBrandFonts(),
+    readLocalPublicAssetAsDataUri('/brand/logos/logo-circular-icon.webp', 100, 100, 'png'),
     tiles.length === 0 || !tiles[0]?.imageDataUri
       ? readLocalPublicAssetAsDataUri(
           '/og-social-preview.jpg',
-          format === 'story' ? 880 : 540,
-          format === 'story' ? 760 : 520,
+          format === 'story' ? 940 : 540,
+          format === 'story' ? 920 : 520,
           'jpeg',
         )
       : Promise.resolve(null),
@@ -173,7 +244,8 @@ export async function GET(request: Request) {
 
   const primary = tiles[0] ?? {
     slug: 'shop',
-    title: 'Small-Batch Village Harvests',
+    title: 'Village Farm Harvests',
+    subtitle: 'Pure, honest Indian village foods grown by farming families across India.',
     village: 'Partner Villages',
     state: 'India',
     imageDataUri: fallbackPhotoDataUri,
@@ -186,128 +258,132 @@ export async function GET(request: Request) {
       : tiles.length;
   const extraBeyondThree = Math.max(0, totalCount - (1 + companions.length));
 
+  // Generate warm-cream scannable QR code for the 9:16 Instagram / WhatsApp Story Card
+  let storyQrDataUri: string | null = null;
+  if (format === 'story') {
+    try {
+      const shareParams = new URLSearchParams();
+      if (primarySlug) shareParams.set('p', primarySlug);
+      if (moreSlugs.length > 0) shareParams.set('more', moreSlugs.join(','));
+      if (totalCount > 3) shareParams.set('total', String(totalCount));
+      const destPath =
+        companions.length > 0
+          ? `/harvest-share?${shareParams.toString()}`
+          : primarySlug
+            ? `/products/${encodeURIComponent(primarySlug)}`
+            : '/shop';
+      const trackedQrUrl = buildTrackedShareUrl(destPath, 'instagram', DEFAULT_APP_ORIGIN);
+      const qr = buildBrandedQrSvg(trackedQrUrl, {
+        background: BRAND_QR_COLORS.cream,
+        foreground: BRAND_QR_COLORS.forest,
+        reserveCenterEmblem: false,
+        margin: 2,
+      });
+      const qrPng = await sharp(Buffer.from(qr.svg))
+        .resize(154, 154, { fit: 'contain' })
+        .png({ compressionLevel: 9 })
+        .toBuffer();
+      storyQrDataUri = `data:image/png;base64,${qrPng.toString('base64')}`;
+    } catch {
+      storyQrDataUri = null;
+    }
+  }
+
   const width = format === 'story' ? 1080 : 1200;
   const height = format === 'story' ? 1920 : 630;
+  const storyHeroHeight = companions.length > 0 ? 730 : 900;
+  const storySubtitle = primary.subtitle?.trim()
+    ? truncateText(primary.subtitle, 118)
+    : `Pure, honest harvest grown with care by village families in ${primary.village}.`;
 
   const jsx =
     format === 'story' ? (
-      /* 9:16 Instagram / WhatsApp Status Story Card (1080x1920) */
+      /* 9:16 Heirloom Feel-Good Instagram / WhatsApp Status Postcard (1080x1920) */
       <div
         style={{
           width: '100%',
           height: '100%',
           display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
           backgroundColor: '#F4EEE1',
-          padding: '64px 56px',
-          fontFamily: 'Georgia, serif',
+          padding: '32px',
+          fontFamily: 'DM Sans, sans-serif',
           color: '#1E3F32',
         }}
       >
-        {/* Top Brand Crest */}
+        {/* Delicate Botanical Heirloom Frame */}
         <div
           style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            borderBottom: '2px solid rgba(30,63,50,0.14)',
-            paddingBottom: '28px',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center' }}>
-            {logoDataUri ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={logoDataUri}
-                alt="First Rain Farms"
-                width={84}
-                height={84}
-                style={{ borderRadius: '42px', marginRight: '20px' }}
-              />
-            ) : null}
-            <div style={{ display: 'flex', flexDirection: 'column' }}>
-              <span
-                style={{
-                  fontSize: '34px',
-                  fontWeight: 700,
-                  letterSpacing: '0.02em',
-                  color: '#1E3F32',
-                }}
-              >
-                First Rain Farms
-              </span>
-              <span
-                style={{
-                  fontSize: '20px',
-                  fontFamily: 'sans-serif',
-                  fontWeight: 600,
-                  letterSpacing: '0.16em',
-                  color: '#A65A38',
-                  marginTop: '4px',
-                }}
-              >
-                LIFE GROWS HERE, NATURALLY.
-              </span>
-            </div>
-          </div>
-          <div
-            style={{
-              display: 'flex',
-              backgroundColor: '#1E3F32',
-              color: '#F4EEE1',
-              borderRadius: '999px',
-              padding: '12px 24px',
-              fontSize: '20px',
-              fontFamily: 'sans-serif',
-              fontWeight: 700,
-            }}
-          >
-            VILLAGE HARVEST
-          </div>
-        </div>
-
-        {/* Center Hero Feature */}
-        <div
-          style={{
+            width: '100%',
+            height: '100%',
             display: 'flex',
             flexDirection: 'column',
-            marginTop: '36px',
-            flexGrow: 1,
+            justifyContent: 'space-between',
+            borderRadius: '44px',
+            border: '2px solid rgba(166,90,56,0.28)',
+            backgroundColor: '#F8F3E8',
+            padding: '44px 44px 42px 44px',
           }}
         >
+          {/* Centered Calm Brand Crest */}
           <div
             style={{
               display: 'flex',
+              flexDirection: 'column',
               alignItems: 'center',
-              marginBottom: '20px',
+              textAlign: 'center',
             }}
           >
-            <span
-              style={{
-                backgroundColor: '#A65A38',
-                color: '#FFFFFF',
-                borderRadius: '999px',
-                padding: '10px 24px',
-                fontSize: '22px',
-                fontFamily: 'sans-serif',
-                fontWeight: 700,
-                letterSpacing: '0.08em',
-              }}
-            >
-              {`FROM ${primary.village.toUpperCase()}, ${primary.state.toUpperCase()}`}
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center' }}>
+              {logoDataUri ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={logoDataUri}
+                  alt="First Rain Farms"
+                  width={76}
+                  height={76}
+                  style={{ borderRadius: '38px', marginRight: '18px' }}
+                />
+              ) : null}
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
+                <span
+                  style={{
+                    fontFamily: 'Libre Baskerville',
+                    fontSize: '38px',
+                    fontWeight: 700,
+                    color: '#1E3F32',
+                    letterSpacing: '-0.01em',
+                  }}
+                >
+                  First Rain Farms
+                </span>
+                <span
+                  style={{
+                    fontFamily: 'Lora',
+                    fontStyle: 'italic',
+                    fontSize: '23px',
+                    fontWeight: 500,
+                    color: '#A65A38',
+                    marginTop: '2px',
+                  }}
+                >
+                  Life Grows Here, Naturally.
+                </span>
+              </div>
+            </div>
           </div>
 
+          {/* Lush Framed Hero Photograph with Warm Forest Overlay */}
           <div
             style={{
               display: 'flex',
               width: '100%',
-              height: companions.length > 0 ? '680px' : '820px',
+              height: `${storyHeroHeight}px`,
               borderRadius: '36px',
               overflow: 'hidden',
-              border: '3px solid rgba(30,63,50,0.14)',
-              backgroundColor: '#E8DFCC',
+              border: '2px solid rgba(30,63,50,0.12)',
+              backgroundColor: '#1E3F32',
+              position: 'relative',
+              marginTop: '26px',
             }}
           >
             {primaryImg ? (
@@ -315,450 +391,692 @@ export async function GET(request: Request) {
               <img
                 src={primaryImg}
                 alt={primary.title}
-                width={968}
-                height={companions.length > 0 ? 680 : 820}
+                width={924}
+                height={storyHeroHeight}
                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
               />
             ) : null}
-          </div>
 
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              marginTop: '34px',
-            }}
-          >
-            <span style={{ fontSize: '52px', fontWeight: 700, lineHeight: 1.12, color: '#1E3F32' }}>
-              {truncateText(primary.title, 42)}
-            </span>
-            <span
+            {/* Warm Village Origin Seal */}
+            <div
               style={{
-                fontSize: '26px',
-                fontFamily: 'sans-serif',
-                color: '#465F54',
-                marginTop: '14px',
-                lineHeight: 1.4,
+                display: 'flex',
+                alignItems: 'center',
+                position: 'absolute',
+                top: '28px',
+                left: '28px',
+                backgroundColor: 'rgba(244,238,225,0.95)',
+                color: '#1E3F32',
+                borderRadius: '999px',
+                padding: '12px 24px',
+                border: '1.5px solid rgba(166,90,56,0.35)',
+                fontSize: '18px',
+                fontWeight: 700,
+                letterSpacing: '0.12em',
               }}
             >
-              {`I just supported village farming families in ${primary.village} with fresh, direct-from-farm food.`}
-            </span>
+              <div
+                style={{
+                  width: '10px',
+                  height: '10px',
+                  borderRadius: '5px',
+                  backgroundColor: '#A65A38',
+                  marginRight: '12px',
+                }}
+              />
+              {`${primary.village.toUpperCase()} · ${primary.state.toUpperCase()}`}
+            </div>
+
+            {/* Velvety Forest Bottom Scrim + Editorial Typography */}
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'flex-end',
+                position: 'absolute',
+                bottom: '0px',
+                left: '0px',
+                right: '0px',
+                padding: '150px 42px 40px 42px',
+                background:
+                  'linear-gradient(to top, rgba(18,41,32,0.93) 0%, rgba(18,41,32,0.68) 54%, rgba(18,41,32,0) 100%)',
+              }}
+            >
+              <span
+                style={{
+                  fontSize: '16px',
+                  fontWeight: 700,
+                  letterSpacing: '0.2em',
+                  color: '#E5B475',
+                }}
+              >
+                FRESH VILLAGE HARVEST
+              </span>
+              <span
+                style={{
+                  fontFamily: 'Libre Baskerville',
+                  fontSize: '62px',
+                  fontWeight: 700,
+                  lineHeight: 1.12,
+                  color: '#F4EEE1',
+                  marginTop: '10px',
+                }}
+              >
+                {truncateText(primary.title, 32)}
+              </span>
+              <span
+                style={{
+                  fontFamily: 'Lora',
+                  fontStyle: 'italic',
+                  fontSize: '25px',
+                  fontWeight: 500,
+                  color: 'rgba(244,238,225,0.94)',
+                  marginTop: '12px',
+                  lineHeight: 1.38,
+                }}
+              >
+                {storySubtitle}
+              </span>
+            </div>
           </div>
 
-          {/* Companion products when multi-product order */}
+          {/* Feel-Good Serene Editorial Quote + Companion Basket / Brand Pills */}
           {companions.length > 0 ? (
             <div
               style={{
                 display: 'flex',
                 flexDirection: 'column',
-                marginTop: '32px',
-                backgroundColor: '#FFFFFF',
-                borderRadius: '28px',
-                border: '2px solid rgba(30,63,50,0.12)',
-                padding: '24px',
+                alignItems: 'center',
+                marginTop: '24px',
               }}
             >
               <span
                 style={{
-                  fontSize: '18px',
-                  fontFamily: 'sans-serif',
-                  fontWeight: 700,
-                  letterSpacing: '0.14em',
-                  color: '#A65A38',
-                  marginBottom: '16px',
+                  fontFamily: 'Lora',
+                  fontStyle: 'italic',
+                  fontSize: '34px',
+                  fontWeight: 500,
+                  color: '#1E3F32',
+                  textAlign: 'center',
+                  lineHeight: 1.28,
                 }}
               >
-                {extraBeyondThree > 0
-                  ? `ALSO IN THIS VILLAGE BASKET (+${extraBeyondThree} MORE)`
-                  : 'ALSO IN THIS VILLAGE BASKET'}
+                &ldquo;When you know the village, every meal feels closer to home.&rdquo;
               </span>
-              <div style={{ display: 'flex', flexDirection: 'row' }}>
-                {companions.map((item, idx) => (
-                  <div
-                    key={item.slug}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      flex: 1,
-                      backgroundColor: '#F9F5EC',
-                      borderRadius: '20px',
-                      padding: '14px',
-                      marginRight: idx === 0 && companions.length > 1 ? '16px' : '0px',
-                    }}
-                  >
-                    {item.imageDataUri ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={item.imageDataUri}
-                        alt={item.title}
-                        width={96}
-                        height={96}
-                        style={{
-                          borderRadius: '14px',
-                          objectFit: 'cover',
-                          marginRight: '14px',
-                        }}
-                      />
-                    ) : null}
-                    <div style={{ display: 'flex', flexDirection: 'column' }}>
-                      <span
-                        style={{
-                          fontSize: '22px',
-                          fontWeight: 700,
-                          color: '#1E3F32',
-                          lineHeight: 1.2,
-                        }}
-                      >
-                        {truncateText(item.title, 26)}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: '18px',
-                          fontFamily: 'sans-serif',
-                          color: '#6E8473',
-                          marginTop: '4px',
-                        }}
-                      >
-                        {item.village}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          ) : null}
-        </div>
 
-        {/* Footer CTA Band */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            backgroundColor: '#1E3F32',
-            borderRadius: '28px',
-            padding: '32px 40px',
-            marginTop: '36px',
-          }}
-        >
-          <div style={{ display: 'flex', flexDirection: 'column' }}>
-            <span
-              style={{
-                fontSize: '20px',
-                fontFamily: 'sans-serif',
-                fontWeight: 600,
-                letterSpacing: '0.14em',
-                color: '#C98A4B',
-              }}
-            >
-              DIRECT FROM INDIAN VILLAGE FARMERS
-            </span>
-            <span
-              style={{
-                fontSize: '38px',
-                fontWeight: 700,
-                color: '#F4EEE1',
-                marginTop: '6px',
-              }}
-            >
-              FirstRainFarms.com
-            </span>
-          </div>
-          <div
-            style={{
-              display: 'flex',
-              backgroundColor: '#A65A38',
-              color: '#FFFFFF',
-              borderRadius: '999px',
-              padding: '16px 32px',
-              fontSize: '24px',
-              fontFamily: 'sans-serif',
-              fontWeight: 700,
-            }}
-          >
-            Order Fresh
-          </div>
-        </div>
-      </div>
-    ) : (
-      /* 1200x630 Landscape OG Card for WhatsApp, Facebook, X & Instagram DM */
-      <div
-        style={{
-          width: '100%',
-          height: '100%',
-          display: 'flex',
-          flexDirection: 'row',
-          backgroundColor: '#F4EEE1',
-          padding: '38px',
-          fontFamily: 'Georgia, serif',
-          color: '#1E3F32',
-        }}
-      >
-        {/* Left: Highest-Amount Product Hero Photo */}
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            width: companions.length > 0 ? '480px' : '510px',
-            height: '100%',
-            borderRadius: '28px',
-            overflow: 'hidden',
-            border: '2px solid rgba(30,63,50,0.14)',
-            backgroundColor: '#E8DFCC',
-            position: 'relative',
-          }}
-        >
-          {primaryImg ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={primaryImg}
-              alt={primary.title}
-              width={companions.length > 0 ? 480 : 510}
-              height={554}
-              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-            />
-          ) : null}
-          <div
-            style={{
-              display: 'flex',
-              position: 'absolute',
-              bottom: '18px',
-              left: '18px',
-              backgroundColor: 'rgba(30,63,50,0.92)',
-              color: '#F4EEE1',
-              borderRadius: '999px',
-              padding: '8px 18px',
-              fontSize: '16px',
-              fontFamily: 'sans-serif',
-              fontWeight: 700,
-            }}
-          >
-            {`${primary.village}, ${primary.state}`}
-          </div>
-        </div>
-
-        {/* Right: Brand + Highest-Amount Product Title + Up to 2 Companion Products */}
-        <div
-          style={{
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'space-between',
-            flex: 1,
-            paddingLeft: '36px',
-          }}
-        >
-          {/* Brand Header */}
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-            <div style={{ display: 'flex', alignItems: 'center' }}>
-              {logoDataUri ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={logoDataUri}
-                  alt="First Rain Farms"
-                  width={48}
-                  height={48}
-                  style={{ borderRadius: '24px', marginRight: '12px' }}
-                />
-              ) : null}
-              <div style={{ display: 'flex', flexDirection: 'column' }}>
-                <span style={{ fontSize: '22px', fontWeight: 700, color: '#1E3F32' }}>
-                  First Rain Farms
-                </span>
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  width: '100%',
+                  marginTop: '22px',
+                  backgroundColor: '#F1E8D6',
+                  borderRadius: '28px',
+                  border: '1.5px solid rgba(166,90,56,0.2)',
+                  padding: '22px 24px',
+                }}
+              >
                 <span
                   style={{
-                    fontSize: '12px',
-                    fontFamily: 'sans-serif',
+                    fontSize: '16px',
                     fontWeight: 700,
                     letterSpacing: '0.16em',
                     color: '#A65A38',
+                    marginBottom: '14px',
                   }}
                 >
-                  LIFE GROWS HERE, NATURALLY.
+                  {extraBeyondThree > 0
+                    ? `ALSO IN THIS VILLAGE BASKET (+${extraBeyondThree} MORE)`
+                    : 'ALSO IN THIS VILLAGE BASKET'}
                 </span>
-              </div>
-            </div>
-            <span
-              style={{
-                backgroundColor: '#1E3F32',
-                color: '#F4EEE1',
-                borderRadius: '999px',
-                padding: '6px 14px',
-                fontSize: '13px',
-                fontFamily: 'sans-serif',
-                fontWeight: 700,
-              }}
-            >
-              DIRECT FROM VILLAGE
-            </span>
-          </div>
-
-          {/* Primary Headline */}
-          <div style={{ display: 'flex', flexDirection: 'column', marginTop: '14px' }}>
-            <span
-              style={{
-                fontSize: companions.length > 0 ? '36px' : '44px',
-                fontWeight: 700,
-                lineHeight: 1.12,
-                color: '#1E3F32',
-              }}
-            >
-              {truncateText(primary.title, companions.length > 0 ? 38 : 48)}
-            </span>
-            <span
-              style={{
-                fontSize: '18px',
-                fontFamily: 'sans-serif',
-                color: '#4D655B',
-                marginTop: '10px',
-                lineHeight: 1.35,
-              }}
-            >
-              {companions.length > 0
-                ? `Featured village harvest from ${primary.village} — shared with ${companions.length} companion farm pick${companions.length === 1 ? '' : 's'}.`
-                : `Small-batch village harvest crafted by farming families in ${primary.village}, ${primary.state}.`}
-            </span>
-          </div>
-
-          {/* Companion 2 Products Showcase (Multi-Product Orders) */}
-          {companions.length > 0 ? (
-            <div style={{ display: 'flex', flexDirection: 'column', marginTop: '14px' }}>
-              <span
-                style={{
-                  fontSize: '12px',
-                  fontFamily: 'sans-serif',
-                  fontWeight: 700,
-                  letterSpacing: '0.14em',
-                  color: '#A65A38',
-                  marginBottom: '10px',
-                }}
-              >
-                {extraBeyondThree > 0
-                  ? `PLUS ${companions.length} MORE IN THIS BASKET (+${extraBeyondThree} OTHERS)`
-                  : `ALSO IN THIS VILLAGE HARVEST BASKET`}
-              </span>
-              <div style={{ display: 'flex', flexDirection: 'row' }}>
-                {companions.map((item, idx) => (
-                  <div
-                    key={item.slug}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      flex: 1,
-                      backgroundColor: '#FFFFFF',
-                      borderRadius: '18px',
-                      border: '1.5px solid rgba(30,63,50,0.12)',
-                      padding: '10px 12px',
-                      marginRight: idx === 0 && companions.length > 1 ? '12px' : '0px',
-                    }}
-                  >
-                    {item.imageDataUri ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={item.imageDataUri}
-                        alt={item.title}
-                        width={68}
-                        height={68}
-                        style={{
-                          borderRadius: '12px',
-                          objectFit: 'cover',
-                          marginRight: '12px',
-                        }}
-                      />
-                    ) : null}
-                    <div style={{ display: 'flex', flexDirection: 'column' }}>
-                      <span
-                        style={{
-                          fontSize: '16px',
-                          fontWeight: 700,
-                          color: '#1E3F32',
-                          lineHeight: 1.2,
-                        }}
-                      >
-                        {truncateText(item.title, 22)}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: '13px',
-                          fontFamily: 'sans-serif',
-                          color: '#6E8473',
-                          marginTop: '3px',
-                        }}
-                      >
-                        {item.village}
-                      </span>
+                <div style={{ display: 'flex', flexDirection: 'row' }}>
+                  {companions.map((item, idx) => (
+                    <div
+                      key={item.slug}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        flex: 1,
+                        backgroundColor: '#FAF6EE',
+                        borderRadius: '20px',
+                        padding: '14px',
+                        marginRight: idx === 0 && companions.length > 1 ? '16px' : '0px',
+                      }}
+                    >
+                      {item.imageDataUri ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={item.imageDataUri}
+                          alt={item.title}
+                          width={96}
+                          height={96}
+                          style={{
+                            borderRadius: '16px',
+                            objectFit: 'cover',
+                            marginRight: '14px',
+                          }}
+                        />
+                      ) : null}
+                      <div style={{ display: 'flex', flexDirection: 'column' }}>
+                        <span
+                          style={{
+                            fontFamily: 'Libre Baskerville',
+                            fontSize: '21px',
+                            fontWeight: 700,
+                            color: '#1E3F32',
+                            lineHeight: 1.22,
+                          }}
+                        >
+                          {truncateText(item.title, 22)}
+                        </span>
+                        <span
+                          style={{
+                            fontFamily: 'Lora',
+                            fontStyle: 'italic',
+                            fontSize: '18px',
+                            color: '#6E8473',
+                            marginTop: '4px',
+                          }}
+                        >
+                          {item.village}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
             </div>
           ) : (
             <div
               style={{
                 display: 'flex',
-                flexDirection: 'row',
+                flexDirection: 'column',
+                alignItems: 'center',
+                textAlign: 'center',
+                padding: '18px 20px 10px 20px',
                 marginTop: '14px',
               }}
             >
-              {['Single-Village Origin', 'Small-Batch Fresh', 'QR Batch Traced'].map(
-                (pill, idx) => (
+              {/* Delicate Golden Hairline Ornament */}
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  marginBottom: '22px',
+                }}
+              >
+                <div
+                  style={{
+                    width: '80px',
+                    height: '2px',
+                    backgroundColor: 'rgba(166,90,56,0.35)',
+                  }}
+                />
+                <div
+                  style={{
+                    width: '10px',
+                    height: '10px',
+                    backgroundColor: '#C98A4B',
+                    transform: 'rotate(45deg)',
+                    marginLeft: '18px',
+                    marginRight: '18px',
+                  }}
+                />
+                <div
+                  style={{
+                    width: '80px',
+                    height: '2px',
+                    backgroundColor: 'rgba(166,90,56,0.35)',
+                  }}
+                />
+              </div>
+
+              <span
+                style={{
+                  fontFamily: 'Lora',
+                  fontStyle: 'italic',
+                  fontSize: '40px',
+                  fontWeight: 500,
+                  lineHeight: 1.28,
+                  color: '#1E3F32',
+                  maxWidth: '820px',
+                }}
+              >
+                &ldquo;When you know the village, every meal feels closer to home.&rdquo;
+              </span>
+
+              <span
+                style={{
+                  fontSize: '23px',
+                  fontWeight: 500,
+                  color: '#526A60',
+                  marginTop: '20px',
+                  lineHeight: 1.45,
+                  maxWidth: '780px',
+                }}
+              >
+                {`Grown by village families in ${primary.village}, guided by generations of care — pure, honest food straight from nature.`}
+              </span>
+
+              {/* 3 Warm Harmonious Pills */}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'row',
+                  justifyContent: 'center',
+                  width: '100%',
+                  marginTop: '34px',
+                }}
+              >
+                {POSITIVE_BRAND_PILLS.map((pill, idx) => (
+                  <div
+                    key={pill}
+                    style={{
+                      display: 'flex',
+                      flex: 1,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      backgroundColor: '#EFE6D4',
+                      border: '1.5px solid rgba(166,90,56,0.22)',
+                      borderRadius: '999px',
+                      padding: '15px 18px',
+                      fontSize: '19px',
+                      fontWeight: 700,
+                      color: '#1E3F32',
+                      marginRight: idx < 2 ? '16px' : '0px',
+                    }}
+                  >
+                    {pill}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Grounded Deep-Forest Footer with Ochre Hairline & Warm-Cream QR */}
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              backgroundColor: '#1E3F32',
+              borderRadius: '32px',
+              border: '2px solid rgba(201,138,75,0.4)',
+              padding: '30px 36px',
+              marginTop: '22px',
+            }}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', flex: 1, paddingRight: '24px' }}>
+              <span
+                style={{
+                  fontSize: '16px',
+                  fontWeight: 700,
+                  letterSpacing: '0.18em',
+                  color: '#E0AE6E',
+                }}
+              >
+                HELP VILLAGE FARMERS REACH MORE FAMILY
+              </span>
+              <span
+                style={{
+                  fontFamily: 'Libre Baskerville',
+                  fontSize: '42px',
+                  fontWeight: 700,
+                  color: '#F4EEE1',
+                  marginTop: '8px',
+                }}
+              >
+                FirstRainFarms.com
+              </span>
+              <span
+                style={{
+                  fontFamily: 'Lora',
+                  fontStyle: 'italic',
+                  fontSize: '21px',
+                  color: '#D5E1DB',
+                  marginTop: '8px',
+                }}
+              >
+                Scan to explore pure village harvests for your home
+              </span>
+            </div>
+
+            {storyQrDataUri ? (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  backgroundColor: '#F4EEE1',
+                  borderRadius: '22px',
+                  border: '2px solid rgba(201,138,75,0.45)',
+                  padding: '10px',
+                }}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={storyQrDataUri}
+                  alt="Scan to open FirstRainFarms.com"
+                  width={154}
+                  height={154}
+                />
+              </div>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    ) : (
+      /* 1200x630 Heirloom Landscape OG Card for WhatsApp, Facebook, X & Instagram DM */
+      <div
+        style={{
+          width: '100%',
+          height: '100%',
+          display: 'flex',
+          backgroundColor: '#F4EEE1',
+          padding: '22px',
+          fontFamily: 'DM Sans, sans-serif',
+          color: '#1E3F32',
+        }}
+      >
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            display: 'flex',
+            flexDirection: 'row',
+            borderRadius: '30px',
+            border: '1.5px solid rgba(166,90,56,0.28)',
+            backgroundColor: '#F8F3E8',
+            padding: '28px',
+          }}
+        >
+          {/* Left: Highest-Amount Product Hero Photo */}
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              width: companions.length > 0 ? '468px' : '492px',
+              height: '100%',
+              borderRadius: '24px',
+              overflow: 'hidden',
+              border: '1.5px solid rgba(30,63,50,0.14)',
+              backgroundColor: '#E8DFCC',
+              position: 'relative',
+            }}
+          >
+            {primaryImg ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={primaryImg}
+                alt={primary.title}
+                width={companions.length > 0 ? 468 : 492}
+                height={530}
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              />
+            ) : null}
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                position: 'absolute',
+                bottom: '16px',
+                left: '16px',
+                backgroundColor: 'rgba(244,238,225,0.95)',
+                color: '#1E3F32',
+                borderRadius: '999px',
+                border: '1px solid rgba(166,90,56,0.35)',
+                padding: '8px 18px',
+                fontSize: '15px',
+                fontWeight: 700,
+              }}
+            >
+              <div
+                style={{
+                  width: '8px',
+                  height: '8px',
+                  borderRadius: '4px',
+                  backgroundColor: '#A65A38',
+                  marginRight: '9px',
+                }}
+              />
+              {`${primary.village}, ${primary.state}`}
+            </div>
+          </div>
+
+          {/* Right: Brand + Editorial Headline + Up to 2 Companion Products */}
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              flex: 1,
+              paddingLeft: '34px',
+            }}
+          >
+            {/* Brand Header */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', alignItems: 'center' }}>
+                {logoDataUri ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={logoDataUri}
+                    alt="First Rain Farms"
+                    width={48}
+                    height={48}
+                    style={{ borderRadius: '24px', marginRight: '12px' }}
+                  />
+                ) : null}
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  <span
+                    style={{
+                      fontFamily: 'Libre Baskerville',
+                      fontSize: '22px',
+                      fontWeight: 700,
+                      color: '#1E3F32',
+                    }}
+                  >
+                    First Rain Farms
+                  </span>
+                  <span
+                    style={{
+                      fontFamily: 'Lora',
+                      fontStyle: 'italic',
+                      fontSize: '15px',
+                      fontWeight: 500,
+                      color: '#A65A38',
+                    }}
+                  >
+                    Life Grows Here, Naturally.
+                  </span>
+                </div>
+              </div>
+              <span
+                style={{
+                  backgroundColor: '#1E3F32',
+                  color: '#F4EEE1',
+                  borderRadius: '999px',
+                  padding: '7px 15px',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  letterSpacing: '0.1em',
+                }}
+              >
+                VILLAGE HARVEST
+              </span>
+            </div>
+
+            {/* Primary Headline */}
+            <div style={{ display: 'flex', flexDirection: 'column', marginTop: '12px' }}>
+              <span
+                style={{
+                  fontFamily: 'Libre Baskerville',
+                  fontSize: companions.length > 0 ? '36px' : '44px',
+                  fontWeight: 700,
+                  lineHeight: 1.14,
+                  color: '#1E3F32',
+                }}
+              >
+                {truncateText(primary.title, companions.length > 0 ? 34 : 44)}
+              </span>
+              <span
+                style={{
+                  fontFamily: 'Lora',
+                  fontStyle: 'italic',
+                  fontSize: '19px',
+                  color: '#4F665C',
+                  marginTop: '12px',
+                  lineHeight: 1.38,
+                }}
+              >
+                {companions.length > 0
+                  ? `Pure village harvests from ${primary.village} — shared with ${companions.length} companion farm pick${companions.length === 1 ? '' : 's'}.`
+                  : `Grown by village families in ${primary.village}, ${primary.state} — pure, honest food made for your home.`}
+              </span>
+            </div>
+
+            {/* Companion 2 Products Showcase (Multi-Product Orders) */}
+            {companions.length > 0 ? (
+              <div style={{ display: 'flex', flexDirection: 'column', marginTop: '14px' }}>
+                <span
+                  style={{
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    letterSpacing: '0.15em',
+                    color: '#A65A38',
+                    marginBottom: '10px',
+                  }}
+                >
+                  {extraBeyondThree > 0
+                    ? `ALSO IN THIS VILLAGE BASKET (+${extraBeyondThree} MORE)`
+                    : 'ALSO IN THIS VILLAGE BASKET'}
+                </span>
+                <div style={{ display: 'flex', flexDirection: 'row' }}>
+                  {companions.map((item, idx) => (
+                    <div
+                      key={item.slug}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        flex: 1,
+                        backgroundColor: '#EFE6D4',
+                        borderRadius: '18px',
+                        border: '1px solid rgba(166,90,56,0.2)',
+                        padding: '10px 12px',
+                        marginRight: idx === 0 && companions.length > 1 ? '12px' : '0px',
+                      }}
+                    >
+                      {item.imageDataUri ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          src={item.imageDataUri}
+                          alt={item.title}
+                          width={64}
+                          height={64}
+                          style={{
+                            borderRadius: '12px',
+                            objectFit: 'cover',
+                            marginRight: '12px',
+                          }}
+                        />
+                      ) : null}
+                      <div style={{ display: 'flex', flexDirection: 'column' }}>
+                        <span
+                          style={{
+                            fontFamily: 'Libre Baskerville',
+                            fontSize: '15px',
+                            fontWeight: 700,
+                            color: '#1E3F32',
+                            lineHeight: 1.22,
+                          }}
+                        >
+                          {truncateText(item.title, 20)}
+                        </span>
+                        <span
+                          style={{
+                            fontFamily: 'Lora',
+                            fontStyle: 'italic',
+                            fontSize: '13px',
+                            color: '#6E8473',
+                            marginTop: '3px',
+                          }}
+                        >
+                          {item.village}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'row',
+                  marginTop: '14px',
+                }}
+              >
+                {POSITIVE_BRAND_PILLS.map((pill, idx) => (
                   <span
                     key={pill}
                     style={{
-                      backgroundColor: '#FFFFFF',
-                      border: '1.5px solid rgba(30,63,50,0.14)',
+                      backgroundColor: '#EFE6D4',
+                      border: '1px solid rgba(166,90,56,0.24)',
                       borderRadius: '999px',
                       padding: '8px 16px',
                       fontSize: '14px',
-                      fontFamily: 'sans-serif',
-                      fontWeight: 600,
+                      fontWeight: 700,
                       color: '#1E3F32',
                       marginRight: idx < 2 ? '10px' : '0px',
                     }}
                   >
                     {pill}
                   </span>
-                ),
-              )}
-            </div>
-          )}
+                ))}
+              </div>
+            )}
 
-          {/* Bottom Domain Bar */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              borderTop: '1.5px solid rgba(30,63,50,0.14)',
-              paddingTop: '16px',
-              marginTop: '16px',
-            }}
-          >
-            <span
+            {/* Bottom Domain Bar */}
+            <div
               style={{
-                fontSize: '18px',
-                fontFamily: 'sans-serif',
-                fontWeight: 700,
-                color: '#1E3F32',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                borderTop: '1.5px solid rgba(166,90,56,0.22)',
+                paddingTop: '16px',
+                marginTop: '14px',
               }}
             >
-              FirstRainFarms.com
-            </span>
-            <span
-              style={{
-                fontSize: '15px',
-                fontFamily: 'sans-serif',
-                fontWeight: 700,
-                color: '#A65A38',
-              }}
-            >
-              Help Village Farmers Reach More Family
-            </span>
+              <span
+                style={{
+                  fontFamily: 'Libre Baskerville',
+                  fontSize: '18px',
+                  fontWeight: 700,
+                  color: '#1E3F32',
+                }}
+              >
+                FirstRainFarms.com
+              </span>
+              <span
+                style={{
+                  fontSize: '14px',
+                  fontWeight: 700,
+                  color: '#A65A38',
+                }}
+              >
+                Help Village Farmers Reach More Family
+              </span>
+            </div>
           </div>
         </div>
       </div>
     );
 
-  const imageResponse = new ImageResponse(jsx, { width, height });
+  const imageResponse = new ImageResponse(jsx, {
+    width,
+    height,
+    ...(fonts.length > 0 ? { fonts } : {}),
+  });
   const pngBuffer = Buffer.from(await imageResponse.arrayBuffer());
 
   // Compress via sharp to crisp JPEG (< 100 KB for OG cards -> reliable WhatsApp & Facebook previews)

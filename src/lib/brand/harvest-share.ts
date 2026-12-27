@@ -213,5 +213,5 @@ export function buildInstagramCaption(
 ): string {
   const url = buildTrackedShareUrl(ctx.sharePath, 'instagram', origin);
   const villageTag = ctx.primaryVillage ? ` in ${ctx.primaryVillage}` : '';
-  return `Just supported village farming families${villageTag} with fresh ${ctx.primaryTitle} from @firstrainfarms.\n\nLife Grows Here, Naturally.\n${url}\n\n#FirstRainFarms #VillageFarmers #FarmToKitchen #AuthenticIndianFood`;
+  return `Just supported village farming families${villageTag} with fresh ${ctx.primaryTitle} from @firstrainfarms.\n\nLife Grows Here, Naturally.\n${url}\n\n#FirstRainFarms #VillageFarmers #FarmToHome #AuthenticIndianFood`;
 }
