@@ -36,11 +36,13 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     pending_orders: number;
     pending_approvals: number;
     open_claims: number;
+    pending_reviews: number;
   }>(sql`
     SELECT
       (SELECT COALESCE(SUM(CASE WHEN payment_status = 'PENDING' OR (payment_status = 'PAID' AND fulfillment_status IN ('UNFULFILLED','BATCHED_FOR_EXPORT','PACKING','READY_TO_SHIP')) THEN 1 ELSE 0 END), 0)::int FROM public.orders) AS pending_orders,
       (SELECT COALESCE(SUM(CASE WHEN approval_status = 'PENDING_REVIEW' THEN 1 ELSE 0 END), 0)::int FROM public.products) AS pending_approvals,
-      (SELECT count(*)::int FROM public.claims WHERE status = 'REQUESTED') AS open_claims
+      (SELECT count(*)::int FROM public.claims WHERE status = 'REQUESTED') AS open_claims,
+      (SELECT count(*)::int FROM public.product_reviews WHERE status = 'PENDING') AS pending_reviews
   `);
   const badges = badgeRows.rows[0];
 
@@ -48,6 +50,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     pendingOrders: Number(badges?.pending_orders ?? 0),
     pendingApprovals: Number(badges?.pending_approvals ?? 0),
     openClaims: Number(badges?.open_claims ?? 0),
+    pendingReviews: Number(badges?.pending_reviews ?? 0),
   });
 
   const consoleLinks: ConsoleSwitcherLink[] = [

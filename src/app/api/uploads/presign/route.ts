@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getFreshSessionWithPermissions } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
+import { checkSlidingLimit } from '@/lib/security/rate-limit';
 import {
   createQuarantinePresignedUploadUrl,
   type UploadPurpose,
@@ -10,7 +11,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 const presignSchema = z.object({
-  purpose: z.enum(['product_photo', 'claim_photo', 'vendor_kyc', 'lab_report']),
+  purpose: z.enum(['product_photo', 'claim_photo', 'review_photo', 'vendor_kyc', 'lab_report']),
   content_type: z.string().min(3).max(80),
   content_length: z.number().int().positive(),
 });
@@ -38,6 +39,21 @@ export async function POST(request: Request) {
     !session.permissions.has('vendors:manage')
   ) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
+  if (purpose === 'review_photo') {
+    const rl = await checkSlidingLimit({
+      prefix: 'upload:review-photo',
+      identifier: session.user.id,
+      requests: 12,
+      window: '15 m',
+    });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: rl.unavailable ? 'Upload service temporarily unavailable.' : 'Too many photo uploads. Please wait a few minutes.' },
+        { status: rl.unavailable ? 503 : 429 },
+      );
+    }
   }
 
   try {

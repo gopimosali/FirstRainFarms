@@ -41,7 +41,7 @@ export const uploads = pgTable(
   (t) => [
     check(
       'chk_upload_purpose',
-      sql`${t.purpose} IN ('product_photo', 'claim_photo', 'vendor_kyc', 'lab_report')`,
+      sql`${t.purpose} IN ('product_photo', 'claim_photo', 'review_photo', 'vendor_kyc', 'lab_report')`,
     ),
     check(
       'chk_upload_status',

@@ -19,7 +19,12 @@ export const ALLOWED_PRIVATE_DOC_MIMES = new Set([
 export const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5 MB
 export const MAX_PDF_BYTES = 10 * 1024 * 1024; // 10 MB
 
-export type UploadPurpose = 'product_photo' | 'claim_photo' | 'vendor_kyc' | 'lab_report';
+export type UploadPurpose =
+  | 'product_photo'
+  | 'claim_photo'
+  | 'review_photo'
+  | 'vendor_kyc'
+  | 'lab_report';
 
 const MIME_TO_EXT: Record<string, string> = {
   'image/jpeg': 'jpg',
@@ -98,7 +103,9 @@ export function validateUploadRequest(input: {
 }): { bucket: 'private'; targetBucketAfterApproval: 'public' | 'private'; extension: string } {
   const mime = input.contentType.toLowerCase().trim();
   const allowedMimes =
-    input.purpose === 'product_photo' || input.purpose === 'claim_photo'
+    input.purpose === 'product_photo' ||
+    input.purpose === 'claim_photo' ||
+    input.purpose === 'review_photo'
       ? ALLOWED_IMAGE_MIMES
       : ALLOWED_PRIVATE_DOC_MIMES;
 
@@ -120,7 +127,11 @@ export function validateUploadRequest(input: {
 
   // S8: ALL user & vendor uploads enter private quarantine first; public assets are promoted only after verification/approval
   const targetBucketAfterApproval =
-    input.purpose === 'product_photo' || input.purpose === 'lab_report' ? 'public' : 'private';
+    input.purpose === 'product_photo' ||
+    input.purpose === 'review_photo' ||
+    input.purpose === 'lab_report'
+      ? 'public'
+      : 'private';
 
   return {
     bucket: 'private',
@@ -155,7 +166,7 @@ export async function createQuarantinePresignedUploadUrl(input: {
  */
 export async function promoteQuarantineObjectToPublic(input: {
   quarantineKey: string;
-  purpose: 'product_photo' | 'lab_report';
+  purpose: 'product_photo' | 'review_photo' | 'lab_report';
   expectedMime: string;
 }): Promise<{ publicKey: string; publicUrl: string | null; sha256Hex: string }> {
   const privateBucket = process.env.R2_PRIVATE_BUCKET;
@@ -175,7 +186,12 @@ export async function promoteQuarantineObjectToPublic(input: {
 
   const sha256Hex = crypto.createHash('sha256').update(bytes).digest('hex');
   const ext = MIME_TO_EXT[input.expectedMime.toLowerCase()] ?? 'bin';
-  const publicPrefix = input.purpose === 'product_photo' ? 'products' : input.purpose;
+  const publicPrefix =
+    input.purpose === 'product_photo'
+      ? 'products'
+      : input.purpose === 'review_photo'
+        ? 'reviews'
+        : input.purpose;
   const publicKey = `${publicPrefix}/${crypto.randomUUID()}.${ext}`;
 
   await r2.send(

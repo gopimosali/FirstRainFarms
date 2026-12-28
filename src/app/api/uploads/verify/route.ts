@@ -42,18 +42,25 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: 'Upload not found' }, { status: 404 });
   }
 
-  const isModerator =
+  const isCatalogModerator =
     !session.user.vendorId &&
     (session.permissions.has('products:approve') || session.permissions.has('vendors:manage'));
-  if (upload.ownerUserId !== session.user.id && !isModerator) {
+  const isReviewModerator =
+    !session.user.vendorId && session.permissions.has('reviews:moderate');
+  const canModerateThisUpload =
+    upload.purpose === 'review_photo' ? isReviewModerator : isCatalogModerator;
+
+  if (upload.ownerUserId !== session.user.id && !canModerateThisUpload) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
   const wantsPublicPromotion =
     parsed.data.promote_to_public &&
-    (upload.purpose === 'product_photo' || upload.purpose === 'lab_report');
+    (upload.purpose === 'product_photo' ||
+      upload.purpose === 'review_photo' ||
+      upload.purpose === 'lab_report');
 
-  if (wantsPublicPromotion && !isModerator) {
+  if (wantsPublicPromotion && !canModerateThisUpload) {
     return NextResponse.json(
       { error: 'Moderation approval permission required to promote uploads to public CDN.' },
       { status: 403 },
@@ -64,7 +71,7 @@ export async function POST(request: Request) {
     if (wantsPublicPromotion) {
       const promoted = await promoteQuarantineObjectToPublic({
         quarantineKey: upload.quarantineKey,
-        purpose: upload.purpose as 'product_photo' | 'lab_report',
+        purpose: upload.purpose as 'product_photo' | 'review_photo' | 'lab_report',
         expectedMime: upload.mimeType,
       });
 

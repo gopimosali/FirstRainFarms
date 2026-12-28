@@ -1,11 +1,12 @@
 import Link from 'next/link';
 import { desc, eq, sql } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
-import { Package, ShieldCheck, Wallet } from 'lucide-react';
+import { Clock, Package, ShieldCheck, Star, Wallet } from 'lucide-react';
 import { VillageHarvestShareCard } from '@/components/store/VillageHarvestShareCard';
 import { getFreshSessionWithPermissions } from '@/lib/auth/guards';
 import { buildOrderShareContext } from '@/lib/brand/harvest-share';
 import { getDb, schema } from '@/lib/db';
+import { getCustomerAccountReviewsData } from '@/lib/reviews/queries';
 import { getPaymentSupportSettings } from '@/lib/settings/storefront-settings';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 
@@ -17,7 +18,7 @@ export default async function AccountPage() {
 
   const db = getDb();
 
-  const [[walletRow], recentOrders, supportSettings] = await Promise.all([
+  const [[walletRow], recentOrders, supportSettings, accountReviews] = await Promise.all([
     db
       .select({
         balancePaise: sql<number>`COALESCE(SUM(${schema.customerWalletEntries.amountPaise}), 0)::bigint`,
@@ -31,6 +32,14 @@ export default async function AccountPage() {
       .orderBy(desc(schema.orders.createdAt))
       .limit(15),
     getPaymentSupportSettings(),
+    getCustomerAccountReviewsData({
+      id: session.user.id,
+      vendorId: session.user.vendorId,
+      phoneE164: session.user.phoneE164,
+      email: session.user.email,
+      emailVerified: session.user.emailVerified,
+      emailIsSynthetic: session.user.emailIsSynthetic,
+    }),
   ]);
 
   const walletBalancePaise = Number(walletRow?.balancePaise ?? 0);
@@ -153,6 +162,50 @@ export default async function AccountPage() {
         </div>
       </div>
 
+      {/* Delivered Items Ready to Review */}
+      {accountReviews.pendingReviewItems.length > 0 && (
+        <section className="mt-10">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-frf-terracotta">
+                Verified Buyer Feedback
+              </p>
+              <h2 className="font-heading text-xl font-bold text-frf-forest">
+                Delivered Harvests Ready to Review ({accountReviews.pendingReviewItems.length})
+              </h2>
+            </div>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            {accountReviews.pendingReviewItems.map((item) => (
+              <div
+                key={item.orderItemId}
+                className="frf-paper-card flex flex-col justify-between gap-3 rounded-2xl p-4"
+              >
+                <div>
+                  <p className="text-[11px] font-semibold text-frf-terracotta">
+                    {item.villageOrigin} · Order {item.orderNumber}
+                  </p>
+                  <p className="mt-0.5 font-heading text-base font-bold text-frf-forest">
+                    {item.productTitle}
+                  </p>
+                  <p className="mt-0.5 text-xs text-frf-forest/65">
+                    {item.variantLabel}
+                    {item.batchCode ? ` · Batch ${item.batchCode}` : ''}
+                  </p>
+                </div>
+                <Link
+                  href={`/products/${item.productSlug}#write-review`}
+                  className="inline-flex min-h-10 w-fit items-center gap-1.5 rounded-full bg-frf-forest px-4 text-xs font-semibold text-frf-cream transition-colors hover:bg-frf-terracotta"
+                >
+                  <Star className="h-3.5 w-3.5 fill-frf-ochre text-frf-ochre" />
+                  Rate &amp; Review This Harvest
+                </Link>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Order History */}
       <section className="mt-10">
         <h2 className="font-heading text-xl font-bold text-frf-forest">Your Orders</h2>
@@ -208,6 +261,64 @@ export default async function AccountPage() {
           </div>
         )}
       </section>
+
+      {/* Submitted Reviews */}
+      {accountReviews.submittedReviews.length > 0 && (
+        <section className="mt-10">
+          <h2 className="font-heading text-xl font-bold text-frf-forest">
+            Your Verified Reviews ({accountReviews.submittedReviews.length})
+          </h2>
+          <div className="mt-4 space-y-3">
+            {accountReviews.submittedReviews.map((review) => (
+              <div
+                key={review.id}
+                className="frf-paper-card rounded-2xl p-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <Link
+                      href={`/products/${review.productSlug}#customer-reviews`}
+                      className="font-heading text-sm font-bold text-frf-forest hover:text-frf-terracotta"
+                    >
+                      {review.productTitle}
+                    </Link>
+                    <p className="text-[11px] text-frf-forest/60">
+                      {review.variantLabel} · {'★'.repeat(review.rating)} ({review.rating}/5)
+                    </p>
+                  </div>
+                  <span
+                    className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      review.status === 'PUBLISHED'
+                        ? 'bg-emerald-50 text-emerald-800'
+                        : review.status === 'PENDING'
+                          ? 'bg-amber-50 text-amber-800'
+                          : 'bg-stone-100 text-stone-600'
+                    }`}
+                  >
+                    {review.status === 'PENDING' && <Clock className="h-3 w-3" />}
+                    {review.status === 'PUBLISHED'
+                      ? 'Published'
+                      : review.status === 'PENDING'
+                        ? 'Pending Moderation'
+                        : 'Hidden'}
+                  </span>
+                </div>
+                {review.title && (
+                  <p className="mt-2 text-xs font-bold text-frf-forest">{review.title}</p>
+                )}
+                {review.body && (
+                  <p className="mt-1 text-xs text-frf-forest/75">{review.body}</p>
+                )}
+                {review.vendorReply && (
+                  <p className="mt-2 rounded-xl bg-frf-cream/70 px-3 py-2 text-[11px] text-frf-forest/80">
+                    <strong>Producer reply:</strong> {review.vendorReply}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
 
       {accountShareContext && (
         <div className="mt-8">

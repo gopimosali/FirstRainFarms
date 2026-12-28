@@ -117,32 +117,13 @@ export async function togglePromotionAction(formData: FormData) {
 }
 
 export async function moderateReviewAction(formData: FormData) {
-  const result = await executeGuardedMutation({
-    permission: 'reviews:moderate',
-    schema: z.object({
-      review_id: z.string().uuid(),
-      status: z.enum(['PUBLISHED', 'HIDDEN', 'PENDING']),
-    }),
-    rawInput: {
-      review_id: formData.get('review_id'),
+  const { executeReviewModeration } = await import('@/lib/reviews/moderation');
+  await executeReviewModeration({
+    reviewId: String(formData.get('review_id') ?? ''),
+    rawPayload: {
       status: formData.get('status'),
-    },
-    handler: async ({ tx, input }) => {
-      await tx
-        .update(schema.productReviews)
-        .set({ status: input.status })
-        .where(eq(schema.productReviews.id, input.review_id));
-      return {
-        data: { id: input.review_id },
-        audit: {
-          action: 'REVIEW_MODERATED',
-          entityType: 'REVIEW',
-          entityId: input.review_id,
-          after: { status: input.status },
-        },
-      };
+      moderation_note: formData.get('moderation_note') || undefined,
+      clear_vendor_reply: formData.get('clear_vendor_reply') === 'true',
     },
   });
-
-  if (result.ok) revalidatePath('/admin/marketing');
 }

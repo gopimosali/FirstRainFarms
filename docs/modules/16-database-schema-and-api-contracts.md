@@ -13,7 +13,7 @@ Every table below has a complete PostgreSQL DDL across registered Drizzle migrat
 | **Cart, Orders, Refunds & Tax Docs** | 8 | `carts`, `orders`, `vendor_orders`, `order_items`, `claims`, `refunds`, `invoices_and_credit_notes`, `fiscal_counters` | Modules 05, 06, 11 |
 | **Shipping & Exports** | 6 | `shipping_profiles`, `serviceable_pincodes`, `shipments`, `shipment_events`, `export_dispatch_batches`, `shipping_zone_rates` | Modules 07, 17 |
 | **Promotions & Bundles** | 5 | `campaigns`, `promotions`, `promotion_redemptions`, `bundles`, `bundle_items` | Module 09 |
-| **Customer Engagement** | 4 | `customer_wallet_entries`, `customer_addresses`, `product_reviews`, `product_waitlists` | Module 13 |
+| **Customer Engagement** | 5 | `customer_wallet_entries`, `customer_addresses`, `product_reviews`, `product_review_votes`, `product_waitlists` | Module 13 |
 | **Platform, Media & Ops** | 6 | `uploads`, `domain_outbox_events`, `notification_logs`, `storefront_settings`, `webhook_events`, `audit_logs` | Modules 12, 14, 15 |
 
 ---
@@ -29,6 +29,12 @@ Every table below has a complete PostgreSQL DDL across registered Drizzle migrat
 | `POST /api/auth/step-up` | Authenticated Google Re-auth | Stamps `sessions.step_up_verified_at` for high-risk refunds, payouts & staff permission changes |
 | `POST /api/invitations/accept` | Verified Google OAuth | Atomically claims an open invitation (`accepted_at IS NULL`) and grants template permissions |
 | `GET/PUT/DELETE /api/cart` | Signed Rotating `HttpOnly` Cookie | Server-side cart backed by `public.carts` with live stock caps and DB upsell resolution |
+| `GET /api/products/[productId]/reviews` | Public (+ optional session) | Returns published verified reviews, star histogram, average rating, and authenticated buyer's delivered-purchase eligibility |
+| `POST /api/reviews` | Authenticated Buyer + Verified Delivery + Rate Limit | Submits 1 verified review per `DELIVERED` & `PAID` `order_item_id` (blocks non-buyers, undelivered/cancelled/refunded orders, duplicates, and vendor self-reviews); enters `PENDING` moderation |
+| `PATCH /api/reviews/[id]` | Review Author + Rate Limit | Updates buyer's own review and returns it to `PENDING` moderation |
+| `POST /api/reviews/[id]/helpful` | Authenticated User + Rate Limit | Toggles 1 deduplicated helpful vote per published review (blocks voting on own review) |
+| `POST /api/admin/reviews/[id]/moderate` | `reviews:moderate` (platform-only) | Publishes/hides reviews, promotes verified `review_photo` uploads from private quarantine to public CDN, saves moderation note, and logs `audit_logs` |
+| `POST /api/vendor/reviews/[id]/reply` | `products:write` (`requireVendorScope`) | Publishes or updates village producer reply strictly on `PUBLISHED` reviews of the vendor's own products |
 | `GET /api/shipping/pincode?pincode=...&product_id=...` | Public + Rate Limit | Live PIN serviceability, dispatch mode, distance km (server-side vendor `pickup_pincode` resolution when `product_id` is passed), and local-fresh check against `serviceable_pincodes` |
 | `POST /api/shipping/quote` | Public + Rate Limit | Validate domestic PIN or international country eligibility, volumetric weight, export weight caps & GST |
 | `GET /api/shipping/export-batch/next` | Public | Next `OPEN` weekly international export batch countdown & corridor weight slabs |
@@ -47,7 +53,7 @@ Every table below has a complete PostgreSQL DDL across registered Drizzle migrat
 | `POST /api/admin/refunds` | `orders:refund` (+ Step-Up) | 3-phase recoverable refund state machine, Razorpay→Wallet waterfall, gap-free GST Credit Note |
 | `GET /api/admin/reports/export?type=orders\|gst` | `reports:view` | Downloads RFC-4180 CSV for Orders or GSTR-1 Table-12 GST HSN Pack |
 | `POST /api/console/products` & `PATCH /api/console/products/[id]` | `products:write` (+ vendor scope) | Transactional 3-column Product Editor API (multi-variation upsert, opening FEFO harvest batches, role-enforced approval status, duplicate SKU/slug guards) |
-| `POST /api/uploads/presign` & `POST /api/uploads/verify` | Authenticated (`media:manage` / `products:write` / `vendors:manage` for catalog/KYC) | R2 private quarantine presigned PUT, magic-byte verification (rejects spoofed SVG/MIME), and CDN promotion |
+| `POST /api/uploads/presign` & `POST /api/uploads/verify` | Authenticated (`media:manage` / `products:write` / `vendors:manage` for catalog/KYC; `reviews:moderate` for `review_photo` promotion) | R2 private quarantine presigned PUT, magic-byte verification (rejects spoofed SVG/MIME), and CDN promotion |
 | `POST /api/webhooks/razorpay` | HMAC-SHA256 Verified | Atomic `webhook_events` dedupe, exact amount/currency check, all-or-nothing late-payment stock/wallet recovery, `refund.*`, `payment.dispute.*` (`DISPUTE_HOLD`) |
 | `POST /api/webhooks/shiprocket` | Token Verified | Atomic tracking events & 48h settlement window trigger on `DELIVERED` |
 | `GET /api/feeds/meta-catalog.xml` & `google-merchant.xml` | Public (ISR/CDN Cached) | In-stock, approved product feeds (returns `503` on DB outage in prod, plain text descriptions + MRP/sale price) |

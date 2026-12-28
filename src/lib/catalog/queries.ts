@@ -4,6 +4,7 @@ import { getDb, schema } from '@/lib/db';
 import { isProdRuntime } from '@/lib/env';
 import { remainingMadeToOrderCapacity } from '@/lib/checkout/made-to-order-rules';
 import { getPlatformComplianceSettingsUncached } from '@/lib/settings/storefront-settings';
+import { getProductRatingSummaryMap } from '@/lib/reviews/queries';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 import { resolveProductFssaiLicenseNo } from '@/lib/vendors/fssai';
 import {
@@ -127,22 +128,25 @@ async function fetchProductsFromDbRaw(options?: {
     rows.map((r) => [r.product.id, r.product.minShippableDays]),
   );
 
-  const variantRows = await db
-    .select({
-      variant: schema.productVariants,
-      profile: schema.shippingProfiles,
-    })
-    .from(schema.productVariants)
-    .innerJoin(
-      schema.shippingProfiles,
-      eq(schema.productVariants.shippingProfileId, schema.shippingProfiles.id),
-    )
-    .where(
-      and(
-        eq(schema.productVariants.isActive, true),
-        inArray(schema.productVariants.productId, productIds),
+  const [variantRows, ratingSummaryMap] = await Promise.all([
+    db
+      .select({
+        variant: schema.productVariants,
+        profile: schema.shippingProfiles,
+      })
+      .from(schema.productVariants)
+      .innerJoin(
+        schema.shippingProfiles,
+        eq(schema.productVariants.shippingProfileId, schema.shippingProfiles.id),
+      )
+      .where(
+        and(
+          eq(schema.productVariants.isActive, true),
+          inArray(schema.productVariants.productId, productIds),
+        ),
       ),
-    );
+    getProductRatingSummaryMap(productIds),
+  ]);
 
   if (variantRows.length === 0) return [];
 
@@ -246,8 +250,10 @@ async function fetchProductsFromDbRaw(options?: {
         categoryName: category.name,
         parentCategorySlug: parentCat?.slug ?? null,
         parentCategoryName: parentCat?.name ?? null,
+        vendorId: vendor.id,
         vendorName: vendor.businessName,
         vendorVillageStory: vendor.originStoryMd ?? '',
+        ratingSummary: ratingSummaryMap.get(product.id),
         variants: variantsByProduct.get(product.id) ?? [],
       };
     })
@@ -296,7 +302,7 @@ async function refreshMadeToOrderAvailability(
 const getCachedAllApprovedProducts = unstable_cache(
   async () => fetchProductsFromDbRaw(),
   ['catalog-approved-products'],
-  { revalidate: 120, tags: ['catalog'] },
+  { revalidate: 120, tags: ['catalog', 'reviews'] },
 );
 
 export async function getAllApprovedProducts(): Promise<StorefrontProduct[]> {

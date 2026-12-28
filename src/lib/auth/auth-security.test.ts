@@ -97,6 +97,22 @@ describe('Auth, Phone-Only Email Guard, RBAC & R2 Upload Security', () => {
 
     expect(
       validateUploadRequest({
+        purpose: 'review_photo',
+        contentType: 'image/webp',
+        contentLength: 1024 * 512,
+      }),
+    ).toEqual({ bucket: 'private', targetBucketAfterApproval: 'public', extension: 'webp' });
+
+    expect(() =>
+      validateUploadRequest({
+        purpose: 'review_photo',
+        contentType: 'image/svg+xml',
+        contentLength: 512,
+      }),
+    ).toThrow('UNSUPPORTED_CONTENT_TYPE');
+
+    expect(
+      validateUploadRequest({
         purpose: 'vendor_kyc',
         contentType: 'application/pdf',
         contentLength: 2 * 1024 * 1024,

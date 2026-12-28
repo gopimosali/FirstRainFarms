@@ -366,3 +366,75 @@ export async function vendorUpdateProfileAction(formData: FormData) {
     revalidatePath('/vendor');
   }
 }
+
+const vendorReviewReplyFormSchema = z.object({
+  review_id: z.string().uuid(),
+  vendor_reply: z.string().trim().min(5, 'Reply must be at least 5 characters').max(1000),
+});
+
+/**
+ * Strictly vendor-scoped producer reply on a PUBLISHED review of the vendor's own product.
+ * Vendors can never moderate, hide, or publish reviews.
+ */
+export async function replyToVendorReviewAction(formData: FormData) {
+  const result = await executeGuardedMutation({
+    permission: 'products:write',
+    requireVendor: true,
+    schema: vendorReviewReplyFormSchema,
+    rawInput: {
+      review_id: formData.get('review_id'),
+      vendor_reply: formData.get('vendor_reply'),
+    },
+    handler: async ({ tx, input, vendorId, session }) => {
+      const [row] = await tx
+        .select({
+          reviewId: schema.productReviews.id,
+          previousReply: schema.productReviews.vendorReply,
+          productSlug: schema.products.slug,
+        })
+        .from(schema.productReviews)
+        .innerJoin(schema.products, eq(schema.productReviews.productId, schema.products.id))
+        .where(
+          and(
+            eq(schema.productReviews.id, input.review_id),
+            eq(schema.products.vendorId, vendorId!),
+            eq(schema.productReviews.status, 'PUBLISHED'),
+          ),
+        )
+        .limit(1);
+
+      if (!row) {
+        throw new Error('PUBLISHED_REVIEW_NOT_FOUND');
+      }
+
+      const now = new Date();
+      await tx
+        .update(schema.productReviews)
+        .set({
+          vendorReply: input.vendor_reply,
+          vendorRepliedAt: now,
+          vendorRepliedBy: session.user.id,
+          updatedAt: now,
+        })
+        .where(eq(schema.productReviews.id, row.reviewId));
+
+      return {
+        data: { id: row.reviewId, productSlug: row.productSlug },
+        audit: {
+          action: 'VENDOR_REVIEW_REPLIED',
+          entityType: 'REVIEW',
+          entityId: row.reviewId,
+          before: { vendor_reply: row.previousReply },
+          after: { vendor_reply: input.vendor_reply, vendor_id: vendorId },
+        },
+      };
+    },
+  });
+
+  if (result.ok) {
+    revalidatePath('/vendor/reviews');
+    revalidatePath(`/products/${result.data.productSlug}`);
+    revalidatePath('/admin/reviews');
+  }
+}
+

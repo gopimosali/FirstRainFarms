@@ -22,6 +22,7 @@ import {
   ScrollText,
   ShoppingBag,
   SlidersHorizontal,
+  Star,
   Store,
   Truck,
   UserCircle2,
@@ -62,6 +63,7 @@ const ICON_MAP: Record<ConsoleIconKey, React.ComponentType<{ className?: string 
   support: Headphones,
   payouts: Wallet,
   profile: Store,
+  reviews: Star,
 };
 
 export interface ConsoleSwitcherLink {

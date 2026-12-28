@@ -4,8 +4,10 @@ import {
   boolean,
   check,
   index,
+  integer,
   jsonb,
   pgTable,
+  primaryKey,
   smallint,
   text,
   timestamp,
@@ -82,16 +84,49 @@ export const productReviews = pgTable(
     title: varchar('title', { length: 150 }),
     body: text('body'),
     photoUrlsJson: jsonb('photo_urls_json').$type<string[]>(),
+    photoUploadIdsJson: jsonb('photo_upload_ids_json').$type<string[]>(),
+    reviewerCity: varchar('reviewer_city', { length: 100 }),
+    helpfulCount: integer('helpful_count').notNull().default(0),
     status: text('status').notNull().default('PENDING'),
     vendorReply: text('vendor_reply'),
+    vendorRepliedAt: timestamp('vendor_replied_at', { withTimezone: true }),
+    vendorRepliedBy: uuid('vendor_replied_by').references(() => users.id),
+    moderatedBy: uuid('moderated_by').references(() => users.id),
+    moderatedAt: timestamp('moderated_at', { withTimezone: true }),
+    moderationNote: varchar('moderation_note', { length: 300 }),
+    editedAt: timestamp('edited_at', { withTimezone: true }),
     createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
   },
   (t) => [
     check('chk_review_rating', sql`${t.rating} BETWEEN 1 AND 5`),
     check('chk_review_status', sql`${t.status} IN ('PENDING', 'PUBLISHED', 'HIDDEN')`),
+    check('chk_review_helpful_nonneg', sql`${t.helpfulCount} >= 0`),
     index('idx_reviews_product_published')
       .on(t.productId, t.createdAt)
       .where(sql`${t.status} = 'PUBLISHED'`),
+    index('idx_reviews_user_product').on(t.userId, t.productId),
+    index('idx_reviews_status_created').on(t.status, t.createdAt),
+  ],
+);
+
+export const productReviewVotes = pgTable(
+  'product_review_votes',
+  {
+    reviewId: uuid('review_id')
+      .notNull()
+      .references(() => productReviews.id, { onDelete: 'cascade' }),
+    userId: uuid('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.reviewId, t.userId] }),
+    index('idx_review_votes_user').on(t.userId),
   ],
 );
 

@@ -15,6 +15,7 @@ import {
   QrCode,
   ShieldCheck,
   Sprout,
+  Star,
   Truck,
   XCircle,
 } from 'lucide-react';
@@ -57,6 +58,8 @@ interface OrderStatusPayload {
   share_context?: OrderShareContext | null;
   items: Array<{
     id: string;
+    product_id?: string;
+    product_slug?: string | null;
     title: string;
     variant: string;
     batch_code: string | null;
@@ -64,6 +67,7 @@ interface OrderStatusPayload {
     made_to_order_dispatch_by: string | null;
     quantity: number;
     line_total_paise: number;
+    review_status?: 'PENDING' | 'PUBLISHED' | 'HIDDEN' | null;
   }>;
 }
 
@@ -739,7 +743,7 @@ export default function OrderSuccessPage() {
                         <p className="mt-0.5 text-xs text-frf-forest/65">
                           {item.variant} × {item.quantity}
                         </p>
-                        <div className="mt-1.5">
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2">
                           {item.batch_code ? (
                             <Link
                               href={`/batch/${item.batch_code}`}
@@ -761,6 +765,29 @@ export default function OrderSuccessPage() {
                                 : ''}
                             </span>
                           )}
+
+                          {isPaid &&
+                            order.fulfillment_status === 'DELIVERED' &&
+                            item.product_slug &&
+                            (item.review_status ? (
+                              <Link
+                                href={`/products/${item.product_slug}#customer-reviews`}
+                                className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-semibold text-emerald-800 hover:bg-emerald-100"
+                              >
+                                <CheckCircle2 className="h-3 w-3" />
+                                {item.review_status === 'PUBLISHED'
+                                  ? 'Reviewed'
+                                  : 'Review Submitted'}
+                              </Link>
+                            ) : (
+                              <Link
+                                href={`/products/${item.product_slug}#write-review`}
+                                className="inline-flex items-center gap-1 rounded-full bg-frf-forest px-2.5 py-0.5 text-[10px] font-semibold text-frf-cream transition-colors hover:bg-frf-terracotta"
+                              >
+                                <Star className="h-3 w-3 fill-frf-ochre text-frf-ochre" />
+                                Rate &amp; Review
+                              </Link>
+                            ))}
                         </div>
                       </div>
                       <p className="shrink-0 font-mono text-xs font-bold tabular-nums text-frf-forest">

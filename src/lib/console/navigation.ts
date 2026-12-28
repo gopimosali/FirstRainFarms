@@ -22,7 +22,8 @@ export type ConsoleIconKey =
   | 'fulfillment'
   | 'support'
   | 'payouts'
-  | 'profile';
+  | 'profile'
+  | 'reviews';
 
 export interface ConsoleNavItem {
   href: string;
@@ -51,7 +52,12 @@ function hasItemAccess(item: ConsoleNavItem, permissions: Set<Permission>): bool
 
 export function buildAdminNavGroups(
   permissions: Set<Permission>,
-  badges?: { pendingOrders?: number; pendingApprovals?: number; openClaims?: number },
+  badges?: {
+    pendingOrders?: number;
+    pendingApprovals?: number;
+    openClaims?: number;
+    pendingReviews?: number;
+  },
 ): ConsoleNavGroup[] {
   const rawGroups: ConsoleNavGroup[] = [
     {
@@ -138,9 +144,16 @@ export function buildAdminNavGroups(
         },
         {
           href: '/admin/marketing',
-          label: 'Coupons & Reviews',
+          label: 'Coupons & Offers',
           icon: 'marketing',
           requiredAnyPermission: ['promotions:manage', 'reviews:moderate'],
+        },
+        {
+          href: '/admin/reviews',
+          label: 'Customer Reviews',
+          icon: 'reviews',
+          requiredPermission: 'reviews:moderate',
+          badgeCount: badges?.pendingReviews,
         },
         {
           href: '/admin/reports',
@@ -247,6 +260,12 @@ export function buildStaffNavGroups(
           requiredAnyPermission: ['products:read', 'inventory:adjust'],
         },
         {
+          href: '/admin/reviews',
+          label: 'Customer Reviews',
+          icon: 'reviews',
+          requiredPermission: 'reviews:moderate',
+        },
+        {
           href: '/admin/guide',
           label: 'User Guide',
           icon: 'guide',
@@ -286,6 +305,12 @@ export function buildVendorNavGroups(
           label: 'Photos & Media',
           icon: 'media',
           requiredAnyPermission: ['products:read', 'media:manage'],
+        },
+        {
+          href: '/vendor/reviews',
+          label: 'Customer Reviews',
+          icon: 'reviews',
+          requiredPermission: 'products:read',
         },
       ],
     },

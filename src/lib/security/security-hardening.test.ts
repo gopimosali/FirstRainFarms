@@ -372,6 +372,7 @@ describe('Principal Security Review Regression Suite', () => {
         '/vendor',
         '/vendor/products',
         '/vendor/media',
+        '/vendor/reviews',
         '/vendor/orders',
         '/vendor/payouts',
         '/vendor/profile',

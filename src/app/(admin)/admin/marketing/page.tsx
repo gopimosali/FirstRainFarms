@@ -132,10 +132,18 @@ export default async function AdminMarketingPage() {
 
       {/* Reviews Moderation */}
       <section className="overflow-hidden rounded-xl border border-frf-forest/12 bg-white shadow-2xs">
-        <div className="border-b border-frf-forest/10 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-frf-forest/10 px-4 py-3">
           <h2 className="font-heading text-sm font-bold text-frf-forest">
             Customer Reviews Moderation ({reviews.length})
           </h2>
+          {canModerateReviews && (
+            <Link
+              href="/admin/reviews"
+              className="text-xs font-semibold text-frf-terracotta hover:underline"
+            >
+              Open Full Reviews Desk →
+            </Link>
+          )}
         </div>
         <div className="divide-y divide-frf-forest/8 text-xs">
           {reviews.length === 0 ? (

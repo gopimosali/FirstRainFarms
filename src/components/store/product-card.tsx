@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { Calendar, Check, Globe, MapPin, QrCode, ShoppingBag, Sprout } from 'lucide-react';
+import { Calendar, Check, Globe, MapPin, QrCode, ShoppingBag, Sprout, Star } from 'lucide-react';
 import { useState } from 'react';
 import { evaluateSeasonalWindow } from '@/lib/catalog/seasonal';
 import { type StorefrontProduct } from '@/lib/catalog/types';
@@ -86,6 +86,12 @@ export function ProductCard({
               <MapPin className="h-3 w-3 text-frf-terracotta" />
               {product.villageOrigin}
             </span>
+            {product.ratingSummary && product.ratingSummary.reviewCount > 0 && (
+              <span className="inline-flex items-center gap-1 rounded bg-frf-cream px-1.5 py-0.5 text-[10px] font-bold text-frf-forest">
+                <Star className="h-2.5 w-2.5 fill-frf-ochre text-frf-ochre" />
+                {product.ratingSummary.averageRating.toFixed(1)} ({product.ratingSummary.reviewCount})
+              </span>
+            )}
             {seasonal.isSeasonal && seasonal.badgeLabel && (
               <span
                 className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-semibold ${
@@ -259,6 +265,15 @@ export function ProductCard({
             <MapPin className="h-3 w-3 shrink-0 text-frf-terracotta" />
             {product.villageOrigin}
           </span>
+          {product.ratingSummary && product.ratingSummary.reviewCount > 0 && (
+            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-frf-cream px-1.5 py-0.5 text-[10px] font-bold tabular-nums text-frf-forest">
+              <Star className="h-2.5 w-2.5 fill-frf-ochre text-frf-ochre" />
+              {product.ratingSummary.averageRating.toFixed(1)}
+              <span className="font-normal text-frf-forest/60">
+                ({product.ratingSummary.reviewCount})
+              </span>
+            </span>
+          )}
         </div>
 
         <Link

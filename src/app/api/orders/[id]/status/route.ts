@@ -65,15 +65,25 @@ export async function GET(
         productImages: schema.products.imageUrlsJson,
         productApproval: schema.products.approvalStatus,
         productDeletedAt: schema.products.deletedAt,
+        reviewStatus: schema.productReviews.status,
       })
       .from(schema.orderItems)
       .leftJoin(schema.products, eq(schema.orderItems.productId, schema.products.id))
+      .leftJoin(
+        schema.productReviews,
+        eq(schema.productReviews.orderItemId, schema.orderItems.id),
+      )
       .where(eq(schema.orderItems.orderId, order.id)),
     getPaymentSupportSettings(),
   ]);
 
   const items = itemRows.map((row) => ({
     id: row.id,
+    product_id: row.productId,
+    product_slug:
+      row.productSlug && row.productApproval === 'APPROVED' && row.productDeletedAt === null
+        ? row.productSlug
+        : null,
     title: row.title,
     variant: row.variant,
     sku: row.sku,
@@ -82,6 +92,7 @@ export async function GET(
     made_to_order_dispatch_by: row.made_to_order_dispatch_by,
     quantity: row.quantity,
     line_total_paise: row.line_total_paise,
+    review_status: row.reviewStatus ?? null,
   }));
 
   const isClosedOrRefunded =

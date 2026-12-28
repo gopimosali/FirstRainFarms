@@ -56,29 +56,46 @@ CREATE INDEX idx_customer_addresses_user ON customer_addresses(user_id);
 
 ---
 
-## 3. Verified-Purchase Reviews & Photo Proofs
+## 3. Verified-Purchase Reviews, Helpful Votes & Photo Proofs
 
 ```sql
 CREATE TABLE product_reviews (
-  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-  product_id       UUID NOT NULL REFERENCES products(id),
-  user_id          UUID NOT NULL REFERENCES users(id),
-  order_item_id    UUID UNIQUE NOT NULL REFERENCES order_items(id), -- Enforces 1 review per delivered purchase
-  rating           SMALLINT NOT NULL CHECK (rating BETWEEN 1 AND 5),
-  title            VARCHAR(150) NULL,
-  body             TEXT NULL,
-  photo_urls_json  JSONB NULL, -- Public R2 CDN URLs
-  status           TEXT NOT NULL DEFAULT 'PUBLISHED'
-                     CHECK (status IN ('PENDING', 'PUBLISHED', 'HIDDEN')),
-  vendor_reply     TEXT NULL,
-  created_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  product_id           UUID NOT NULL REFERENCES products(id),
+  user_id              UUID NOT NULL REFERENCES users(id),
+  order_item_id        UUID UNIQUE NOT NULL REFERENCES order_items(id), -- Enforces 1 review per delivered purchase
+  rating               SMALLINT NOT NULL CHECK (rating BETWEEN 1 AND 5),
+  title                VARCHAR(150) NULL,
+  body                 TEXT NULL,
+  photo_urls_json      JSONB NULL, -- Promoted public R2 CDN URLs
+  photo_upload_ids_json JSONB NULL, -- Verified private quarantine upload IDs pending moderation
+  reviewer_city        VARCHAR(100) NULL,
+  helpful_count        INTEGER NOT NULL DEFAULT 0 CHECK (helpful_count >= 0),
+  status               TEXT NOT NULL DEFAULT 'PENDING'
+                         CHECK (status IN ('PENDING', 'PUBLISHED', 'HIDDEN')),
+  vendor_reply         TEXT NULL,
+  vendor_replied_at    TIMESTAMPTZ NULL,
+  vendor_replied_by    UUID NULL REFERENCES users(id),
+  moderated_by         UUID NULL REFERENCES users(id),
+  moderated_at         TIMESTAMPTZ NULL,
+  moderation_note      VARCHAR(300) NULL,
+  edited_at            TIMESTAMPTZ NULL,
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-CREATE INDEX idx_reviews_product_published ON product_reviews(product_id, created_at DESC)
-  WHERE status = 'PUBLISHED';
+CREATE TABLE product_review_votes (
+  review_id   UUID NOT NULL REFERENCES product_reviews(id) ON DELETE CASCADE,
+  user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (review_id, user_id)
+);
 ```
 
-- Only customers with a `DELIVERED` `order_item` can submit a review, ensuring 100% verified-purchase credibility.
+- **Strict Verified-Purchase Gate (`src/lib/reviews/eligibility.ts`):** Only authenticated customers who own a `PAID` (or `PARTIALLY_REFUNDED`) order whose `vendor_order.fulfillment_status = 'DELIVERED'` (not `CANCELLED` or `RTO`) can submit a review for that specific `order_item_id`. Guest orders (`orders.user_id IS NULL`) match only after the shopper signs in with the verified Phone OTP or verified deliverable email used at checkout. Producers are blocked from reviewing their own village products (`SELF_REVIEW_FORBIDDEN`).
+- **Moderation-First & Quarantined Review Photos:** New and edited reviews enter `PENDING` moderation. Optional customer photos (`purpose = 'review_photo'`, up to 3 JPEG/PNG/WebP images ≤ 5 MB) are uploaded to private R2 quarantine with magic-byte verification and promoted to the public CDN only when a platform moderator (`reviews:moderate`) publishes the review via `/admin/reviews`.
+- **Vendor Producer Replies:** Village producers view published reviews for their own products on `/vendor/reviews` (`products:read`) and publish replies (`products:write`, strictly scoped to `products.vendor_id = vendorId`), without moderation or hide privileges.
+- **Deduplicated Helpful Votes & Privacy:** Authenticated shoppers can toggle one helpful vote per published review (`product_review_votes` composite PK, cannot vote on own review). Public storefront pages format reviewer names safely (e.g., `"Priya S."`) and never expose emails or phone numbers.
 
 ---
 

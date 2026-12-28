@@ -1,12 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { Calendar, MapPin, ShieldCheck } from 'lucide-react';
+import { Calendar, MapPin, ShieldCheck, Star } from 'lucide-react';
 import { PdpImageGallery } from '@/components/store/pdp-image-gallery';
 import { PdpInteractive } from '@/components/store/pdp-interactive';
+import { ProductReviewsSection } from '@/components/store/product-reviews-section';
 import { ProductSoilTimeline } from '@/components/store/product-soil-timeline';
 import { getProductBySlug } from '@/lib/catalog/queries';
 import { evaluateSeasonalWindow } from '@/lib/catalog/seasonal';
+import { computeRatingSummary } from '@/lib/reviews/eligibility';
+import { getProductReviewsPageData } from '@/lib/reviews/queries';
+import type { ProductReviewsResponse } from '@/lib/reviews/types';
 import { serializeJsonLd } from '@/lib/security/safe-json';
 
 interface ProductPageProps {
@@ -52,11 +56,32 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
   const product = await getProductBySlug(slug);
   if (!product) notFound();
 
+  const emptyReviewsData: ProductReviewsResponse = {
+    summary: computeRatingSummary([]),
+    reviews: [],
+    pagination: { page: 1, limit: 10, total: 0, totalPages: 1 },
+    viewer: {
+      isAuthenticated: false,
+      canReview: false,
+      eligibilityCode: 'SIGN_IN_REQUIRED',
+      pendingDeliveryCount: 0,
+      eligibleItems: [],
+      myReviews: [],
+    },
+  };
+
+  // Fetch public published reviews server-side (keeps PDP ISR-cacheable; client hydrates viewer eligibility)
+  const initialReviewsData = await getProductReviewsPageData({
+    productId: product.id,
+    productVendorId: product.vendorId ?? '',
+    currentUser: null,
+  }).catch(() => emptyReviewsData);
+
   const defaultVariant = product.variants[0];
   const seasonal = evaluateSeasonalWindow(product);
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL ?? 'https://FirstRainFarms.com').replace(/\/$/, '');
 
-  const jsonLd = {
+  const jsonLd: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'Product',
     name: product.title,
@@ -82,6 +107,29 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
       url: `${baseUrl}/products/${product.slug}?variant_sku=${encodeURIComponent(v.sku)}`,
     })),
   };
+
+  if (initialReviewsData.summary.totalReviews > 0) {
+    jsonLd.aggregateRating = {
+      '@type': 'AggregateRating',
+      ratingValue: initialReviewsData.summary.averageRating.toFixed(1),
+      reviewCount: initialReviewsData.summary.totalReviews,
+      bestRating: '5',
+      worstRating: '1',
+    };
+    jsonLd.review = initialReviewsData.reviews.slice(0, 5).map((r) => ({
+      '@type': 'Review',
+      author: { '@type': 'Person', name: r.reviewerDisplayName },
+      datePublished: r.createdAt.slice(0, 10),
+      name: r.title ?? undefined,
+      reviewBody: r.body ?? undefined,
+      reviewRating: {
+        '@type': 'Rating',
+        ratingValue: r.rating,
+        bestRating: 5,
+        worstRating: 1,
+      },
+    }));
+  }
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-24 pt-6 sm:px-6 sm:pt-8 lg:px-8 lg:pb-10">
@@ -144,6 +192,32 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
               {product.title}
             </h1>
             <p className="mt-2 font-accent text-base text-frf-forest/75">{product.subtitle}</p>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              {initialReviewsData.summary.totalReviews > 0 ? (
+                <a
+                  href="#customer-reviews"
+                  className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-frf-ochre/35 bg-frf-cream/85 px-3 py-1 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-terracotta"
+                >
+                  <Star className="h-3.5 w-3.5 fill-frf-ochre text-frf-ochre" />
+                  <span className="font-bold tabular-nums">
+                    {initialReviewsData.summary.averageRating.toFixed(1)}
+                  </span>
+                  <span className="text-frf-forest/60">·</span>
+                  <span>
+                    {initialReviewsData.summary.totalReviews} verified{' '}
+                    {initialReviewsData.summary.totalReviews === 1 ? 'review' : 'reviews'}
+                  </span>
+                </a>
+              ) : (
+                <a
+                  href="#customer-reviews"
+                  className="inline-flex items-center gap-1 text-xs font-medium text-frf-forest/65 hover:text-frf-terracotta"
+                >
+                  <ShieldCheck className="h-3.5 w-3.5 text-frf-sage" />
+                  Verified-buyer reviews open upon delivery
+                </a>
+              )}
+            </div>
           </div>
 
           <PdpInteractive product={product} />
@@ -189,6 +263,13 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
       </div>
 
       <ProductSoilTimeline product={product} />
+
+      <ProductReviewsSection
+        productId={product.id}
+        productSlug={product.slug}
+        productTitle={product.title}
+        initialData={initialReviewsData}
+      />
     </div>
   );
 }

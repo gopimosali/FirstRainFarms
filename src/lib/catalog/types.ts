@@ -66,8 +66,13 @@ export interface StorefrontProduct {
   categoryName: string;
   parentCategorySlug?: string | null;
   parentCategoryName?: string | null;
+  vendorId?: string;
   vendorName: string;
   vendorVillageStory: string;
+  ratingSummary?: {
+    averageRating: number;
+    reviewCount: number;
+  };
   variants: StorefrontVariant[];
 }
 

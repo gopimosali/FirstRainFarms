@@ -77,6 +77,11 @@ const { POST: upsertShippingPincodes } = await import('@/app/api/admin/shipping/
 const { GET: getShippingRules, PUT: updateShippingRules } = await import(
   '@/app/api/admin/shipping/rules/route'
 );
+const { POST: createReview } = await import('@/app/api/reviews/route');
+const { PATCH: updateReview } = await import('@/app/api/reviews/[id]/route');
+const { POST: toggleHelpfulReview } = await import('@/app/api/reviews/[id]/helpful/route');
+const { POST: moderateReviewApi } = await import('@/app/api/admin/reviews/[id]/moderate/route');
+const { POST: vendorReplyReviewApi } = await import('@/app/api/vendor/reviews/[id]/reply/route');
 
 const ORDER_ID = '00000000-0000-4000-8000-000000000001';
 const vendor: FakeAccount = { vendorId: 'vendor-1', permissions: ROLE_TEMPLATES.vendor!.permissions };
@@ -180,6 +185,13 @@ describe('Permission gates', () => {
     expect(staffHrefs).toContain('/admin/inventory');
     expect(staffHrefs).toContain('/admin/guide');
     expect(adminHrefs).not.toContain('/admin/orders');
+    expect(adminHrefs).not.toContain('/admin/reviews');
+
+    const revModOnly = new Set<Permission>(['reviews:moderate']);
+    const revAdminHrefs = buildAdminNavGroups(revModOnly).flatMap((g) => g.items.map((i) => i.href));
+    const revStaffHrefs = buildStaffNavGroups(revModOnly).flatMap((g) => g.items.map((i) => i.href));
+    expect(revAdminHrefs).toContain('/admin/reviews');
+    expect(revStaffHrefs).toContain('/admin/reviews');
 
     const vendorProductsOnly = new Set<Permission>(['products:read', 'products:write']);
     const vendorHrefs = buildVendorNavGroups(vendorProductsOnly).flatMap((g) =>
@@ -187,6 +199,7 @@ describe('Permission gates', () => {
     );
     expect(vendorHrefs).toContain('/vendor/products');
     expect(vendorHrefs).toContain('/vendor/media');
+    expect(vendorHrefs).toContain('/vendor/reviews');
     expect(vendorHrefs).not.toContain('/vendor/orders');
     expect(vendorHrefs).not.toContain('/vendor/payouts');
     expect(vendorHrefs).not.toContain('/admin/guide');
@@ -266,5 +279,71 @@ describe('Permission gates', () => {
     );
     const allowedRules = await getShippingRules();
     expect([allowedSearch.status, allowedRules.status]).toEqual([200, 200]);
+  });
+
+  it('enforces auth-before-validation and strict platform vs vendor boundaries across review APIs', async () => {
+    // Unauthenticated calls always get 401 before Zod validation
+    state.account = null;
+    const unauthCreate = await createReview(
+      new Request('http://test/api/reviews', { method: 'POST', body: JSON.stringify({ bad: true }) }),
+    );
+    const unauthEdit = await updateReview(
+      new Request('http://test/api/reviews/bad-id', { method: 'PATCH', body: JSON.stringify({}) }),
+      { params: Promise.resolve({ id: 'bad-id' }) },
+    );
+    const unauthHelpful = await toggleHelpfulReview(
+      new Request('http://test/api/reviews/bad-id/helpful', { method: 'POST' }),
+      { params: Promise.resolve({ id: 'bad-id' }) },
+    );
+    const unauthMod = await moderateReviewApi(
+      new Request('http://test/api/admin/reviews/bad-id/moderate', {
+        method: 'POST',
+        body: JSON.stringify({ status: 'INVALID' }),
+      }),
+      { params: Promise.resolve({ id: 'bad-id' }) },
+    );
+    const unauthVendorReply = await vendorReplyReviewApi(
+      new Request('http://test/api/vendor/reviews/bad-id/reply', {
+        method: 'POST',
+        body: JSON.stringify({ vendor_reply: 'x' }),
+      }),
+      { params: Promise.resolve({ id: 'bad-id' }) },
+    );
+    expect([
+      unauthCreate.status,
+      unauthEdit.status,
+      unauthHelpful.status,
+      unauthMod.status,
+      unauthVendorReply.status,
+    ]).toEqual([401, 401, 401, 401, 401]);
+
+    // Vendors can NEVER moderate reviews (403 before validation)
+    state.account = vendor;
+    const vendorMod = await moderateReviewApi(
+      new Request('http://test/api/admin/reviews/bad-id/moderate', {
+        method: 'POST',
+        body: JSON.stringify({ status: 'HIDDEN' }),
+      }),
+      { params: Promise.resolve({ id: 'bad-id' }) },
+    );
+    expect(vendorMod.status).toBe(403);
+
+    // Staff without reviews:moderate cannot moderate reviews, and staff cannot hit vendor reply endpoint
+    state.account = fulfillmentStaff;
+    const staffMod = await moderateReviewApi(
+      new Request('http://test/api/admin/reviews/bad-id/moderate', {
+        method: 'POST',
+        body: JSON.stringify({ status: 'PUBLISHED' }),
+      }),
+      { params: Promise.resolve({ id: 'bad-id' }) },
+    );
+    const staffVendorReply = await vendorReplyReviewApi(
+      new Request('http://test/api/vendor/reviews/bad-id/reply', {
+        method: 'POST',
+        body: JSON.stringify({ vendor_reply: 'Staff trying vendor reply' }),
+      }),
+      { params: Promise.resolve({ id: 'bad-id' }) },
+    );
+    expect([staffMod.status, staffVendorReply.status]).toEqual([403, 403]);
   });
 });
