@@ -129,9 +129,9 @@ export async function enforceOtpVerifyRateLimits(input: {
 
 /**
  * Multi-layer Email OTP abuse guard:
- * - Per email: 3 / 15m
- * - Per IP: 10 / 15m
- * - Per /24 subnet: 25 / 15m
+ * - Per email: 5 / 15m
+ * - Per IP: 15 / 15m
+ * - Per /24 subnet: 30 / 15m
  * - Global daily cap: 500 / 24h
  */
 export async function enforceEmailOtpSendRateLimits(input: {
@@ -140,12 +140,12 @@ export async function enforceEmailOtpSendRateLimits(input: {
 }): Promise<RateLimitResult> {
   const normalized = input.email.trim().toLowerCase();
   const checks = await Promise.all([
-    checkSlidingLimit({ prefix: 'otp:email:addr', identifier: normalized, requests: 3, window: '15 m' }),
-    checkSlidingLimit({ prefix: 'otp:email:ip', identifier: input.ip, requests: 10, window: '15 m' }),
+    checkSlidingLimit({ prefix: 'otp:email:addr', identifier: normalized, requests: 5, window: '15 m' }),
+    checkSlidingLimit({ prefix: 'otp:email:ip', identifier: input.ip, requests: 15, window: '15 m' }),
     checkSlidingLimit({
       prefix: 'otp:email:subnet',
       identifier: extractSubnet24(input.ip),
-      requests: 25,
+      requests: 30,
       window: '15 m',
     }),
     checkSlidingLimit({ prefix: 'otp:email:global', identifier: 'all', requests: 500, window: '1 d' }),
@@ -157,9 +157,9 @@ export async function enforceEmailOtpSendRateLimits(input: {
 
 /**
  * Brute-force guard on Email OTP verification attempts:
- * - Per email: 5 / 15m
- * - Per IP: 15 / 15m
- * - Per /24 subnet: 40 / 15m
+ * - Per email: 8 / 15m
+ * - Per IP: 20 / 15m
+ * - Per /24 subnet: 50 / 15m
  */
 export async function enforceEmailOtpVerifyRateLimits(input: {
   email: string;
@@ -167,12 +167,12 @@ export async function enforceEmailOtpVerifyRateLimits(input: {
 }): Promise<RateLimitResult> {
   const normalized = input.email.trim().toLowerCase();
   const checks = await Promise.all([
-    checkSlidingLimit({ prefix: 'otp:email:verify:addr', identifier: normalized, requests: 5, window: '15 m' }),
-    checkSlidingLimit({ prefix: 'otp:email:verify:ip', identifier: input.ip, requests: 15, window: '15 m' }),
+    checkSlidingLimit({ prefix: 'otp:email:verify:addr', identifier: normalized, requests: 8, window: '15 m' }),
+    checkSlidingLimit({ prefix: 'otp:email:verify:ip', identifier: input.ip, requests: 20, window: '15 m' }),
     checkSlidingLimit({
       prefix: 'otp:email:verify:subnet',
       identifier: extractSubnet24(input.ip),
-      requests: 40,
+      requests: 50,
       window: '15 m',
     }),
   ]);

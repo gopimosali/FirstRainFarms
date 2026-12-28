@@ -36,10 +36,16 @@ export async function POST(request: Request) {
     request.headers.get('x-real-ip') ??
     'unknown';
 
-  const turnstile = await verifyTurnstileToken({
-    token: parsed.data.turnstile_token,
-    remoteIp: ip,
-  });
+  // Run Turnstile, Redis rate limits, and privileged-account check concurrently to cut OTP latency
+  const [turnstile, rl, isPrivileged] = await Promise.all([
+    verifyTurnstileToken({
+      token: parsed.data.turnstile_token,
+      remoteIp: ip,
+    }),
+    enforceEmailOtpSendRateLimits({ email, ip }),
+    isPrivilegedEmailAccount(email),
+  ]);
+
   if (!turnstile.ok) {
     return NextResponse.json(
       { error: 'Please complete the human verification check.', code: turnstile.error },
@@ -47,20 +53,19 @@ export async function POST(request: Request) {
     );
   }
 
-  const rl = await enforceEmailOtpSendRateLimits({ email, ip });
   if (!rl.allowed) {
     return NextResponse.json(
       {
         error: rl.unavailable
           ? 'OTP rate-limiting service is temporarily unavailable. Please try again later.'
-          : 'Too many code requests. Please wait 15 minutes and try again.',
+          : 'Too many code requests. Please wait a few minutes and try again.',
         code: rl.reason,
       },
       { status: rl.unavailable ? 503 : 429 },
     );
   }
 
-  if (await isPrivilegedEmailAccount(email)) {
+  if (isPrivileged) {
     return NextResponse.json(
       {
         error: 'Team members and village producers must sign in with Google.',
@@ -82,11 +87,18 @@ export async function POST(request: Request) {
     );
     const authRes = await auth.handler(internalReq);
     if (!authRes.ok) {
-      const errBody = await authRes.text().catch(() => 'EMAIL_OTP_SEND_FAILED');
-      return NextResponse.json(
-        { error: errBody || 'Could not send verification email right now. Please try again.' },
-        { status: authRes.status },
-      );
+      const rawErr = await authRes.text().catch(() => '');
+      let message = 'Could not send verification email right now. Please try again.';
+      if (rawErr) {
+        try {
+          const errJson = JSON.parse(rawErr) as { message?: string; error?: string };
+          if (errJson.message) message = errJson.message;
+          else if (errJson.error) message = errJson.error;
+        } catch {
+          message = rawErr;
+        }
+      }
+      return NextResponse.json({ error: message }, { status: authRes.status });
     }
     return NextResponse.json({ ok: true, email });
   } catch (err) {

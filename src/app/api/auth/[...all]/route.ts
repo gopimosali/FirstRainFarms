@@ -103,20 +103,24 @@ export async function POST(request: Request) {
       request.headers.get('x-real-ip') ??
       'unknown';
 
-    const rl = await enforceEmailOtpVerifyRateLimits({ email: parsedEmail, ip });
+    const [rl, isPrivileged] = await Promise.all([
+      enforceEmailOtpVerifyRateLimits({ email: parsedEmail, ip }),
+      isPrivilegedEmailAccount(parsedEmail),
+    ]);
+
     if (!rl.allowed) {
       return NextResponse.json(
         {
           error: rl.unavailable
             ? 'Verification service is temporarily unavailable. Please try again shortly.'
-            : 'Too many OTP verification attempts. Please wait 15 minutes.',
+            : 'Too many OTP verification attempts. Please wait a few minutes.',
           code: rl.reason,
         },
         { status: rl.unavailable ? 503 : 429 },
       );
     }
 
-    if (await isPrivilegedEmailAccount(parsedEmail)) {
+    if (isPrivileged) {
       return NextResponse.json(
         {
           error: 'Team members and village producers must sign in with Google.',

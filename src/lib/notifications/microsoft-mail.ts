@@ -1,9 +1,11 @@
 import crypto from 'node:crypto';
+import { getRedisClient } from '@/lib/security/rate-limit';
 
 const GRAPH_SCOPE = 'https://graph.microsoft.com/.default';
 const GRAPH_BASE_URL = 'https://graph.microsoft.com/v1.0';
 const LOGIN_BASE_URL = 'https://login.microsoftonline.com';
 const TOKEN_REFRESH_BUFFER_MS = 120_000;
+const REDIS_TOKEN_PREFIX = 'frf:msgraph:token:';
 const REQUEST_TIMEOUT_MS = 15_000;
 
 export interface MicrosoftMailConfig {
@@ -143,11 +145,36 @@ export async function getMicrosoftGraphAccessToken(
   }
 
   const cacheKey = getTokenCacheKey({ tenantId, clientId });
+  const redisKey = `${REDIS_TOKEN_PREFIX}${cacheKey}`;
   const now = Date.now();
+  const useSharedCache = !options?.fetchImpl;
+
   if (!options?.forceRefresh) {
     const cached = tokenCache.get(cacheKey);
     if (cached && cached.expiresAtMs > now + TOKEN_REFRESH_BUFFER_MS) {
       return cached.accessToken;
+    }
+
+    // L2 shared Upstash Redis token cache avoids Entra ID OAuth roundtrips on Vercel cold starts
+    if (useSharedCache) {
+      try {
+        const redis = getRedisClient();
+        if (redis) {
+          const remote = await redis.get<CachedToken | string>(redisKey);
+          const parsed =
+            typeof remote === 'string'
+              ? (JSON.parse(remote) as CachedToken)
+              : remote && typeof remote === 'object'
+                ? remote
+                : null;
+          if (parsed?.accessToken && parsed.expiresAtMs > now + TOKEN_REFRESH_BUFFER_MS) {
+            tokenCache.set(cacheKey, parsed);
+            return parsed.accessToken;
+          }
+        }
+      } catch {
+        // Non-fatal: fall through to fresh Entra ID OAuth token fetch
+      }
     }
   }
 
@@ -182,10 +209,23 @@ export async function getMicrosoftGraphAccessToken(
   }
 
   const expiresInSec = typeof data.expires_in === 'number' && data.expires_in > 0 ? data.expires_in : 3600;
-  tokenCache.set(cacheKey, {
+  const entry: CachedToken = {
     accessToken: data.access_token,
     expiresAtMs: now + expiresInSec * 1000,
-  });
+  };
+  tokenCache.set(cacheKey, entry);
+
+  if (useSharedCache) {
+    try {
+      const redis = getRedisClient();
+      const ttlSec = Math.max(60, expiresInSec - 180);
+      if (redis) {
+        await redis.set(redisKey, JSON.stringify(entry), { ex: ttlSec });
+      }
+    } catch {
+      // Non-fatal: L1 memory cache already populated
+    }
+  }
 
   return data.access_token;
 }
@@ -285,7 +325,15 @@ export async function sendMicrosoftGraphMail(
   let res = await dispatch(false);
 
   if (res.status === 401) {
-    tokenCache.delete(getTokenCacheKey(config));
+    const cacheKey = getTokenCacheKey(config);
+    tokenCache.delete(cacheKey);
+    if (!options?.fetchImpl) {
+      try {
+        await getRedisClient()?.del(`${REDIS_TOKEN_PREFIX}${cacheKey}`);
+      } catch {
+        // Ignore cache eviction error
+      }
+    }
     res = await dispatch(true);
   }
 

@@ -106,6 +106,21 @@ function createAuth() {
           },
         },
       },
+      session: {
+        create: {
+          before: async (session) => {
+            const [userRow] = await db
+              .select({ status: schema.users.status })
+              .from(schema.users)
+              .where(eq(schema.users.id, session.userId))
+              .limit(1);
+            if (userRow && userRow.status !== 'ACTIVE') {
+              throw new Error('This account has been closed or suspended.');
+            }
+            return { data: session };
+          },
+        },
+      },
     },
     session: {
       storeSessionInDatabase: true, // Always persist sessions in Supabase public.sessions even with Redis secondaryStorage
@@ -135,6 +150,7 @@ function createAuth() {
         otpLength: 6,
         expiresIn: 1800, // 30-minute OTP TTL
         allowedAttempts: 5,
+        rateLimit: { window: 60, max: 5 },
         storeOTP: 'hashed',
         sendVerificationOTP: async ({ email, otp }) => {
           const cleanEmail = email.trim().toLowerCase();
@@ -217,20 +233,15 @@ export async function isPrivilegedEmailAccount(email: string): Promise<boolean> 
   if (!normalized) return false;
 
   const db = getDb();
-  const [userRow] = await db
-    .select({ id: schema.users.id, vendorId: schema.users.vendorId })
+  const [row] = await db
+    .select({
+      vendorId: schema.users.vendorId,
+      permission: schema.permissionUser.permission,
+    })
     .from(schema.users)
+    .leftJoin(schema.permissionUser, eq(schema.permissionUser.userId, schema.users.id))
     .where(sql`lower(${schema.users.email}) = ${normalized}`)
     .limit(1);
 
-  if (!userRow) return false;
-  if (userRow.vendorId) return true;
-
-  const [permRow] = await db
-    .select({ permission: schema.permissionUser.permission })
-    .from(schema.permissionUser)
-    .where(eq(schema.permissionUser.userId, userRow.id))
-    .limit(1);
-
-  return Boolean(permRow);
+  return Boolean(row && (row.vendorId || row.permission));
 }

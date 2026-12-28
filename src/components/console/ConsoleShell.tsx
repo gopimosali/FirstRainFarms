@@ -34,6 +34,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
+import { LogoutButton } from '@/components/auth/LogoutButton';
 import {
   type ConsoleIconKey,
   type ConsoleNavGroup,
@@ -240,7 +241,7 @@ export function ConsoleShell({
               </div>
             )}
           </div>
-          {!isCompact && (
+          {!isCompact ? (
             <div className="mt-2 flex items-center justify-between px-1 text-[11px] font-medium">
               <Link
                 href="/"
@@ -249,9 +250,16 @@ export function ConsoleShell({
                 Storefront
                 <ExternalLink className="h-3 w-3" />
               </Link>
-              <Link href="/account" className="text-stone-500 hover:text-stone-900">
-                Account
-              </Link>
+              <div className="flex items-center gap-2.5">
+                <Link href="/account/profile" className="text-stone-500 hover:text-stone-900">
+                  Profile
+                </Link>
+                <LogoutButton variant="subtle" label="Log out" redirectTo="/login" />
+              </div>
+            </div>
+          ) : (
+            <div className="mt-1.5 flex justify-center">
+              <LogoutButton variant="icon" label="Log out" redirectTo="/login" />
             </div>
           )}
         </div>

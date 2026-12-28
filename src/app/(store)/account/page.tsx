@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { desc, eq, sql } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
-import { Clock, Package, ShieldCheck, Star, Wallet } from 'lucide-react';
+import { Clock, Package, ShieldCheck, Star, UserCog, Wallet } from 'lucide-react';
+import { LogoutButton } from '@/components/auth/LogoutButton';
 import { VillageHarvestShareCard } from '@/components/store/VillageHarvestShareCard';
 import { getFreshSessionWithPermissions } from '@/lib/auth/guards';
 import { buildOrderShareContext } from '@/lib/brand/harvest-share';
@@ -97,7 +98,7 @@ export default async function AccountPage() {
           </p>
         </div>
 
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {hasAdminAccess && (
             <Link
               href="/admin"
@@ -123,6 +124,14 @@ export default async function AccountPage() {
               Vendor Console
             </Link>
           )}
+          <Link
+            href="/account/profile"
+            className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-frf-forest/25 bg-white px-4 text-xs font-semibold text-frf-forest transition hover:border-frf-terracotta hover:bg-frf-cream/60"
+          >
+            <UserCog className="h-3.5 w-3.5 text-frf-terracotta" />
+            Profile
+          </Link>
+          <LogoutButton variant="pill" label="Log out" redirectTo="/login" />
         </div>
       </div>
 

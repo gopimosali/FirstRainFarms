@@ -5,6 +5,7 @@ import {
   ArrowRight,
   CheckCircle2,
   FileText,
+  Loader2,
   Lock,
   Mail,
   PackageCheck,
@@ -50,6 +51,15 @@ function getSafeNextPath(): string {
     : '/account';
 }
 
+function getAuthQueryNotice(): string {
+  if (typeof window === 'undefined') return '';
+  const notice = new URLSearchParams(window.location.search).get('notice');
+  if (notice === 'account_closed') {
+    return 'Your account has been closed and all active sessions have been signed out.';
+  }
+  return '';
+}
+
 function getAuthQueryError(): string {
   if (typeof window === 'undefined') return '';
   const code = new URLSearchParams(window.location.search).get('error');
@@ -66,6 +76,24 @@ function getAuthQueryError(): string {
 function isValidEmailInput(value: string): boolean {
   const trimmed = value.trim();
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
+}
+
+function formatOtpVerifyError(errData: { code?: string; error?: string; message?: string }): string {
+  const code = (errData.code ?? '').toUpperCase();
+  if (code === 'INVALID_OTP') {
+    return 'That code is incorrect. Please check the latest email and try again.';
+  }
+  if (code === 'OTP_EXPIRED') {
+    return 'This code has expired. Tap "Send a new code" below to get a fresh one.';
+  }
+  if (code === 'TOO_MANY_ATTEMPTS') {
+    return 'Too many incorrect tries on this code. Please request a fresh code below.';
+  }
+  return (
+    errData.error ??
+    errData.message ??
+    'That code is invalid or has expired. Please try again.'
+  );
 }
 
 function GoogleGlyph() {
@@ -100,15 +128,21 @@ export default function LoginPage() {
   const [sentDestination, setSentDestination] = useState('');
   const nextPath = useSyncExternalStore(subscribeNoop, getSafeNextPath, getDefaultNextPath);
   const queryError = useSyncExternalStore(subscribeNoop, getAuthQueryError, getEmptyString);
+  const queryNotice = useSyncExternalStore(subscribeNoop, getAuthQueryNotice, getEmptyString);
   const [resendIn, setResendIn] = useState(0);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [turnstileReady, setTurnstileReady] = useState(false);
+  const [turnstileReady, setTurnstileReady] = useState(
+    () => typeof window !== 'undefined' && Boolean(window.turnstile),
+  );
   const [loading, setLoading] = useState(false);
+  const [redirecting, setRedirecting] = useState(false);
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
   const turnstileWidgetIdRef = useRef<string | null>(null);
+  const lastAutoSubmittedOtpRef = useRef<string | null>(null);
+  const verifyInFlightRef = useRef(false);
 
   useEffect(() => {
     if (resendIn <= 0) return;
@@ -117,6 +151,18 @@ export default function LoginPage() {
     }, 1000);
     return () => window.clearInterval(timer);
   }, [resendIn]);
+
+  // Detect already-loaded Turnstile script on SPA revisits (next/script onLoad only fires once)
+  useEffect(() => {
+    if (!TURNSTILE_SITE_KEY || turnstileReady) return;
+    const interval = window.setInterval(() => {
+      if (window.turnstile) {
+        setTurnstileReady(true);
+        window.clearInterval(interval);
+      }
+    }, 100);
+    return () => window.clearInterval(interval);
+  }, [turnstileReady]);
 
   const isConsoleReturn =
     nextPath.startsWith('/admin') ||
@@ -239,53 +285,77 @@ export default function LoginPage() {
     }
   }
 
-  async function handleVerifyOtp(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    const cleanOtp = otp.trim();
-    if (cleanOtp.length !== 6) {
-      setError(
-        otpChannel === 'email'
-          ? 'Please enter the 6-digit code sent to your email.'
-          : 'Please enter the 6-digit code sent to your phone.',
-      );
-      return;
-    }
-    setLoading(true);
-    try {
-      const endpoint =
-        otpChannel === 'email' ? '/api/auth/sign-in/email-otp' : '/api/auth/phone-number/verify';
-      const payload =
-        otpChannel === 'email'
-          ? { email: sentDestination, otp: cleanOtp }
-          : { phoneNumber: sentDestination, code: cleanOtp };
-
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (!res.ok) {
-        const errData = (await res.json().catch(() => ({}))) as {
-          error?: string;
-          message?: string;
-        };
+  const submitVerifyOtp = useCallback(
+    async (rawCode: string) => {
+      if (verifyInFlightRef.current) return;
+      const cleanOtp = rawCode.trim();
+      if (cleanOtp.length !== 6) {
         setError(
-          errData.error ??
-            errData.message ??
-            'That code is invalid or has expired. Please try again.',
+          otpChannel === 'email'
+            ? 'Please enter the 6-digit code sent to your email.'
+            : 'Please enter the 6-digit code sent to your phone.',
         );
         return;
       }
-      // Full browser navigation ensures the fresh HttpOnly session cookie is applied
-      // immediately across Server Components and header chrome with zero stale RSC redirect race.
-      window.location.assign(getSafeNextPath());
-    } catch {
-      setError('Network error verifying your code. Please try again.');
-    } finally {
-      setLoading(false);
+      verifyInFlightRef.current = true;
+      setError(null);
+      setLoading(true);
+      let navigating = false;
+      try {
+        const endpoint =
+          otpChannel === 'email' ? '/api/auth/sign-in/email-otp' : '/api/auth/phone-number/verify';
+        const payload =
+          otpChannel === 'email'
+            ? { email: sentDestination, otp: cleanOtp }
+            : { phoneNumber: sentDestination, code: cleanOtp };
+
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) {
+          const errData = (await res.json().catch(() => ({}))) as {
+            code?: string;
+            error?: string;
+            message?: string;
+          };
+          setError(formatOtpVerifyError(errData));
+          return;
+        }
+        // Keep loading/redirecting locked so the form never flickers back to "enter code / resend"
+        // while the browser navigates to the signed-in destination.
+        navigating = true;
+        setRedirecting(true);
+        window.location.replace(getSafeNextPath());
+      } catch {
+        setError('Network error verifying your code. Please try again.');
+      } finally {
+        if (!navigating) {
+          verifyInFlightRef.current = false;
+          setLoading(false);
+        }
+      }
+    },
+    [otpChannel, sentDestination],
+  );
+
+  // Auto-submit once when 6 clean digits are entered or pasted
+  useEffect(() => {
+    if (step !== 'otp' || loading || redirecting) return;
+    if (otp.length === 6 && lastAutoSubmittedOtpRef.current !== otp) {
+      lastAutoSubmittedOtpRef.current = otp;
+      void submitVerifyOtp(otp);
+    } else if (otp.length < 6) {
+      lastAutoSubmittedOtpRef.current = null;
     }
+  }, [step, otp, loading, redirecting, submitVerifyOtp]);
+
+  async function handleVerifyOtp(e: React.FormEvent) {
+    e.preventDefault();
+    lastAutoSubmittedOtpRef.current = otp;
+    await submitVerifyOtp(otp);
   }
 
   async function handleGoogleSignIn() {
@@ -448,6 +518,15 @@ export default function LoginPage() {
               </div>
             )}
 
+            {queryNotice && !error && !queryError && (
+              <div
+                role="status"
+                className="mt-4 rounded-xl border border-frf-forest/20 bg-frf-cream/80 px-4 py-3 text-xs font-medium text-frf-forest"
+              >
+                {queryNotice}
+              </div>
+            )}
+
             {(error || queryError) && (
               <div
                 role="alert"
@@ -567,8 +646,15 @@ export default function LoginPage() {
                 )}
 
                 {TURNSTILE_SITE_KEY && (
-                  <div className="flex min-h-[65px] items-center justify-center">
+                  <div className="flex min-h-[65px] flex-col items-center justify-center gap-1">
                     <div ref={turnstileContainerRef} />
+                    {!turnstileToken && (
+                      <p className="text-[11px] text-stone-400">
+                        {turnstileReady
+                          ? 'Completing quick security check…'
+                          : 'Loading security check…'}
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -600,6 +686,7 @@ export default function LoginPage() {
                     id="login-otp"
                     required
                     autoFocus
+                    disabled={loading || redirecting}
                     type="text"
                     inputMode="numeric"
                     autoComplete="one-time-code"
@@ -613,49 +700,63 @@ export default function LoginPage() {
                       }
                     }}
                     placeholder="• • • • • •"
-                    className="h-13 w-full rounded-xl border border-stone-300 bg-white px-4 text-center font-mono text-xl font-bold tracking-[0.45em] text-stone-900 placeholder:tracking-[0.25em] placeholder:text-stone-300 focus:border-frf-terracotta focus:outline-none focus:ring-2 focus:ring-frf-terracotta/15"
+                    className="h-13 w-full rounded-xl border border-stone-300 bg-white px-4 text-center font-mono text-xl font-bold tracking-[0.45em] text-stone-900 placeholder:tracking-[0.25em] placeholder:text-stone-300 focus:border-frf-terracotta focus:outline-none focus:ring-2 focus:ring-frf-terracotta/15 disabled:bg-stone-50 disabled:text-stone-500"
                   />
                 </div>
 
                 <button
                   type="submit"
-                  disabled={loading || otp.length !== 6}
-                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-frf-forest px-5 text-sm font-semibold text-white shadow-xs transition hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:opacity-50"
+                  disabled={loading || redirecting || otp.length !== 6}
+                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-frf-forest px-5 text-sm font-semibold text-white shadow-xs transition hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:opacity-75"
                 >
-                  <Lock className="h-4 w-4" />
-                  <span>{loading ? 'Signing in…' : 'Verify & Sign In'}</span>
+                  {loading || redirecting ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Lock className="h-4 w-4" />
+                  )}
+                  <span>
+                    {redirecting
+                      ? 'Verified! Opening your account…'
+                      : loading
+                        ? 'Verifying code…'
+                        : 'Verify & Sign In'}
+                  </span>
                 </button>
 
-                <div className="flex items-center justify-between pt-1 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setStep('input');
-                      setOtp('');
-                      setError(null);
-                      setTurnstileToken(null);
-                    }}
-                    className="inline-flex min-h-10 items-center gap-1 font-semibold text-stone-600 hover:text-stone-900"
-                  >
-                    <ArrowLeft className="h-3.5 w-3.5" />
-                    {otpChannel === 'email' ? 'Change email' : 'Change number'}
-                  </button>
-
-                  {resendIn > 0 ? (
-                    <span className="text-stone-400">Resend in {resendIn}s</span>
-                  ) : (
+                {!redirecting && (
+                  <div className="flex items-center justify-between pt-1 text-xs">
                     <button
                       type="button"
+                      disabled={loading}
                       onClick={() => {
                         setStep('input');
+                        setOtp('');
+                        setError(null);
                         setTurnstileToken(null);
                       }}
-                      className="min-h-10 font-semibold text-frf-terracotta hover:underline"
+                      className="inline-flex min-h-10 items-center gap-1 font-semibold text-stone-600 hover:text-stone-900 disabled:opacity-50"
                     >
-                      Send a new code
+                      <ArrowLeft className="h-3.5 w-3.5" />
+                      {otpChannel === 'email' ? 'Change email' : 'Change number'}
                     </button>
-                  )}
-                </div>
+
+                    {resendIn > 0 ? (
+                      <span className="text-stone-400">Resend in {resendIn}s</span>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={loading}
+                        onClick={() => {
+                          setStep('input');
+                          setTurnstileToken(null);
+                        }}
+                        className="min-h-10 font-semibold text-frf-terracotta hover:underline disabled:opacity-50"
+                      >
+                        Send a new code
+                      </button>
+                    )}
+                  </div>
+                )}
               </form>
             )}
 

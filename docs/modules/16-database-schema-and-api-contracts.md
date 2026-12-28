@@ -28,6 +28,8 @@ Every table below has a complete PostgreSQL DDL across registered Drizzle migrat
 | `POST /api/auth/otp/send` | Turnstile + Fail-Closed Redis | Guarded `+91` WhatsApp/SMS OTP sender |
 | `POST /api/auth/otp/email/send` | Turnstile + Fail-Closed Redis | Guarded Email OTP sender via Microsoft Graph / Resend (blocks Staff/Vendor accounts — Google OAuth mandatory) |
 | `POST /api/auth/step-up` | Authenticated Google Re-auth | Stamps `sessions.step_up_verified_at` for high-risk refunds, payouts & staff permission changes |
+| `GET/PATCH /api/account/profile` | Authenticated Active User + Rate Limit | Reads and updates the signed-in user's own name, phone (normalized E.164, unique, preserves contact invariant), and marketing opt-in |
+| `POST /api/account/close` | Authenticated Customer + Rate Limit | Soft-closes customer account (`status = 'SUSPENDED'`, revokes all sessions, logs `ACCOUNT_CLOSED` in `audit_logs`, clears cookies); blocks Staff/Vendor (`403`) and in-flight paid orders (`409`) |
 | `POST /api/invitations/accept` | Verified Google OAuth | Atomically claims an open invitation (`accepted_at IS NULL`) and grants template permissions |
 | `GET/PUT/DELETE /api/cart` | Signed Rotating `HttpOnly` Cookie | Server-side cart backed by `public.carts` with live stock caps and DB upsell resolution |
 | `GET /api/products/[productId]/reviews` | Public (+ optional session) | Returns published verified reviews, star histogram, average rating, and authenticated buyer's delivered-purchase eligibility |
