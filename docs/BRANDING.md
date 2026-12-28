@@ -67,7 +67,17 @@ Web-optimized assets live in `public/brand/logos/` (both `.webp` for storefront 
    - **Use on:** Dark navigation bars and dark website footers.
 4. **Circular Icon Mark (`/brand/logos/logo-circular-icon.webp` · `.png`)**
    - Minimal rain cloud with three raindrops over sweeping farmland curves and sage sprouts inside a textured cream circle.
-   - **Use on:** Social media profile pictures, circular badges, QR batch traceability header seals.
+   - **Use on:** Social media profile pictures, circular badges, QR batch traceability header seals, and compact square image watermarks.
+
+### Product Image Watermark Standard (Mandatory on Every Product Photo)
+
+Every product photograph (both the **Main Hero** and all **4 Timeline Stage** images) MUST carry an official **First Rain Farms** logo watermark before upload to Cloudflare R2:
+
+- **Source Asset (Never AI-Rendered):** Always composite the real brand asset from `public/brand/logos/` programmatically (e.g., with `sharp`) during WebP optimization—never ask an AI image generator to draw text or logos.
+- **Recommended Watermark Lockup:** `public/brand/logos/logo-horizontal-light.webp` resized to `196 px` wide inside a soft translucent cream pill (`rgba(244, 238, 225, 0.82)`, `10 px` vertical / `14 px` horizontal padding, `999 px` or `12 px` rounded corners) so the Deep Forest `#1E3F32` wordmark and rain-cloud emblem stay legible over both dark teakwood and bright village daylight.
+- **Compact Seal Option:** `public/brand/logos/logo-circular-icon.webp` (`84×84 px` at `85%` opacity) when an icon-only corner seal is preferred.
+- **Placement & Clearance:** Bottom-right corner with `24 px` inset on `1200×900` (4:3) product photos; never cover the center subject or overlap product labels/jars.
+- **Size Budget:** Composite the watermark **before** final WebP compression so the finished watermarked file still stays **`<= 148 KB`** (`< 150 KB` 4G mobile budget).
 
 ---
 

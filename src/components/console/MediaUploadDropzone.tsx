@@ -32,6 +32,7 @@ export function MediaUploadDropzone({
             purpose: 'product_photo',
             content_type: file.type || 'image/webp',
             content_length: file.size,
+            original_filename: file.name,
           }),
         });
         const presign = (await presignRes.json().catch(() => ({}))) as {

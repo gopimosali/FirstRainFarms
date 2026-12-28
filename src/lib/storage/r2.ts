@@ -33,6 +33,114 @@ const MIME_TO_EXT: Record<string, string> = {
   'application/pdf': 'pdf',
 };
 
+const SAFE_RELATIVE_KEY_RE =
+  /^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
+
+/**
+ * Sanitizes a user/editor-supplied label (product slug, asset action, or filename stem)
+ * into a URL-safe lowercase hyphenated segment for R2 keys.
+ */
+export function sanitizeR2KeySegment(raw: string | undefined | null, maxLen = 48): string {
+  if (!raw) return '';
+  return raw
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, maxLen)
+    .replace(/-+$/g, '');
+}
+
+function stripFilenameExtension(filename: string | undefined | null): string {
+  if (!filename) return '';
+  const base = filename.split(/[\\/]/).pop() ?? filename;
+  return base.replace(/\.[^.]+$/, '');
+}
+
+/**
+ * Builds a collision-resistant quarantine object key.
+ * - For catalog/editorial uploads (`product_photo`, `lab_report`), preserves product slug
+ *   and action (e.g. `hero-1`, `photo-2`, `timeline-1`) or sanitized filename stem plus a
+ *   short 8-char random hex suffix so CDN/media filenames remain readable and SEO-friendly.
+ * - For customer/KYC private uploads (`review_photo`, `claim_photo`, `vendor_kyc`), ALWAYS
+ *   uses a random UUID so personal filenames never leak into storage keys or URLs.
+ */
+export function buildQuarantineObjectKey(input: {
+  purpose: UploadPurpose;
+  extension: string;
+  productSlug?: string;
+  assetAction?: string;
+  originalFilename?: string;
+  randomSuffix?: string;
+}): string {
+  if (input.purpose !== 'product_photo' && input.purpose !== 'lab_report') {
+    return `quarantine/${input.purpose}/${crypto.randomUUID()}.${input.extension}`;
+  }
+
+  const suffix =
+    sanitizeR2KeySegment(input.randomSuffix, 16) || crypto.randomBytes(4).toString('hex');
+  const safeSlug = sanitizeR2KeySegment(input.productSlug, 48);
+  const safeAction = sanitizeR2KeySegment(input.assetAction, 32);
+  const safeOriginal = sanitizeR2KeySegment(stripFilenameExtension(input.originalFilename), 60);
+
+  if (safeSlug) {
+    const actionPart =
+      safeAction ||
+      (safeOriginal && safeOriginal !== safeSlug ? safeOriginal.slice(0, 32).replace(/-+$/g, '') : 'photo');
+    return `quarantine/${input.purpose}/${safeSlug}/${safeSlug}-${actionPart}-${suffix}.${input.extension}`;
+  }
+
+  if (safeOriginal || safeAction) {
+    const stem = [safeOriginal, safeAction]
+      .filter(Boolean)
+      .join('-')
+      .slice(0, 64)
+      .replace(/-+$/g, '');
+    if (stem) {
+      return `quarantine/${input.purpose}/${stem}-${suffix}.${input.extension}`;
+    }
+  }
+
+  return `quarantine/${input.purpose}/${crypto.randomUUID()}.${input.extension}`;
+}
+
+/**
+ * Derives the public CDN key from a verified quarantine key, preserving descriptive
+ * `product_slug/product-slug-action-<hex>` naming while always using the magic-byte-verified
+ * file extension.
+ */
+export function buildPublicObjectKeyFromQuarantine(input: {
+  quarantineKey: string;
+  purpose: 'product_photo' | 'review_photo' | 'lab_report';
+  extension: string;
+}): string {
+  const publicPrefix =
+    input.purpose === 'product_photo'
+      ? 'products'
+      : input.purpose === 'review_photo'
+        ? 'reviews'
+        : input.purpose;
+
+  if (input.purpose === 'review_photo') {
+    return `${publicPrefix}/${crypto.randomUUID()}.${input.extension}`;
+  }
+
+  const expectedPrefix = `quarantine/${input.purpose}/`;
+  if (input.quarantineKey.startsWith(expectedPrefix)) {
+    const relative = input.quarantineKey.slice(expectedPrefix.length);
+    const relativeWithoutExt = relative.replace(/\.[a-z0-9]+$/i, '');
+    if (
+      relativeWithoutExt.length > 0 &&
+      relativeWithoutExt.length <= 160 &&
+      SAFE_RELATIVE_KEY_RE.test(relativeWithoutExt)
+    ) {
+      return `${publicPrefix}/${relativeWithoutExt}.${input.extension}`;
+    }
+  }
+
+  return `${publicPrefix}/${crypto.randomUUID()}.${input.extension}`;
+}
+
 let cachedR2: S3Client | undefined;
 
 function getR2Client(): S3Client {
@@ -144,12 +252,21 @@ export async function createQuarantinePresignedUploadUrl(input: {
   purpose: UploadPurpose;
   contentType: string;
   contentLength: number;
+  productSlug?: string;
+  assetAction?: string;
+  originalFilename?: string;
 }): Promise<{ uploadUrl: string; quarantineKey: string }> {
   const { extension } = validateUploadRequest(input);
   const privateBucket = process.env.R2_PRIVATE_BUCKET;
   if (!privateBucket) throw new Error('R2_PRIVATE_BUCKET is not configured');
 
-  const quarantineKey = `quarantine/${input.purpose}/${crypto.randomUUID()}.${extension}`;
+  const quarantineKey = buildQuarantineObjectKey({
+    purpose: input.purpose,
+    extension,
+    productSlug: input.productSlug,
+    assetAction: input.assetAction,
+    originalFilename: input.originalFilename,
+  });
   const command = new PutObjectCommand({
     Bucket: privateBucket,
     Key: quarantineKey,
@@ -186,13 +303,11 @@ export async function promoteQuarantineObjectToPublic(input: {
 
   const sha256Hex = crypto.createHash('sha256').update(bytes).digest('hex');
   const ext = MIME_TO_EXT[input.expectedMime.toLowerCase()] ?? 'bin';
-  const publicPrefix =
-    input.purpose === 'product_photo'
-      ? 'products'
-      : input.purpose === 'review_photo'
-        ? 'reviews'
-        : input.purpose;
-  const publicKey = `${publicPrefix}/${crypto.randomUUID()}.${ext}`;
+  const publicKey = buildPublicObjectKeyFromQuarantine({
+    quarantineKey: input.quarantineKey,
+    purpose: input.purpose,
+    extension: ext,
+  });
 
   await r2.send(
     new CopyObjectCommand({

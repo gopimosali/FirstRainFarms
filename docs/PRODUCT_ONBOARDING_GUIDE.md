@@ -195,12 +195,13 @@ If the producer will upload their own products/photos or pack orders:
 
 ## Step 5: Prepare & Upload Product Photos
 
-Before creating products, prepare clean product photos and upload them once in **Admin → Photos & Media** (`/admin/media`) — or upload directly inside the Product Editor:
+Before creating products, prepare a cohesive **4–5 photo documentary set** per product (1 **Main Hero** + 4 **Timeline Stage** photos for *"From First Rain to Life"*) and upload them inside the Product Editor (or in **Admin → Photos & Media** `/admin/media`):
 
-- **Recommended Format:** `WebP` (or `JPG`/`PNG`), `< 150 KB` per photo for fast 4G Indian mobile loading.
-- **Recommended Aspect Ratio:** `4:5` portrait or `1:1` square, natural warm daylight, legible **First Rain Farms** front label.
+- **Recommended Format & Size:** `1200×900` (`4:3` landscape) `WebP`, **`< 150 KB`** per photo for fast 4G Indian mobile loading.
+- **Mandatory First Rain Farms Watermark:** Composite the official **First Rain Farms** logo (`public/brand/logos/logo-horizontal-light.webp` on a subtle translucent cream pill, or `public/brand/logos/logo-circular-icon.webp`) in the **bottom-right corner** (`24 px` inset) on every product image during optimization—never rely on AI-drawn text/logos. See [docs/BRANDING.md](BRANDING.md#product-image-watermark-standard-mandatory-on-every-product-photo) for exact placement and opacity rules.
+- **Descriptive R2 Filenames (No UUIDs):** Uploads from the Product Editor automatically keep the product slug and role/count (`products/<slug>/<slug>-hero-1-<hex>.webp`, `<slug>-photo-2-<hex>.webp`, `<slug>-timeline-1-<hex>.webp`..`timeline-4-<hex>.webp`).
 - **No SVGs:** SVG uploads are intentionally blocked for security.
-- **Alt Text:** Add plain-English descriptions in `/admin/media` (e.g., *"500ml glass jar of golden A2 bilona cow ghee on a wooden veranda table"*) for SEO and accessibility.
+- **Alt Text:** Add plain-English descriptions in `/admin/media` (e.g., *"500ml glass jar of cultured village cow ghee on a wooden veranda table"*) for SEO and accessibility, avoiding unverified claims (*organic*, *A2*, *chemical-free*).
 
 ---
 

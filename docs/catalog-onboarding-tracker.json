@@ -1,0 +1,1663 @@
+{
+  "schema_version": "1.0",
+  "updated_at": "2026-12-27T20:07:00-05:00",
+  "storefront_url": "https://firstrainfarms.com",
+  "default_vendor": {
+    "id": "b777ed3a-cbc7-4c14-a93b-13ce372f3129",
+    "name": "Ambaripet Village Farms",
+    "village": "Ambaripet",
+    "state": "Telangana",
+    "pickup_pincode": "505455",
+    "status": "ACTIVE"
+  },
+  "summary": {
+    "total_products_in_admin": 29,
+    "approved_live": 29,
+    "drafts": 0,
+    "photos_uploaded_complete": 2,
+    "photos_generated_ready_to_upload": 19,
+    "photos_still_needed": 8,
+    "image_mode_preference": "5_images_per_product_with_timeline",
+    "image_quota_note": "User requested full 4-5 image sets per product (1 Hero + 4 Timeline Stages) and descriptive R2 filenames (<product-slug>-hero-1-<hex>.webp, <product-slug>-timeline-1-<hex>.webp). Nano Banana quota hit HTTP 429 RESOURCE_EXHAUSTED at 19:51 local (resets ~00:48 local on 2026-12-28, ~4h42m remaining). 108 individual photos remain across 25 products (17 need 4 timeline photos; 8 need all 5).",
+    "planned_next_wave_products": 16,
+    "full_sets_complete_or_ready": 4,
+    "partial_hero_only_ready": 17,
+    "no_photos_yet": 8,
+    "remaining_individual_photos_to_generate": 108
+  },
+  "global_next_steps": [
+    "Upload the 19 ready product photo sets from ~/Downloads/turmeric-powder/, ~/Downloads/red-chilli-powder/, ~/Downloads/coriander-seeds/, and ~/Downloads/product-heroes/ (06 through 20, plus 22) in Admin Console.",
+    "Generate the final 8 natural hero WebP photos (#21 Raw Village Farm Honey, #23 Sunnunda, #24 Mamidi Tandra, #25 Raw Pickle Mangoes, #26 Himayat Mangoes, #27 New-Harvest Seedless Tamarind, #28 Fresh Village Curry Leaves, #29 Shade-Dried Curry Leaf Powder) once Nano Banana quota resets (~4h56m from 19:51 local).",
+    "Update multi-variant net/gross weights for larger packs (500 g, 1 kg, 5 kg, 10 kg) if shipping via weight-based courier slabs.",
+    "Verify HSN codes and GST rates with your CA and review authenticity across all 29 live products (mark any unready ones back to DRAFT if needed).",
+    "Confirm actual village producer/vendor for dairy (Cow Ghee), cold-pressed oils, raw honey, and sugarcane jaggery; onboard partner village vendors at /admin/vendors/create if sourced outside Ambaripet Village Farms.",
+    "Confirm real market selling prices, MRPs, and real opening harvest stock/batch dates (or switch fresh perishables to Made-to-Order harvest windows)."
+  ],
+  "products_in_admin": [
+    {
+      "index": 1,
+      "id": "5afa16f6-718a-41ae-838e-55b737eff3af",
+      "title": "Drumsticks",
+      "slug": "drumsticks",
+      "category": "Fresh Farm Produce › Drumsticks",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "MADE_TO_ORDER",
+      "shipping_profile": "Local Fresh Harvest Delivery",
+      "packaging": "POUCH",
+      "hsn": "0709",
+      "gst_pct": 0,
+      "shelf_life_days": 7,
+      "min_domestic_buffer_days": 15,
+      "variants": [
+        {
+          "label": "250g",
+          "sku": "FRF-AMBA-DRUMST-250G",
+          "sale_inr": 30,
+          "mrp_inr": 50
+        },
+        {
+          "label": "500",
+          "sku": "FRF-AMBA-DRUMST-500G",
+          "sale_inr": 55,
+          "mrp_inr": 100
+        },
+        {
+          "label": "1kg",
+          "sku": "FRF-AMBA-DRUMST-1KG",
+          "sale_inr": 110,
+          "mrp_inr": 200
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/5afa16f6-718a-41ae-838e-55b737eff3af",
+      "timeline_story_saved": true,
+      "images_status": "UPLOADED",
+      "images_count": 4,
+      "missing_parts": [
+        "Optional polish: rename variant label '500' to '500g' and lower Min Domestic Buffer from 15d to 2d (only relevant if ever switched off Made-to-Order).",
+        "Open a fresh Made-to-Order harvest window capacity whenever taking live orders."
+      ],
+      "target_images_count": 4,
+      "remaining_images_to_generate": 0
+    },
+    {
+      "index": 2,
+      "id": "813a6f57-e1da-49fc-8708-148364d2af07",
+      "title": "Banganapalle Mangoes",
+      "slug": "banganapalle-mangoes",
+      "category": "Fresh Farm Produce › Mangoes",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "SEASONAL",
+      "seasonal_window": {
+        "season_label": "Summer Harvest · Apr – Jun",
+        "season_starts_on": "2027-04-01",
+        "season_ends_on": "2027-06-30"
+      },
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Local Fresh Harvest Delivery",
+      "packaging": "BOX",
+      "hsn": "0804",
+      "gst_pct": 0,
+      "shelf_life_days": 10,
+      "min_domestic_buffer_days": 2,
+      "variants": [
+        {
+          "label": "3 kg Box",
+          "sku": "FRF-AMBA-BANGAN-3KG",
+          "sale_inr": 450,
+          "mrp_inr": 540
+        },
+        {
+          "label": "5 kg Box",
+          "sku": "FRF-AMBA-BANGAN-5KG",
+          "sale_inr": 720,
+          "mrp_inr": 880
+        },
+        {
+          "label": "10 kg Box",
+          "sku": "FRF-AMBA-BANGAN-10KG",
+          "sale_inr": 1390,
+          "mrp_inr": 1700
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/813a6f57-e1da-49fc-8708-148364d2af07",
+      "timeline_story_saved": true,
+      "images_status": "UPLOADED",
+      "images_count": 5,
+      "local_images_dir": "/home/gopimosali/Downloads/",
+      "missing_parts": [
+        "Update placeholder prices before Apr 2027 season opens.",
+        "Log real Apr 2027 harvest batches (or switch to Made-to-Order) when orchard picking starts.",
+        "Adjust 5 kg / 10 kg variant weights if needed for weight-based courier rates."
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 0
+    },
+    {
+      "index": 3,
+      "id": "e875012f-0fe2-4aac-bbf9-1c0e3b46f202",
+      "title": "Turmeric Powder",
+      "slug": "turmeric-powder",
+      "category": "Spices, Masalas & Podis",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Pan-India Dry Staples",
+      "packaging": "POUCH",
+      "hsn": "0910",
+      "gst_pct": 5,
+      "shelf_life_days": 365,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "250 g Pouch",
+          "sku": "FRF-AMBA-TURMER-250G",
+          "sale_inr": 125,
+          "mrp_inr": 155
+        },
+        {
+          "label": "500 g Pouch",
+          "sku": "FRF-AMBA-TURMER-500G",
+          "sale_inr": 235,
+          "mrp_inr": 290
+        },
+        {
+          "label": "1 kg Pouch",
+          "sku": "FRF-AMBA-TURMER-1KG",
+          "sale_inr": 440,
+          "mrp_inr": 550
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/e875012f-0fe2-4aac-bbf9-1c0e3b46f202",
+      "timeline_story_saved": true,
+      "images_status": "GENERATED_IN_DOWNLOADS",
+      "images_count": 0,
+      "local_images_dir": "/home/gopimosali/Downloads/turmeric-powder",
+      "local_image_files": [
+        "1-turmeric-powder-hero.webp",
+        "2-turmeric-powder-sun-drying.webp",
+        "3-turmeric-powder-milled-fresh.webp",
+        "4-turmeric-powder-kraft-pouch.webp",
+        "5-turmeric-powder-farm-stage1.webp"
+      ],
+      "missing_parts": [
+        "Upload 5 ready WebP photos from ~/Downloads/turmeric-powder/ and assign Stages 01-04.",
+        "Confirm final rates, 500 g / 1 kg shipping weights, real stock count, and publish."
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 0
+    },
+    {
+      "index": 4,
+      "id": "a3269501-fd53-4d31-9b23-e5fba3da0176",
+      "title": "Red Chilli Powder",
+      "slug": "red-chilli-powder",
+      "category": "Spices, Masalas & Podis",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Pan-India Dry Staples",
+      "packaging": "POUCH",
+      "hsn": "0904",
+      "gst_pct": 5,
+      "shelf_life_days": 365,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "250 g Pouch",
+          "sku": "FRF-AMBA-REDCHI-250G",
+          "sale_inr": 145,
+          "mrp_inr": 180
+        },
+        {
+          "label": "500 g Pouch",
+          "sku": "FRF-AMBA-REDCHI-500G",
+          "sale_inr": 275,
+          "mrp_inr": 340
+        },
+        {
+          "label": "1 kg Pouch",
+          "sku": "FRF-AMBA-REDCHI-1KG",
+          "sale_inr": 520,
+          "mrp_inr": 650
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/a3269501-fd53-4d31-9b23-e5fba3da0176",
+      "timeline_story_saved": true,
+      "images_status": "GENERATED_IN_DOWNLOADS",
+      "images_count": 0,
+      "local_images_dir": "/home/gopimosali/Downloads/red-chilli-powder",
+      "local_image_files": [
+        "1-red-chilli-powder-hero.webp",
+        "2-red-chilli-powder-sun-drying.webp",
+        "3-red-chilli-powder-milled-fresh.webp",
+        "4-red-chilli-powder-kraft-pouch.webp",
+        "5-red-chilli-powder-farm-stage1.webp"
+      ],
+      "missing_parts": [
+        "Upload 5 ready WebP photos from ~/Downloads/red-chilli-powder/ and assign Stages 01-04.",
+        "Confirm final rates, 500 g / 1 kg shipping weights, real stock count, and publish."
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 0
+    },
+    {
+      "index": 5,
+      "id": "89eddd5a-59e2-46f9-9615-e2d525950cb0",
+      "title": "Coriander Seeds",
+      "slug": "coriander-seeds",
+      "category": "Spices, Masalas & Podis",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Pan-India Dry Staples",
+      "packaging": "POUCH",
+      "hsn": "0909",
+      "gst_pct": 5,
+      "shelf_life_days": 365,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "250 g Pouch",
+          "sku": "FRF-AMBA-CORIAN-250G",
+          "sale_inr": 110,
+          "mrp_inr": 140
+        },
+        {
+          "label": "500 g Pouch",
+          "sku": "FRF-AMBA-CORIAN-500G",
+          "sale_inr": 205,
+          "mrp_inr": 260
+        },
+        {
+          "label": "1 kg Pouch",
+          "sku": "FRF-AMBA-CORIAN-1KG",
+          "sale_inr": 390,
+          "mrp_inr": 490
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/89eddd5a-59e2-46f9-9615-e2d525950cb0",
+      "timeline_story_saved": true,
+      "images_status": "PARTIAL_IN_DOWNLOADS",
+      "images_count": 0,
+      "local_images_dir": "/home/gopimosali/Downloads/coriander-seeds",
+      "local_image_files": [
+        "1-coriander-seeds-hero.webp"
+      ],
+      "missing_parts": [
+        "Hero photo ready (1-coriander-seeds-hero.webp); generate remaining 4 timeline stage WebPs (Stage 01 Farm, Stage 02 Craft/Drying, Stage 03 Batch/Milling, Stage 04 Village Pack) so all 5 images power both gallery and timeline.",
+        "Assign timeline stage photos 01-04, confirm rates/weights/stock, and publish."
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 4
+    },
+    {
+      "index": 6,
+      "id": "1c53f44c-1aa0-400b-a854-b6112554761e",
+      "title": "Tomato Powder",
+      "slug": "tomato-powder",
+      "category": "Spices, Masalas & Podis",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Pan-India Dry Staples",
+      "packaging": "POUCH",
+      "hsn": "0712",
+      "gst_pct": 5,
+      "shelf_life_days": 180,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "100 g Pouch",
+          "sku": "FRF-AMBA-TOMATO-100G",
+          "sale_inr": 149,
+          "mrp_inr": 185
+        },
+        {
+          "label": "250 g Pouch",
+          "sku": "FRF-AMBA-TOMATO-250G",
+          "sale_inr": 329,
+          "mrp_inr": 410
+        },
+        {
+          "label": "500 g Pouch",
+          "sku": "FRF-AMBA-TOMATO-500G",
+          "sale_inr": 599,
+          "mrp_inr": 750
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/1c53f44c-1aa0-400b-a854-b6112554761e",
+      "timeline_story_saved": true,
+      "images_status": "HERO_IN_DOWNLOADS",
+      "images_count": 0,
+      "local_images_dir": "/home/gopimosali/Downloads/product-heroes",
+      "local_image_files": [
+        "06-tomato-powder.webp"
+      ],
+      "missing_parts": [
+        "Hero photo ready (06-tomato-powder.webp); generate remaining 4 timeline stage WebPs (Stage 01 Farm, Stage 02 Craft/Drying, Stage 03 Batch/Milling, Stage 04 Village Pack) so all 5 images power both gallery and timeline.",
+        "Verify HSN 0712 & 5% GST with CA, confirm rates/weights/stock, and publish."
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 4
+    },
+    {
+      "index": 7,
+      "id": "6425bfa0-61d0-4d07-8f6c-df54daad62b6",
+      "title": "Moringa (Drumstick) Leaf Powder",
+      "slug": "moringa-drumstick-leaf-powder",
+      "category": "Herbal, Leaf & Plant Powders",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Pan-India Dry Staples",
+      "packaging": "POUCH",
+      "hsn": "1211",
+      "gst_pct": 5,
+      "shelf_life_days": 270,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "100 g Pouch",
+          "sku": "FRF-AMBA-MORING-100G",
+          "sale_inr": 149,
+          "mrp_inr": 185
+        },
+        {
+          "label": "250 g Pouch",
+          "sku": "FRF-AMBA-MORING-250G",
+          "sale_inr": 329,
+          "mrp_inr": 410
+        },
+        {
+          "label": "500 g Pouch",
+          "sku": "FRF-AMBA-MORING-500G",
+          "sale_inr": 599,
+          "mrp_inr": 750
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/6425bfa0-61d0-4d07-8f6c-df54daad62b6",
+      "timeline_story_saved": true,
+      "images_status": "HERO_IN_DOWNLOADS",
+      "images_count": 0,
+      "local_images_dir": "/home/gopimosali/Downloads/product-heroes",
+      "local_image_files": [
+        "07-moringa-leaf-powder.webp"
+      ],
+      "missing_parts": [
+        "Hero photo ready (07-moringa-leaf-powder.webp); generate remaining 4 timeline stage WebPs (Stage 01 Farm, Stage 02 Craft/Drying, Stage 03 Batch/Milling, Stage 04 Village Pack) so all 5 images power both gallery and timeline.",
+        "Confirm rates/weights/stock, and publish."
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 4
+    },
+    {
+      "index": 8,
+      "id": "3c8429b7-3621-4b4e-8cbd-cb14d9e94b5d",
+      "title": "Avakaya Mango Pickle",
+      "slug": "avakaya-mango-pickle",
+      "category": "Traditional Pickles & Chutneys",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Glass Jar Eco-Safe (Hub Consolidated)",
+      "packaging": "GLASS_JAR",
+      "hsn": "2001",
+      "gst_pct": 12,
+      "shelf_life_days": 365,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "250 g Glass Jar",
+          "sku": "FRF-AMBA-AVAKAY-250G",
+          "sale_inr": 229,
+          "mrp_inr": 280
+        },
+        {
+          "label": "500 g Glass Jar",
+          "sku": "FRF-AMBA-AVAKAY-500G",
+          "sale_inr": 429,
+          "mrp_inr": 530
+        },
+        {
+          "label": "1 kg Glass Jar",
+          "sku": "FRF-AMBA-AVAKAY-1KG",
+          "sale_inr": 799,
+          "mrp_inr": 990
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/3c8429b7-3621-4b4e-8cbd-cb14d9e94b5d",
+      "timeline_story_saved": true,
+      "images_status": "HERO_IN_DOWNLOADS",
+      "images_count": 0,
+      "missing_parts": [
+        "Hero photo ready (08-avakaya-mango-pickle.webp); generate remaining 4 timeline stage WebPs (Stage 01 Farm, Stage 02 Craft/Drying, Stage 03 Batch/Milling, Stage 04 Village Pack) so all 5 images power both gallery and timeline.",
+        "Assign timeline stage photos 01-04, confirm jar gross weights for 500 g / 1 kg, confirm rates/stock, and publish."
+      ],
+      "local_images_dir": "/home/gopimosali/Downloads/product-heroes",
+      "local_image_files": [
+        "08-avakaya-mango-pickle.webp"
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 4
+    },
+    {
+      "index": 9,
+      "id": "a27cedd4-aedc-4079-b8c3-bea0d059c72e",
+      "title": "Magaya (Sun-Dried Mango Pickle)",
+      "slug": "magaya-sun-dried-mango-pickle",
+      "category": "Traditional Pickles & Chutneys",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Glass Jar Eco-Safe (Hub Consolidated)",
+      "packaging": "GLASS_JAR",
+      "hsn": "2001",
+      "gst_pct": 12,
+      "shelf_life_days": 365,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "250 g Glass Jar",
+          "sku": "FRF-AMBA-MAGAYA-250G",
+          "sale_inr": 239,
+          "mrp_inr": 295
+        },
+        {
+          "label": "500 g Glass Jar",
+          "sku": "FRF-AMBA-MAGAYA-500G",
+          "sale_inr": 449,
+          "mrp_inr": 550
+        },
+        {
+          "label": "1 kg Glass Jar",
+          "sku": "FRF-AMBA-MAGAYA-1KG",
+          "sale_inr": 849,
+          "mrp_inr": 1050
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/a27cedd4-aedc-4079-b8c3-bea0d059c72e",
+      "timeline_story_saved": true,
+      "images_status": "HERO_IN_DOWNLOADS",
+      "images_count": 0,
+      "missing_parts": [
+        "Hero photo ready (09-magaya-mango-pickle.webp); generate remaining 4 timeline stage WebPs (Stage 01 Farm, Stage 02 Craft/Drying, Stage 03 Batch/Milling, Stage 04 Village Pack) so all 5 images power both gallery and timeline.",
+        "Assign timeline stage photos 01-04, confirm jar weights/rates/stock, and publish."
+      ],
+      "local_images_dir": "/home/gopimosali/Downloads/product-heroes",
+      "local_image_files": [
+        "09-magaya-mango-pickle.webp"
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 4
+    },
+    {
+      "index": 10,
+      "id": "5faa37a6-0c76-4129-9442-a1d9f5d09100",
+      "title": "Drumstick Pickle (Munakkaya Pachadi)",
+      "slug": "drumstick-pickle-munakkaya-pachadi",
+      "category": "Traditional Pickles & Chutneys",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Glass Jar Eco-Safe (Hub Consolidated)",
+      "packaging": "GLASS_JAR",
+      "hsn": "2001",
+      "gst_pct": 12,
+      "shelf_life_days": 270,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "250 g Glass Jar",
+          "sku": "FRF-AMBA-DRMPKL-250G",
+          "sale_inr": 219,
+          "mrp_inr": 270
+        },
+        {
+          "label": "500 g Glass Jar",
+          "sku": "FRF-AMBA-DRMPKL-500G",
+          "sale_inr": 399,
+          "mrp_inr": 495
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/5faa37a6-0c76-4129-9442-a1d9f5d09100",
+      "timeline_story_saved": true,
+      "images_status": "HERO_IN_DOWNLOADS",
+      "images_count": 0,
+      "missing_parts": [
+        "Hero photo ready (10-drumstick-pickle.webp); generate remaining 4 timeline stage WebPs (Stage 01 Farm, Stage 02 Craft/Drying, Stage 03 Batch/Milling, Stage 04 Village Pack) so all 5 images power both gallery and timeline.",
+        "Assign timeline stage photos 01-04, confirm jar weights/rates/stock, and publish."
+      ],
+      "local_images_dir": "/home/gopimosali/Downloads/product-heroes",
+      "local_image_files": [
+        "10-drumstick-pickle.webp"
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 4
+    },
+    {
+      "index": 11,
+      "id": "54f3be8b-7cdb-4868-a18d-c89b7e572c1b",
+      "title": "Sun-Dried Tomato Pickle",
+      "slug": "sun-dried-tomato-pickle",
+      "category": "Traditional Pickles & Chutneys",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Glass Jar Eco-Safe (Hub Consolidated)",
+      "packaging": "GLASS_JAR",
+      "hsn": "2001",
+      "gst_pct": 12,
+      "shelf_life_days": 270,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "250 g Glass Jar",
+          "sku": "FRF-AMBA-TOMPKL-250G",
+          "sale_inr": 209,
+          "mrp_inr": 260
+        },
+        {
+          "label": "500 g Glass Jar",
+          "sku": "FRF-AMBA-TOMPKL-500G",
+          "sale_inr": 389,
+          "mrp_inr": 480
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/54f3be8b-7cdb-4868-a18d-c89b7e572c1b",
+      "timeline_story_saved": true,
+      "images_status": "HERO_IN_DOWNLOADS",
+      "images_count": 0,
+      "missing_parts": [
+        "Hero photo ready (11-sun-dried-tomato-pickle.webp); generate remaining 4 timeline stage WebPs (Stage 01 Farm, Stage 02 Craft/Drying, Stage 03 Batch/Milling, Stage 04 Village Pack) so all 5 images power both gallery and timeline.",
+        "Assign timeline stage photos 01-04, confirm jar weights/rates/stock, and publish."
+      ],
+      "local_images_dir": "/home/gopimosali/Downloads/product-heroes",
+      "local_image_files": [
+        "11-sun-dried-tomato-pickle.webp"
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 4
+    },
+    {
+      "index": 12,
+      "id": "3f852876-13ef-4bc8-9e36-e1798b3db336",
+      "title": "Curry Leaf Podi (Karivepaku Podi)",
+      "slug": "curry-leaf-podi-karivepaku-podi",
+      "category": "Spices, Masalas & Podis",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Pan-India Dry Staples",
+      "packaging": "POUCH",
+      "hsn": "0910",
+      "gst_pct": 5,
+      "shelf_life_days": 180,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "150 g Pouch",
+          "sku": "FRF-AMBA-CURRYP-150G",
+          "sale_inr": 149,
+          "mrp_inr": 185
+        },
+        {
+          "label": "300 g Pouch",
+          "sku": "FRF-AMBA-CURRYP-300G",
+          "sale_inr": 279,
+          "mrp_inr": 345
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/3f852876-13ef-4bc8-9e36-e1798b3db336",
+      "timeline_story_saved": true,
+      "images_status": "HERO_IN_DOWNLOADS",
+      "images_count": 0,
+      "missing_parts": [
+        "Hero photo ready (12-curry-leaf-podi.webp); generate remaining 4 timeline stage WebPs (Stage 01 Farm, Stage 02 Craft/Drying, Stage 03 Batch/Milling, Stage 04 Village Pack) so all 5 images power both gallery and timeline.",
+        "Assign timeline stage photos 01-04, confirm rates/weights/stock, and publish."
+      ],
+      "local_images_dir": "/home/gopimosali/Downloads/product-heroes",
+      "local_image_files": [
+        "12-curry-leaf-podi.webp"
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 4
+    },
+    {
+      "index": 13,
+      "id": "86977dd2-ace4-4fa4-8232-63996fec7733",
+      "title": "Roasted Coriander Powder (Dhaniya Podi)",
+      "slug": "roasted-coriander-powder-dhaniya-podi",
+      "category": "Spices, Masalas & Podis",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Pan-India Dry Staples",
+      "packaging": "POUCH",
+      "hsn": "0909",
+      "gst_pct": 5,
+      "shelf_life_days": 365,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "250 g Pouch",
+          "sku": "FRF-AMBA-DHANIY-250G",
+          "sale_inr": 125,
+          "mrp_inr": 155
+        },
+        {
+          "label": "500 g Pouch",
+          "sku": "FRF-AMBA-DHANIY-500G",
+          "sale_inr": 235,
+          "mrp_inr": 290
+        },
+        {
+          "label": "1 kg Pouch",
+          "sku": "FRF-AMBA-DHANIY-1KG",
+          "sale_inr": 440,
+          "mrp_inr": 550
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/86977dd2-ace4-4fa4-8232-63996fec7733",
+      "timeline_story_saved": true,
+      "images_status": "HERO_IN_DOWNLOADS",
+      "images_count": 0,
+      "missing_parts": [
+        "Hero photo ready (13-roasted-coriander-powder.webp); generate remaining 4 timeline stage WebPs (Stage 01 Farm, Stage 02 Craft/Drying, Stage 03 Batch/Milling, Stage 04 Village Pack) so all 5 images power both gallery and timeline.",
+        "Assign timeline stage photos 01-04, confirm rates/weights/stock, and publish."
+      ],
+      "local_images_dir": "/home/gopimosali/Downloads/product-heroes",
+      "local_image_files": [
+        "13-roasted-coriander-powder.webp"
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 4
+    },
+    {
+      "index": 14,
+      "id": "9b7e1d6c-bb77-4b38-9a0e-d117bd2cc9b4",
+      "title": "Cold-Pressed Groundnut Oil",
+      "slug": "cold-pressed-groundnut-oil",
+      "category": "Cold-Pressed Oils",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Glass Jar Eco-Safe (Hub Consolidated)",
+      "packaging": "GLASS_JAR",
+      "hsn": "1508",
+      "gst_pct": 5,
+      "shelf_life_days": 270,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "500 ml Bottle",
+          "sku": "FRF-AMBA-GNUTOI-500ML",
+          "sale_inr": 249,
+          "mrp_inr": 310
+        },
+        {
+          "label": "1 L Bottle",
+          "sku": "FRF-AMBA-GNUTOI-1L",
+          "sale_inr": 469,
+          "mrp_inr": 580
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/9b7e1d6c-bb77-4b38-9a0e-d117bd2cc9b4",
+      "timeline_story_saved": true,
+      "images_status": "HERO_IN_DOWNLOADS",
+      "images_count": 0,
+      "missing_parts": [
+        "Hero photo ready (14-cold-pressed-groundnut-oil.webp); generate remaining 4 timeline stage WebPs (Stage 01 Farm, Stage 02 Craft/Drying, Stage 03 Batch/Milling, Stage 04 Village Pack) so all 5 images power both gallery and timeline.",
+        "Confirm actual village oil mill/vendor, 1 L bottle gross weight, rates/stock, and publish."
+      ],
+      "local_images_dir": "/home/gopimosali/Downloads/product-heroes",
+      "local_image_files": [
+        "14-cold-pressed-groundnut-oil.webp"
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 4
+    },
+    {
+      "index": 15,
+      "id": "d13ff05c-88f7-4ed5-94d9-e7b8a23a82dc",
+      "title": "Cold-Pressed Sesame (Gingelly) Oil",
+      "slug": "cold-pressed-sesame-gingelly-oil",
+      "category": "Cold-Pressed Oils",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Glass Jar Eco-Safe (Hub Consolidated)",
+      "packaging": "GLASS_JAR",
+      "hsn": "1515",
+      "gst_pct": 5,
+      "shelf_life_days": 270,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "500 ml Bottle",
+          "sku": "FRF-AMBA-SESOIL-500ML",
+          "sale_inr": 319,
+          "mrp_inr": 395
+        },
+        {
+          "label": "1 L Bottle",
+          "sku": "FRF-AMBA-SESOIL-1L",
+          "sale_inr": 599,
+          "mrp_inr": 740
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/d13ff05c-88f7-4ed5-94d9-e7b8a23a82dc",
+      "timeline_story_saved": true,
+      "images_status": "HERO_IN_DOWNLOADS",
+      "images_count": 0,
+      "missing_parts": [
+        "Hero photo ready (15-cold-pressed-sesame-oil.webp); generate remaining 4 timeline stage WebPs (Stage 01 Farm, Stage 02 Craft/Drying, Stage 03 Batch/Milling, Stage 04 Village Pack) so all 5 images power both gallery and timeline.",
+        "Confirm actual village oil mill/vendor, 1 L bottle gross weight, rates/stock, and publish."
+      ],
+      "local_images_dir": "/home/gopimosali/Downloads/product-heroes",
+      "local_image_files": [
+        "15-cold-pressed-sesame-oil.webp"
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 4
+    },
+    {
+      "index": 16,
+      "id": "79d9f070-0bbe-492c-a90d-582d9be05591",
+      "title": "Cultured Village Cow Ghee",
+      "slug": "cultured-village-cow-ghee",
+      "category": "Ghee & Traditional Dairy",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Glass Jar Eco-Safe (Hub Consolidated)",
+      "packaging": "GLASS_JAR",
+      "hsn": "0405",
+      "gst_pct": 12,
+      "shelf_life_days": 270,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "250 ml Glass Jar",
+          "sku": "FRF-AMBA-COWGHE-250ML",
+          "sale_inr": 499,
+          "mrp_inr": 599
+        },
+        {
+          "label": "500 ml Glass Jar",
+          "sku": "FRF-AMBA-COWGHE-500ML",
+          "sale_inr": 949,
+          "mrp_inr": 1149
+        },
+        {
+          "label": "1 L Glass Jar",
+          "sku": "FRF-AMBA-COWGHE-1L",
+          "sale_inr": 1849,
+          "mrp_inr": 2199
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/79d9f070-0bbe-492c-a90d-582d9be05591",
+      "timeline_story_saved": true,
+      "images_status": "HERO_IN_DOWNLOADS",
+      "images_count": 0,
+      "missing_parts": [
+        "Hero photo ready (16-cultured-village-cow-ghee.webp); generate remaining 4 timeline stage WebPs (Stage 01 Farm, Stage 02 Craft/Drying, Stage 03 Batch/Milling, Stage 04 Village Pack) so all 5 images power both gallery and timeline.",
+        "Verify village dairy producer/vendor (do not add 'A2' claim without lab/breed proof), confirm jar weights/rates/stock, and publish."
+      ],
+      "local_images_dir": "/home/gopimosali/Downloads/product-heroes",
+      "local_image_files": [
+        "16-cultured-village-cow-ghee.webp"
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 4
+    },
+    {
+      "index": 17,
+      "id": "71c2e374-9087-41a9-aa54-4b5ad6c5bd76",
+      "title": "Unpolished Foxtail Millet (Korralu)",
+      "slug": "unpolished-foxtail-millet-korralu",
+      "category": "Millets, Grains & Pulses",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Pan-India Dry Staples",
+      "packaging": "POUCH",
+      "hsn": "1008",
+      "gst_pct": 5,
+      "shelf_life_days": 270,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "500 g Pouch",
+          "sku": "FRF-AMBA-FOXTAI-500G",
+          "sale_inr": 115,
+          "mrp_inr": 145
+        },
+        {
+          "label": "1 kg Pouch",
+          "sku": "FRF-AMBA-FOXTAI-1KG",
+          "sale_inr": 215,
+          "mrp_inr": 270
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/71c2e374-9087-41a9-aa54-4b5ad6c5bd76",
+      "timeline_story_saved": true,
+      "images_status": "HERO_IN_DOWNLOADS",
+      "images_count": 0,
+      "missing_parts": [
+        "Hero photo ready (17-foxtail-millet-korralu.webp); generate remaining 4 timeline stage WebPs (Stage 01 Farm, Stage 02 Craft/Drying, Stage 03 Batch/Milling, Stage 04 Village Pack) so all 5 images power both gallery and timeline.",
+        "Assign timeline stage photos 01-04, confirm 1 kg weight, rates/stock, and publish."
+      ],
+      "local_images_dir": "/home/gopimosali/Downloads/product-heroes",
+      "local_image_files": [
+        "17-foxtail-millet-korralu.webp"
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 4
+    },
+    {
+      "index": 18,
+      "id": "ffdfc074-4852-46f3-80cf-6fb855ab55a4",
+      "title": "Unpolished Little Millet (Samalu)",
+      "slug": "unpolished-little-millet-samalu",
+      "category": "Millets, Grains & Pulses",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Pan-India Dry Staples",
+      "packaging": "POUCH",
+      "hsn": "1008",
+      "gst_pct": 5,
+      "shelf_life_days": 270,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "500 g Pouch",
+          "sku": "FRF-AMBA-LITTLE-500G",
+          "sale_inr": 125,
+          "mrp_inr": 155
+        },
+        {
+          "label": "1 kg Pouch",
+          "sku": "FRF-AMBA-LITTLE-1KG",
+          "sale_inr": 235,
+          "mrp_inr": 290
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/ffdfc074-4852-46f3-80cf-6fb855ab55a4",
+      "timeline_story_saved": true,
+      "images_status": "HERO_IN_DOWNLOADS",
+      "images_count": 0,
+      "missing_parts": [
+        "Hero photo ready (18-little-millet-samalu.webp); generate remaining 4 timeline stage WebPs (Stage 01 Farm, Stage 02 Craft/Drying, Stage 03 Batch/Milling, Stage 04 Village Pack) so all 5 images power both gallery and timeline.",
+        "Assign timeline stage photos 01-04, confirm 1 kg weight, rates/stock, and publish."
+      ],
+      "local_images_dir": "/home/gopimosali/Downloads/product-heroes",
+      "local_image_files": [
+        "18-little-millet-samalu.webp"
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 4
+    },
+    {
+      "index": 19,
+      "id": "dad428bc-1111-4fd6-b261-8d77725f7661",
+      "title": "Unpolished Red Toor Dal",
+      "slug": "unpolished-red-toor-dal",
+      "category": "Millets, Grains & Pulses",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Pan-India Dry Staples",
+      "packaging": "POUCH",
+      "hsn": "0713",
+      "gst_pct": 5,
+      "shelf_life_days": 270,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "500 g Pouch",
+          "sku": "FRF-AMBA-TOORDA-500G",
+          "sale_inr": 135,
+          "mrp_inr": 165
+        },
+        {
+          "label": "1 kg Pouch",
+          "sku": "FRF-AMBA-TOORDA-1KG",
+          "sale_inr": 255,
+          "mrp_inr": 315
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/dad428bc-1111-4fd6-b261-8d77725f7661",
+      "timeline_story_saved": true,
+      "images_status": "HERO_IN_DOWNLOADS",
+      "images_count": 0,
+      "missing_parts": [
+        "Hero photo ready (19-unpolished-red-toor-dal.webp); generate remaining 4 timeline stage WebPs (Stage 01 Farm, Stage 02 Craft/Drying, Stage 03 Batch/Milling, Stage 04 Village Pack) so all 5 images power both gallery and timeline.",
+        "Assign timeline stage photos 01-04, confirm 1 kg weight, rates/stock, and publish."
+      ],
+      "local_images_dir": "/home/gopimosali/Downloads/product-heroes",
+      "local_image_files": [
+        "19-unpolished-red-toor-dal.webp"
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 4
+    },
+    {
+      "index": 20,
+      "id": "63b88ce7-1b6d-4a2c-8733-dc7994806d69",
+      "title": "Natural Sugarcane Jaggery Powder (Bellam)",
+      "slug": "natural-sugarcane-jaggery-powder-bellam",
+      "category": "Natural Sweeteners & Honey",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Pan-India Dry Staples",
+      "packaging": "POUCH",
+      "hsn": "1701",
+      "gst_pct": 5,
+      "shelf_life_days": 270,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "500 g Pouch",
+          "sku": "FRF-AMBA-JAGGER-500G",
+          "sale_inr": 115,
+          "mrp_inr": 145
+        },
+        {
+          "label": "1 kg Pouch",
+          "sku": "FRF-AMBA-JAGGER-1KG",
+          "sale_inr": 215,
+          "mrp_inr": 270
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/63b88ce7-1b6d-4a2c-8733-dc7994806d69",
+      "timeline_story_saved": true,
+      "images_status": "HERO_IN_DOWNLOADS",
+      "images_count": 0,
+      "missing_parts": [
+        "Hero photo ready (20-sugarcane-jaggery-powder.webp); generate remaining 4 timeline stage WebPs (Stage 01 Farm, Stage 02 Craft/Drying, Stage 03 Batch/Milling, Stage 04 Village Pack) so all 5 images power both gallery and timeline.",
+        "Confirm actual village cane-crusher vendor, 1 kg weight, rates/stock, and publish."
+      ],
+      "local_images_dir": "/home/gopimosali/Downloads/product-heroes",
+      "local_image_files": [
+        "20-sugarcane-jaggery-powder.webp"
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 4
+    },
+    {
+      "index": 21,
+      "id": "9cb48626-4fbe-4bd1-be5d-5bf2e640c011",
+      "title": "Raw Village Farm Honey",
+      "slug": "raw-village-farm-honey",
+      "category": "Natural Sweeteners & Honey",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Glass Jar Eco-Safe (Hub Consolidated)",
+      "packaging": "GLASS_JAR",
+      "hsn": "0409",
+      "gst_pct": 5,
+      "shelf_life_days": 365,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "250 g Glass Jar",
+          "sku": "FRF-AMBA-HONEY-250G",
+          "sale_inr": 279,
+          "mrp_inr": 345
+        },
+        {
+          "label": "500 g Glass Jar",
+          "sku": "FRF-AMBA-HONEY-500G",
+          "sale_inr": 519,
+          "mrp_inr": 640
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/9cb48626-4fbe-4bd1-be5d-5bf2e640c011",
+      "timeline_story_saved": true,
+      "images_status": "NEEDED",
+      "images_count": 0,
+      "missing_parts": [
+        "Generate full 5-photo natural village WebP set (1 Main Hero + 4 Timeline Stages: Farm, Craft/Drying, Batch/Milling, Village Pack) and upload to gallery & timeline.",
+        "Confirm actual beekeeper/apiary vendor, 500 g jar weight, rates/stock, and publish."
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 5
+    },
+    {
+      "index": 22,
+      "id": "37de6552-4518-4785-81bb-3e76523ae3f3",
+      "title": "Jaggery Peanut Chikki",
+      "slug": "jaggery-peanut-chikki",
+      "category": "Traditional Snacks & Sweets",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Pan-India Dry Staples",
+      "packaging": "POUCH",
+      "hsn": "1704",
+      "gst_pct": 5,
+      "shelf_life_days": 120,
+      "min_domestic_buffer_days": 20,
+      "variants": [
+        {
+          "label": "250 g Pack",
+          "sku": "FRF-AMBA-CHIKKI-250G",
+          "sale_inr": 139,
+          "mrp_inr": 175
+        },
+        {
+          "label": "500 g Pack",
+          "sku": "FRF-AMBA-CHIKKI-500G",
+          "sale_inr": 259,
+          "mrp_inr": 325
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/37de6552-4518-4785-81bb-3e76523ae3f3",
+      "timeline_story_saved": true,
+      "images_status": "HERO_IN_DOWNLOADS",
+      "images_count": 0,
+      "missing_parts": [
+        "Hero photo ready (22-jaggery-peanut-chikki.webp); generate remaining 4 timeline stage WebPs (Stage 01 Farm, Stage 02 Craft/Drying, Stage 03 Batch/Milling, Stage 04 Village Pack) so all 5 images power both gallery and timeline.",
+        "Assign timeline stage photos 01-04, confirm 500 g weight, rates/stock, and publish."
+      ],
+      "local_images_dir": "/home/gopimosali/Downloads/product-heroes",
+      "local_image_files": [
+        "22-jaggery-peanut-chikki.webp"
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 4
+    },
+    {
+      "index": 23,
+      "id": "660720a6-09eb-42b2-b826-ddb886fe44d6",
+      "title": "Sunnunda (Urad Dal & Jaggery Laddu)",
+      "slug": "sunnunda-urad-dal-jaggery-laddu",
+      "category": "Traditional Snacks & Sweets",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Pan-India Dry Staples",
+      "packaging": "BOX",
+      "hsn": "2106",
+      "gst_pct": 5,
+      "shelf_life_days": 30,
+      "min_domestic_buffer_days": 7,
+      "variants": [
+        {
+          "label": "250 g Box",
+          "sku": "FRF-AMBA-SUNNUN-250G",
+          "sale_inr": 249,
+          "mrp_inr": 310
+        },
+        {
+          "label": "500 g Box",
+          "sku": "FRF-AMBA-SUNNUN-500G",
+          "sale_inr": 469,
+          "mrp_inr": 580
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/660720a6-09eb-42b2-b826-ddb886fe44d6",
+      "timeline_story_saved": true,
+      "images_status": "NEEDED",
+      "images_count": 0,
+      "missing_parts": [
+        "Generate full 5-photo natural village WebP set (1 Main Hero + 4 Timeline Stages: Farm, Craft/Drying, Batch/Milling, Village Pack) and upload to gallery & timeline.",
+        "Assign timeline stage photos 01-04, consider Made-to-Order for ultra-fresh 30d batches, confirm rates/stock, and publish."
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 5
+    },
+    {
+      "index": 24,
+      "id": "13b3f43a-db47-4b48-a70d-87bf54f75c71",
+      "title": "Mamidi Tandra (Sun-Dried Mango Leather)",
+      "slug": "mamidi-tandra-sun-dried-mango-leather",
+      "category": "Traditional Snacks & Sweets",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Pan-India Dry Staples",
+      "packaging": "POUCH",
+      "hsn": "2007",
+      "gst_pct": 12,
+      "shelf_life_days": 180,
+      "min_domestic_buffer_days": 20,
+      "variants": [
+        {
+          "label": "250 g Pack",
+          "sku": "FRF-AMBA-MAMIDI-250G",
+          "sale_inr": 199,
+          "mrp_inr": 250
+        },
+        {
+          "label": "500 g Pack",
+          "sku": "FRF-AMBA-MAMIDI-500G",
+          "sale_inr": 379,
+          "mrp_inr": 470
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/13b3f43a-db47-4b48-a70d-87bf54f75c71",
+      "timeline_story_saved": true,
+      "images_status": "NEEDED",
+      "images_count": 0,
+      "missing_parts": [
+        "Generate full 5-photo natural village WebP set (1 Main Hero + 4 Timeline Stages: Farm, Craft/Drying, Batch/Milling, Village Pack) and upload to gallery & timeline.",
+        "Assign timeline stage photos 01-04, confirm 500 g weight, rates/stock, and publish."
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 5
+    },
+    {
+      "index": 25,
+      "id": "5d71203e-4b39-48cb-a073-8c69386ab6db",
+      "title": "Raw Pickle Mangoes (Avakaya Grade)",
+      "slug": "raw-pickle-mangoes-avakaya-grade",
+      "category": "Fresh Farm Produce › Mangoes",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "SEASONAL",
+      "seasonal_window": {
+        "season_label": "Summer Harvest · Apr – May",
+        "season_starts_on": "2027-04-01",
+        "season_ends_on": "2027-05-31"
+      },
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Local Fresh Harvest Delivery",
+      "packaging": "BOX",
+      "hsn": "0804",
+      "gst_pct": 0,
+      "shelf_life_days": 7,
+      "min_domestic_buffer_days": 2,
+      "variants": [
+        {
+          "label": "3 kg Box",
+          "sku": "FRF-AMBA-RAWMNG-3KG",
+          "sale_inr": 330,
+          "mrp_inr": 420
+        },
+        {
+          "label": "5 kg Box",
+          "sku": "FRF-AMBA-RAWMNG-5KG",
+          "sale_inr": 520,
+          "mrp_inr": 660
+        },
+        {
+          "label": "10 kg Box",
+          "sku": "FRF-AMBA-RAWMNG-10KG",
+          "sale_inr": 990,
+          "mrp_inr": 1250
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/5d71203e-4b39-48cb-a073-8c69386ab6db",
+      "timeline_story_saved": true,
+      "images_status": "NEEDED",
+      "images_count": 0,
+      "missing_parts": [
+        "Generate full 5-photo natural village WebP set (1 Main Hero + 4 Timeline Stages: Farm, Craft/Drying, Batch/Milling, Village Pack) and upload to gallery & timeline.",
+        "Assign timeline stage photos 01-04, log real Apr 2027 harvest batches before season opens, confirm rates, and publish."
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 5
+    },
+    {
+      "index": 26,
+      "id": "32e88606-cf2f-4e13-a73c-5c5606142d82",
+      "title": "Himayat Mangoes",
+      "slug": "himayat-mangoes",
+      "category": "Fresh Farm Produce › Mangoes",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "SEASONAL",
+      "seasonal_window": {
+        "season_label": "Summer Harvest · May – Jun",
+        "season_starts_on": "2027-05-01",
+        "season_ends_on": "2027-06-25"
+      },
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Local Fresh Harvest Delivery",
+      "packaging": "BOX",
+      "hsn": "0804",
+      "gst_pct": 0,
+      "shelf_life_days": 10,
+      "min_domestic_buffer_days": 2,
+      "variants": [
+        {
+          "label": "3 kg Box",
+          "sku": "FRF-AMBA-HIMAYA-3KG",
+          "sale_inr": 660,
+          "mrp_inr": 790
+        },
+        {
+          "label": "5 kg Box",
+          "sku": "FRF-AMBA-HIMAYA-5KG",
+          "sale_inr": 1050,
+          "mrp_inr": 1280
+        },
+        {
+          "label": "10 kg Box",
+          "sku": "FRF-AMBA-HIMAYA-10KG",
+          "sale_inr": 1990,
+          "mrp_inr": 2450
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/32e88606-cf2f-4e13-a73c-5c5606142d82",
+      "timeline_story_saved": true,
+      "images_status": "NEEDED",
+      "images_count": 0,
+      "missing_parts": [
+        "Generate full 5-photo natural village WebP set (1 Main Hero + 4 Timeline Stages: Farm, Craft/Drying, Batch/Milling, Village Pack) and upload to gallery & timeline.",
+        "Assign timeline stage photos 01-04, log real May 2027 harvest batches before season opens, confirm rates, and publish."
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 5
+    },
+    {
+      "index": 27,
+      "id": "062cb76c-3e13-4f6c-86c7-979d0ed93515",
+      "title": "New-Harvest Seedless Tamarind",
+      "slug": "new-harvest-seedless-tamarind",
+      "category": "Spices, Masalas & Podis",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "SEASONAL",
+      "seasonal_window": {
+        "season_label": "Spring Harvest · Feb – Apr",
+        "season_starts_on": "2027-02-01",
+        "season_ends_on": "2027-04-30"
+      },
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Pan-India Dry Staples",
+      "packaging": "POUCH",
+      "hsn": "0813",
+      "gst_pct": 5,
+      "shelf_life_days": 365,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "500 g Pack",
+          "sku": "FRF-AMBA-TAMARI-500G",
+          "sale_inr": 185,
+          "mrp_inr": 230
+        },
+        {
+          "label": "1 kg Pack",
+          "sku": "FRF-AMBA-TAMARI-1KG",
+          "sale_inr": 349,
+          "mrp_inr": 435
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/062cb76c-3e13-4f6c-86c7-979d0ed93515",
+      "timeline_story_saved": true,
+      "images_status": "NEEDED",
+      "images_count": 0,
+      "missing_parts": [
+        "Generate full 5-photo natural village WebP set (1 Main Hero + 4 Timeline Stages: Farm, Craft/Drying, Batch/Milling, Village Pack) and upload to gallery & timeline.",
+        "Assign timeline stage photos 01-04, confirm Feb 2027 harvest dates/rates/stock, and publish."
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 5
+    },
+    {
+      "index": 28,
+      "id": "4c7b86f8-c041-40fd-b8f8-7418c792ee82",
+      "title": "Fresh Village Curry Leaves",
+      "slug": "fresh-village-curry-leaves",
+      "category": "Fresh Farm Produce",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "MADE_TO_ORDER",
+      "made_to_order_dispatch_days": 1,
+      "made_to_order_window_capacity": 20,
+      "shipping_profile": "Local Fresh Harvest Delivery",
+      "packaging": "POUCH",
+      "hsn": "0709",
+      "gst_pct": 0,
+      "shelf_life_days": 7,
+      "min_domestic_buffer_days": 2,
+      "variants": [
+        {
+          "label": "100 g Bunch",
+          "sku": "FRF-AMBA-CURRYL-100G",
+          "sale_inr": 35,
+          "mrp_inr": 50
+        },
+        {
+          "label": "250 g Family Pack",
+          "sku": "FRF-AMBA-CURRYL-250G",
+          "sale_inr": 79,
+          "mrp_inr": 110
+        },
+        {
+          "label": "500 g Farm Pack",
+          "sku": "FRF-AMBA-CURRYL-500G",
+          "sale_inr": 149,
+          "mrp_inr": 200
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/4c7b86f8-c041-40fd-b8f8-7418c792ee82",
+      "timeline_story_saved": true,
+      "images_status": "NEEDED",
+      "images_count": 0,
+      "missing_parts": [
+        "Generate full 5-photo natural village WebP set (1 Main Hero + 4 Timeline Stages: Farm, Craft/Drying, Batch/Milling, Village Pack) and upload to gallery & timeline.",
+        "Assign timeline stage photos 01-04, confirm rates/weights, and publish."
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 5
+    },
+    {
+      "index": 29,
+      "id": "0c3cc06b-183d-4f08-9509-5bcf01e94f15",
+      "title": "Shade-Dried Curry Leaf Powder",
+      "slug": "shade-dried-curry-leaf-powder",
+      "category": "Herbal, Leaf & Plant Powders",
+      "vendor": "Ambaripet Village Farms",
+      "status": "APPROVED",
+      "availability": "YEAR_ROUND",
+      "stock_mode": "OPENING_BATCH",
+      "shipping_profile": "Pan-India Dry Staples",
+      "packaging": "POUCH",
+      "hsn": "1211",
+      "gst_pct": 5,
+      "shelf_life_days": 270,
+      "min_domestic_buffer_days": 30,
+      "variants": [
+        {
+          "label": "100 g Pouch",
+          "sku": "FRF-AMBA-CURPWD-100G",
+          "sale_inr": 139,
+          "mrp_inr": 175
+        },
+        {
+          "label": "250 g Pouch",
+          "sku": "FRF-AMBA-CURPWD-250G",
+          "sale_inr": 299,
+          "mrp_inr": 375
+        },
+        {
+          "label": "500 g Pouch",
+          "sku": "FRF-AMBA-CURPWD-500G",
+          "sale_inr": 549,
+          "mrp_inr": 690
+        }
+      ],
+      "admin_url": "https://firstrainfarms.com/admin/products/0c3cc06b-183d-4f08-9509-5bcf01e94f15",
+      "timeline_story_saved": true,
+      "images_status": "NEEDED",
+      "images_count": 0,
+      "missing_parts": [
+        "Generate full 5-photo natural village WebP set (1 Main Hero + 4 Timeline Stages: Farm, Craft/Drying, Batch/Milling, Village Pack) and upload to gallery & timeline.",
+        "Assign timeline stage photos 01-04, confirm rates/weights/stock, and publish."
+      ],
+      "target_images_count": 5,
+      "remaining_images_to_generate": 5
+    }
+  ],
+  "planned_village_products": [
+    {
+      "crop_family": "Gongura (Red Sorrel / Roselle) — Telangana & Andhra Icon",
+      "items": [
+        {
+          "title": "Fresh Village Gongura (Red Sorrel Leaves)",
+          "category": "Fresh Farm Produce",
+          "availability": "YEAR_ROUND",
+          "stock_mode": "MADE_TO_ORDER",
+          "shipping_profile": "Local Fresh Harvest Delivery",
+          "packaging": "POUCH",
+          "hsn": "0709",
+          "gst_pct": 0,
+          "suggested_packs": [
+            "250 g Pack",
+            "500 g Family Pack"
+          ]
+        },
+        {
+          "title": "Traditional Gongura Pickle (Gongura Pachadi)",
+          "category": "Traditional Pickles & Chutneys",
+          "availability": "YEAR_ROUND",
+          "stock_mode": "OPENING_BATCH",
+          "shipping_profile": "Glass Jar Eco-Safe (Hub Consolidated)",
+          "packaging": "GLASS_JAR",
+          "hsn": "2001",
+          "gst_pct": 12,
+          "suggested_packs": [
+            "250 g Glass Jar",
+            "500 g Glass Jar"
+          ]
+        },
+        {
+          "title": "Shade-Dried Gongura Leaf Powder",
+          "category": "Herbal, Leaf & Plant Powders",
+          "availability": "YEAR_ROUND",
+          "stock_mode": "OPENING_BATCH",
+          "shipping_profile": "Pan-India Dry Staples",
+          "packaging": "POUCH",
+          "hsn": "1211",
+          "gst_pct": 5,
+          "suggested_packs": [
+            "100 g Pouch",
+            "250 g Pouch"
+          ]
+        }
+      ]
+    },
+    {
+      "crop_family": "Amla (Usirikaya / Indian Gooseberry) — Winter Harvest Family",
+      "items": [
+        {
+          "title": "Fresh Village Amla (Usirikaya)",
+          "category": "Fresh Farm Produce",
+          "availability": "SEASONAL",
+          "seasonal_window": "Winter Harvest · Nov – Jan",
+          "shipping_profile": "Local Fresh Harvest Delivery",
+          "packaging": "BOX",
+          "hsn": "0810",
+          "gst_pct": 0,
+          "suggested_packs": [
+            "500 g Pack",
+            "1 kg Pack"
+          ]
+        },
+        {
+          "title": "Sun-Dried Village Amla Powder",
+          "category": "Herbal, Leaf & Plant Powders",
+          "availability": "YEAR_ROUND",
+          "shipping_profile": "Pan-India Dry Staples",
+          "packaging": "POUCH",
+          "hsn": "1211",
+          "gst_pct": 5,
+          "suggested_packs": [
+            "100 g Pouch",
+            "250 g Pouch"
+          ]
+        },
+        {
+          "title": "Usirikaya Pickle (Traditional Amla Pickle)",
+          "category": "Traditional Pickles & Chutneys",
+          "availability": "YEAR_ROUND",
+          "shipping_profile": "Glass Jar Eco-Safe (Hub Consolidated)",
+          "packaging": "GLASS_JAR",
+          "hsn": "2001",
+          "gst_pct": 12,
+          "suggested_packs": [
+            "250 g Glass Jar",
+            "500 g Glass Jar"
+          ]
+        }
+      ]
+    },
+    {
+      "crop_family": "Seasonal Village Orchard Drops (Telangana Specialties)",
+      "items": [
+        {
+          "title": "Village Custard Apples (Sitaphal)",
+          "category": "Fresh Farm Produce",
+          "availability": "SEASONAL",
+          "seasonal_window": "Autumn Harvest · Sep – Nov",
+          "shipping_profile": "Local Fresh Harvest Delivery",
+          "packaging": "BOX",
+          "hsn": "0810",
+          "gst_pct": 0,
+          "suggested_packs": [
+            "2 kg Box",
+            "4 kg Box"
+          ]
+        },
+        {
+          "title": "Village Jamun (Neredu)",
+          "category": "Fresh Farm Produce",
+          "availability": "SEASONAL",
+          "seasonal_window": "Early Monsoon · Jun – Jul",
+          "shipping_profile": "Local Fresh Harvest Delivery",
+          "packaging": "BOX",
+          "hsn": "0810",
+          "gst_pct": 0,
+          "suggested_packs": [
+            "500 g Box",
+            "1 kg Box"
+          ]
+        },
+        {
+          "title": "Pink Village Guavas (Jama)",
+          "category": "Fresh Farm Produce",
+          "availability": "SEASONAL",
+          "seasonal_window": "Winter Harvest · Nov – Feb",
+          "shipping_profile": "Local Fresh Harvest Delivery",
+          "packaging": "BOX",
+          "hsn": "0804",
+          "gst_pct": 0,
+          "suggested_packs": [
+            "2 kg Box",
+            "4 kg Box"
+          ]
+        }
+      ]
+    },
+    {
+      "crop_family": "Traditional Flours, Sun-Dried Vadiyalu & Seeds (Fills Empty Store Aisles)",
+      "items": [
+        {
+          "title": "Sprouted Ragi Malt (Ragi Java Mix)",
+          "category": "Traditional Flours & Food Mixes",
+          "availability": "YEAR_ROUND",
+          "shipping_profile": "Pan-India Dry Staples",
+          "packaging": "POUCH",
+          "hsn": "1102",
+          "gst_pct": 5,
+          "suggested_packs": [
+            "500 g Pouch",
+            "1 kg Pouch"
+          ]
+        },
+        {
+          "title": "Jowar Roti Flour (Stone-Milled Jonnapindi)",
+          "category": "Traditional Flours & Food Mixes",
+          "availability": "YEAR_ROUND",
+          "shipping_profile": "Pan-India Dry Staples",
+          "packaging": "POUCH",
+          "hsn": "1102",
+          "gst_pct": 5,
+          "suggested_packs": [
+            "500 g Pouch",
+            "1 kg Pouch"
+          ]
+        },
+        {
+          "title": "Sun-Dried Curd Chillies (Challa Mirapakayalu)",
+          "category": "Traditional Kitchen Essentials",
+          "availability": "YEAR_ROUND",
+          "shipping_profile": "Pan-India Dry Staples",
+          "packaging": "POUCH",
+          "hsn": "0904",
+          "gst_pct": 5,
+          "suggested_packs": [
+            "150 g Pouch",
+            "300 g Pouch"
+          ],
+          "note": "Activate 'Traditional Kitchen Essentials' category first when ready."
+        },
+        {
+          "title": "Roasted Village Peanuts & Sesame Seeds (Nuvvulu)",
+          "category": "Nuts, Seeds & Dry Fruits",
+          "availability": "YEAR_ROUND",
+          "shipping_profile": "Pan-India Dry Staples",
+          "packaging": "POUCH",
+          "hsn": "1202",
+          "gst_pct": 5,
+          "suggested_packs": [
+            "250 g Pouch",
+            "500 g Pouch"
+          ]
+        },
+        {
+          "title": "Nuvvula Laddu (Sesame & Jaggery Laddu)",
+          "category": "Traditional Snacks & Sweets",
+          "availability": "YEAR_ROUND",
+          "shipping_profile": "Pan-India Dry Staples",
+          "packaging": "BOX",
+          "hsn": "1704",
+          "gst_pct": 5,
+          "suggested_packs": [
+            "250 g Box",
+            "500 g Box"
+          ]
+        },
+        {
+          "title": "Shade-Dried Hibiscus (Mandara) Flower Powder",
+          "category": "Herbal, Leaf & Plant Powders",
+          "availability": "YEAR_ROUND",
+          "shipping_profile": "Pan-India Dry Staples",
+          "packaging": "POUCH",
+          "hsn": "1211",
+          "gst_pct": 5,
+          "suggested_packs": [
+            "100 g Pouch",
+            "250 g Pouch"
+          ]
+        },
+        {
+          "title": "Dried Village Tulsi Herbal Infusion",
+          "category": "Coffee, Tea & Herbal Infusions",
+          "availability": "YEAR_ROUND",
+          "shipping_profile": "Pan-India Dry Staples",
+          "packaging": "POUCH",
+          "hsn": "1211",
+          "gst_pct": 5,
+          "suggested_packs": [
+            "50 g Pouch",
+            "100 g Pouch"
+          ]
+        }
+      ]
+    }
+  ]
+}

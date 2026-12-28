@@ -158,6 +158,7 @@ export function ProductEditorWorkspace({
     })),
   );
   const [pickingStageIndex, setPickingStageIndex] = useState<number | null>(null);
+  const [uploadingStageIndex, setUploadingStageIndex] = useState<number | null>(null);
 
   function updateJourneyStep(idx: number, patch: Partial<ProductJourneyStepDraft>) {
     setJourneySteps((prev) =>
@@ -380,6 +381,73 @@ export function ProductEditorWorkspace({
     });
   }
 
+  async function uploadSingleProductPhoto(file: File, assetAction: string): Promise<{
+    url?: string;
+    filename?: string;
+    status?: string;
+    error?: string;
+  }> {
+    const productSlugHint = (slug.trim() || slugifyProductName(title)).trim() || undefined;
+    const presignRes = await fetch('/api/uploads/presign', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        purpose: 'product_photo',
+        content_type: file.type || 'image/webp',
+        content_length: file.size,
+        product_slug: productSlugHint,
+        asset_action: assetAction,
+        original_filename: file.name,
+      }),
+    });
+    const presign = (await presignRes.json().catch(() => ({}))) as {
+      upload_id?: string;
+      upload_url?: string;
+      public_url?: string;
+      error?: string;
+    };
+    if (!presignRes.ok || !presign.upload_url || !presign.upload_id) {
+      return {
+        error:
+          presign.error ??
+          'Direct upload requires Cloudflare R2 keys — you can pick from the Media Library below.',
+      };
+    }
+    const putRes = await fetch(presign.upload_url, {
+      method: 'PUT',
+      headers: { 'Content-Type': file.type || 'image/webp' },
+      body: file,
+    });
+    if (!putRes.ok) {
+      return { error: `Upload failed (${putRes.status}).` };
+    }
+    const verifyRes = await fetch('/api/uploads/verify', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        upload_id: presign.upload_id,
+        promote_to_public: canPublishDirectly,
+      }),
+    });
+    const verified = (await verifyRes.json().catch(() => ({}))) as {
+      public_key?: string;
+      public_url?: string;
+      status?: string;
+      error?: string;
+    };
+    if (!verifyRes.ok) {
+      return { error: verified.error ?? 'Image safety check failed.' };
+    }
+    const url = verified.public_url ?? presign.public_url;
+    const filename =
+      verified.public_key?.split('/').pop() ??
+      url?.split('/').pop() ??
+      file.name;
+    return { url, filename, status: verified.status };
+  }
+
   async function handleDirectPhotoUpload(files: FileList | File[]) {
     const list = Array.from(files);
     if (list.length === 0) return;
@@ -387,63 +455,28 @@ export function ProductEditorWorkspace({
     setUploadNotice(null);
 
     let uploadedCount = 0;
+    let nextSlot = images.length;
     let lastError: string | null = null;
 
     for (const file of list) {
       try {
-        const presignRes = await fetch('/api/uploads/presign', {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            purpose: 'product_photo',
-            content_type: file.type || 'image/webp',
-            content_length: file.size,
-          }),
-        });
-        const presign = (await presignRes.json().catch(() => ({}))) as {
-          upload_id?: string;
-          upload_url?: string;
-          public_url?: string;
-          error?: string;
-        };
-        if (!presignRes.ok || !presign.upload_url || !presign.upload_id) {
-          lastError = presign.error ?? 'Direct upload requires Cloudflare R2 keys — you can pick from the Media Library below.';
+        const slotNumber = nextSlot + 1;
+        const assetAction = slotNumber === 1 ? 'hero-1' : `photo-${slotNumber}`;
+        const result = await uploadSingleProductPhoto(file, assetAction);
+        if (result.error) {
+          lastError = result.error;
           continue;
         }
-        const putRes = await fetch(presign.upload_url, {
-          method: 'PUT',
-          headers: { 'Content-Type': file.type || 'image/webp' },
-          body: file,
-        });
-        if (!putRes.ok) {
-          lastError = `Upload failed (${putRes.status}).`;
-          continue;
-        }
-        const verifyRes = await fetch('/api/uploads/verify', {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            upload_id: presign.upload_id,
-            promote_to_public: canPublishDirectly,
-          }),
-        });
-        const verified = (await verifyRes.json().catch(() => ({}))) as {
-          public_url?: string;
-          status?: string;
-          error?: string;
-        };
-        if (!verifyRes.ok) {
-          lastError = verified.error ?? 'Image safety check failed.';
-          continue;
-        }
-        const url = verified.public_url ?? presign.public_url;
-        if (url) {
-          addImageUrl(url);
-          setAvailableMedia((prev) => [{ url, filename: file.name }, ...prev]);
+        if (result.url) {
+          addImageUrl(result.url);
+          setAvailableMedia((prev) => [
+            { url: result.url!, filename: result.filename ?? file.name },
+            ...prev.filter((m) => m.url !== result.url),
+          ]);
+          nextSlot++;
           uploadedCount++;
-        } else if (verified.status === 'VERIFIED') {
+        } else if (result.status === 'VERIFIED') {
+          nextSlot++;
           uploadedCount++;
         }
       } catch {
@@ -456,6 +489,31 @@ export function ProductEditorWorkspace({
       setUploadNotice(`Added ${uploadedCount} photo${uploadedCount === 1 ? '' : 's'} to your gallery.`);
     } else if (lastError) {
       setUploadNotice(lastError);
+    }
+  }
+
+  async function handleStagePhotoUpload(stageIdx: number, files: FileList | File[]) {
+    const file = Array.from(files)[0];
+    if (!file) return;
+    setUploadingStageIndex(stageIdx);
+    setUploadNotice(null);
+    try {
+      const result = await uploadSingleProductPhoto(file, `timeline-${stageIdx + 1}`);
+      if (result.error) {
+        setUploadNotice(result.error);
+      } else if (result.url) {
+        updateJourneyStep(stageIdx, { imageUrl: result.url });
+        setAvailableMedia((prev) => [
+          { url: result.url!, filename: result.filename ?? file.name },
+          ...prev.filter((m) => m.url !== result.url),
+        ]);
+        setPickingStageIndex(null);
+        setUploadNotice(`Uploaded Stage 0${stageIdx + 1} timeline photo (${result.filename ?? file.name}).`);
+      }
+    } catch {
+      setUploadNotice('Network error while uploading timeline photo.');
+    } finally {
+      setUploadingStageIndex(null);
     }
   }
 
@@ -1353,10 +1411,13 @@ export function ProductEditorWorkspace({
                     const previewUrl = step.imageUrl || autoPreviewUrl;
                     const isPicking = pickingStageIndex === idx;
                     const stageMediaOptions: EditorMediaOption[] = [
-                      ...images.map((url, i) => ({
-                        url,
-                        filename: `Product photo #${i + 1}`,
-                      })),
+                      ...images.map((url, i) => {
+                        const base = url.split('/').pop();
+                        return {
+                          url,
+                          filename: base ? `#${i + 1} · ${base}` : `Product photo #${i + 1}`,
+                        };
+                      }),
                       ...availableMedia.filter((m) => !images.includes(m.url)),
                     ];
 
@@ -1367,7 +1428,25 @@ export function ProductEditorWorkspace({
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="font-semibold text-frf-forest">{fallbackLabel}</span>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-frf-forest px-2.5 py-1 text-[11px] font-semibold text-frf-cream hover:bg-frf-terracotta">
+                              {uploadingStageIndex === idx && (
+                                <Loader2 className="h-3 w-3 animate-spin" />
+                              )}
+                              {uploadingStageIndex === idx ? 'Uploading…' : 'Upload Stage Photo'}
+                              <input
+                                type="file"
+                                accept="image/webp,image/jpeg,image/png"
+                                disabled={uploadingStageIndex !== null || uploadingMedia}
+                                onChange={(e) => {
+                                  if (e.target.files) {
+                                    void handleStagePhotoUpload(idx, e.target.files);
+                                    e.target.value = '';
+                                  }
+                                }}
+                                className="hidden"
+                              />
+                            </label>
                             <button
                               type="button"
                               onClick={() =>

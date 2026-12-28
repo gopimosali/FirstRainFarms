@@ -61,7 +61,8 @@ Use the guide's [data collection sheet](../../../docs/PRODUCT_ONBOARDING_GUIDE.m
 | ★ Ingredients | Product Details → **Ingredients / What's Inside \*** | ≥ 2 chars |
 | ★ Origin | Product Details → **Village / Town Origin \***, **State Origin \*** | Defaults from vendor; confirm |
 | Shelf life | Product Details → **Shelf Life (in days)** | 7–1095 (default 180) |
-| Photos | Photos & Videos | Pick approved photos from the Media Library or paste a URL/path; never upload files you weren't given |
+| Photos & Timeline | Photos & Videos + **From First Rain to Life** | Follow the [`product-image-generator`](../product-image-generator/SKILL.md) skill: prepare a coordinated **4–5 photo set** (1 Main Hero + 4 Timeline Stage WebPs `< 150 KB`, `1200×900` 4:3) with the official **First Rain Farms logo watermark** composited bottom-right via `sharp` (`public/brand/logos/logo-horizontal-light.webp`, never AI-drawn) so the same cohesive village story powers both the gallery and Stages 01–04. Uploads automatically keep descriptive R2 names (`products/<slug>/<slug>-hero-1-<hex>.webp`, `<slug>-timeline-1-<hex>.webp`) instead of raw UUIDs. |
+| Seasonal Window | Stock & Inventory → **Seasonal Harvest Product** | Optional for limited-season crops (e.g. mangoes, tamarind): set Season Label, Start Date, End Date, and optional Pre-Season Notice. |
 | ★ Selling price | Price → **Selling Price (₹) \*** | > 0, entered in rupees (server stores paise) |
 | ★ MRP | Price → **Original Price / MRP (₹) \*** | ≥ selling price |
 | ★ GST | Price → **GST Tax Rate \*** | 0 / 5 / 12 / 18 % only |

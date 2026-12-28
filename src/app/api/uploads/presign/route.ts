@@ -14,6 +14,9 @@ const presignSchema = z.object({
   purpose: z.enum(['product_photo', 'claim_photo', 'review_photo', 'vendor_kyc', 'lab_report']),
   content_type: z.string().min(3).max(80),
   content_length: z.number().int().positive(),
+  product_slug: z.string().max(120).optional(),
+  asset_action: z.string().max(64).optional(),
+  original_filename: z.string().max(180).optional(),
 });
 
 /**
@@ -61,6 +64,9 @@ export async function POST(request: Request) {
       purpose,
       contentType: parsed.data.content_type,
       contentLength: parsed.data.content_length,
+      productSlug: parsed.data.product_slug,
+      assetAction: parsed.data.asset_action,
+      originalFilename: parsed.data.original_filename,
     });
 
     const db = getDb();
