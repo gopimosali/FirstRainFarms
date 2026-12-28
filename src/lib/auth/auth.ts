@@ -1,8 +1,11 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
-import { phoneNumber } from 'better-auth/plugins';
+import { emailOTP, phoneNumber } from 'better-auth/plugins';
+import { eq, sql } from 'drizzle-orm';
 import { getDb, schema } from '@/lib/db';
+import { renderEmailOtpEmail } from '@/lib/email/templates';
 import { getEnv, isProdRuntime } from '@/lib/env';
+import { sendGuardedTransactionalEmail } from '@/lib/notifications/mailer';
 import { dispatchPhoneOtp } from '@/lib/notifications/otp';
 import { buildBetterAuthSecondaryStorage } from '@/lib/security/rate-limit';
 import {
@@ -80,16 +83,26 @@ function createAuth() {
       user: {
         create: {
           before: async (user) => {
+            const safeName =
+              typeof user.name === 'string' && user.name.trim().length > 0
+                ? user.name.trim()
+                : 'First Rain Customer';
             if (isSyntheticPhoneEmail(user.email)) {
               return {
                 data: {
                   ...user,
+                  name: safeName,
                   emailIsSynthetic: true,
                   emailVerified: false,
                 },
               };
             }
-            return { data: user };
+            return {
+              data: {
+                ...user,
+                name: safeName,
+              },
+            };
           },
         },
       },
@@ -118,6 +131,36 @@ function createAuth() {
           }
         : {},
     plugins: [
+      emailOTP({
+        otpLength: 6,
+        expiresIn: 1800, // 30-minute OTP TTL
+        allowedAttempts: 5,
+        storeOTP: 'hashed',
+        sendVerificationOTP: async ({ email, otp }) => {
+          const cleanEmail = email.trim().toLowerCase();
+          const html = renderEmailOtpEmail({
+            otp,
+            email: cleanEmail,
+            expiresInMinutes: 30,
+            supportEmail: env.MICROSOFT_MAIL_FROM ?? 'hello@firstrainfarms.com',
+          });
+          const result = await sendGuardedTransactionalEmail({
+            to: cleanEmail,
+            emailIsSynthetic: false,
+            subject: `${otp} is your First Rain Farms verification code`,
+            html,
+            templateKey: 'auth_email_otp',
+            referenceType: 'AUTH_OTP',
+          });
+          if (!result.sent) {
+            if (!isProdRuntime() && env.AUTH_DEV_OTP_LOG === '1') {
+              console.info(`[AUTH_DEV_EMAIL_OTP_LOG] ${cleanEmail}: ${otp}`);
+              return;
+            }
+            throw new Error(result.skipped ?? 'EMAIL_OTP_DELIVERY_FAILED');
+          }
+        },
+      }),
       phoneNumber({
         otpLength: 6,
         expiresIn: 300, // 5-minute OTP TTL
@@ -162,4 +205,32 @@ export function getAuth() {
     authInstance = createAuth();
   }
   return authInstance;
+}
+
+/**
+ * Checks whether an email belongs to a privileged Staff or Vendor account
+ * (has `permission_user` rows or a linked `vendor_id`).
+ * Enforces AGENTS.md Invariant #2: Staff and Vendor accounts must sign in with Google OAuth.
+ */
+export async function isPrivilegedEmailAccount(email: string): Promise<boolean> {
+  const normalized = email.trim().toLowerCase();
+  if (!normalized) return false;
+
+  const db = getDb();
+  const [userRow] = await db
+    .select({ id: schema.users.id, vendorId: schema.users.vendorId })
+    .from(schema.users)
+    .where(sql`lower(${schema.users.email}) = ${normalized}`)
+    .limit(1);
+
+  if (!userRow) return false;
+  if (userRow.vendorId) return true;
+
+  const [permRow] = await db
+    .select({ permission: schema.permissionUser.permission })
+    .from(schema.permissionUser)
+    .where(eq(schema.permissionUser.userId, userRow.id))
+    .limit(1);
+
+  return Boolean(permRow);
 }

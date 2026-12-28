@@ -155,6 +155,7 @@ export async function POST(request: Request) {
     await sendGuardedTransactionalEmail({
       to: settings.support_email,
       emailIsSynthetic: false,
+      replyTo: emailClean,
       subject: `[${referenceCode}] ${topicLabel} — ${parsed.data.name}`,
       html,
       templateKey: 'public_contact_inquiry',

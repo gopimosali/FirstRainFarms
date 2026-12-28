@@ -7,6 +7,7 @@ import {
   renderMailButton,
   renderMailHeading,
   renderMailKeyValueList,
+  renderMailOtpCodeBox,
   renderMailPanel,
   renderMailParagraph,
   renderMailSignoff,
@@ -348,5 +349,46 @@ export function renderComplianceAlertEmail(data: {
     headerTag: data.tag,
     bodyHtml,
     subcopyHtml: 'Automated compliance reminder from First Rain Farms.',
+  });
+}
+
+export interface EmailOtpEmailData {
+  otp: string;
+  email: string;
+  expiresInMinutes?: number;
+  supportEmail?: string;
+}
+
+export function renderEmailOtpEmail(data: EmailOtpEmailData): string {
+  const expiresInMinutes = data.expiresInMinutes ?? 30;
+  const supportEmail = data.supportEmail ?? 'hello@firstrainfarms.com';
+  const cleanCode = data.otp.trim();
+
+  const bodyHtml = [
+    renderMailHeading('Your sign-in verification code', {
+      subtitle: 'Use this one-time code to continue to your First Rain Farms account.',
+    }),
+    renderMailParagraph(
+      `Your First Rain Farms verification code for <strong>${escapeHtml(data.email)}</strong> is below. Click or tap the code to select and copy it:`,
+    ),
+    renderMailOtpCodeBox({
+      code: cleanCode,
+      caption: `Tap or double-click to copy · Valid for ${expiresInMinutes} minutes · Single-use code`,
+    }),
+    renderMailPanel(
+      `<strong style="color:${FRF_MAIL_COLORS.forest};">Keep this code private</strong><br />First Rain Farms will never ask you to share a sign-in code over phone or WhatsApp.`,
+      { tone: 'neutral', marginPx: '16px 0 0 0' },
+    ),
+    renderMailSignoff('Warm regards,', 'The First Rain Farms Team'),
+  ].join('\n');
+
+  const subcopyHtml = `Didn&rsquo;t request this sign-in code? You can safely ignore this email &mdash; no changes were made to your account. Need help? Write to us at <a href="mailto:${escapeHtml(supportEmail)}" style="color:${FRF_MAIL_COLORS.terracotta};">${escapeHtml(supportEmail)}</a>.`;
+
+  return renderEmailLayout({
+    title: `${cleanCode} is your First Rain Farms verification code`,
+    preheader: `Your First Rain Farms verification code is ${cleanCode} (valid for ${expiresInMinutes} minutes).`,
+    headerTag: 'Sign-In Code',
+    bodyHtml,
+    subcopyHtml,
   });
 }

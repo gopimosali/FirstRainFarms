@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   renderContactInquiryEmail,
+  renderEmailOtpEmail,
   renderOrderConfirmedEmail,
   renderOrderDeliveredEmail,
   renderRefundProcessedEmail,
@@ -283,5 +284,20 @@ describe('Statutory Invoice & Laravel-Style Shared Email Layout', () => {
     });
     expect(contact).toContain('MSG-ABC123');
     expect(contact).toContain('Where is my jar?');
+
+    const otpHtml = renderEmailOtpEmail({
+      otp: '482915',
+      email: 'shopper@example.com',
+      supportEmail: 'hello@firstrainfarms.com',
+    });
+    expect(otpHtml).toContain('https://cdn.firstrainfarms.com/brand/logo-horizontal-light.png');
+    expect(otpHtml).not.toContain('Life Grows Here, Naturally.');
+    expect(otpHtml).toContain('>482915</code>');
+    expect(otpHtml).not.toContain('4 8 2 9 1 5');
+    expect(otpHtml).toContain('user-select:all');
+    expect(otpHtml).toContain('Valid for 30 minutes');
+    expect(otpHtml).toContain('shopper@example.com');
+    expect(otpHtml).toContain('Sign-In Code');
+    expect(otpHtml).toContain('hello@firstrainfarms.com');
   });
 });

@@ -6,13 +6,14 @@ import {
   CheckCircle2,
   FileText,
   Lock,
+  Mail,
   PackageCheck,
   ShieldCheck,
+  Smartphone,
   Wallet,
 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import Script from 'next/script';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
@@ -62,6 +63,11 @@ function getAuthQueryError(): string {
   return 'Could not complete sign-in. Please try again.';
 }
 
+function isValidEmailInput(value: string): boolean {
+  const trimmed = value.trim();
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed);
+}
+
 function GoogleGlyph() {
   return (
     <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
@@ -86,11 +92,12 @@ function GoogleGlyph() {
 }
 
 export default function LoginPage() {
-  const router = useRouter();
+  const [otpChannel, setOtpChannel] = useState<'email' | 'phone'>('email');
+  const [emailInput, setEmailInput] = useState('');
   const [phoneDigits, setPhoneDigits] = useState('');
   const [otp, setOtp] = useState('');
-  const [step, setStep] = useState<'phone' | 'otp'>('phone');
-  const [phoneE164, setPhoneE164] = useState('');
+  const [step, setStep] = useState<'input' | 'otp'>('input');
+  const [sentDestination, setSentDestination] = useState('');
   const nextPath = useSyncExternalStore(subscribeNoop, getSafeNextPath, getDefaultNextPath);
   const queryError = useSyncExternalStore(subscribeNoop, getAuthQueryError, getEmptyString);
   const [resendIn, setResendIn] = useState(0);
@@ -117,7 +124,7 @@ export default function LoginPage() {
     nextPath.startsWith('/staff');
 
   const mountTurnstile = useCallback(() => {
-    if (!TURNSTILE_SITE_KEY || step !== 'phone') return;
+    if (!TURNSTILE_SITE_KEY || step !== 'input') return;
     if (!window.turnstile || !turnstileContainerRef.current) return;
     if (turnstileWidgetIdRef.current) return;
 
@@ -140,9 +147,59 @@ export default function LoginPage() {
     };
   }, [turnstileReady, mountTurnstile]);
 
+  function resetTurnstile() {
+    setTurnstileToken(null);
+    if (turnstileWidgetIdRef.current && window.turnstile) {
+      window.turnstile.reset(turnstileWidgetIdRef.current);
+    }
+  }
+
   async function handleSendOtp(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+
+    if (otpChannel === 'email') {
+      const cleanEmail = emailInput.trim().toLowerCase();
+      if (!isValidEmailInput(cleanEmail)) {
+        setError('Please enter a valid email address.');
+        return;
+      }
+      if (TURNSTILE_SITE_KEY && !turnstileToken) {
+        setError('Please complete the quick security check below first.');
+        return;
+      }
+      setLoading(true);
+      try {
+        const res = await fetch('/api/auth/otp/email/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: cleanEmail,
+            turnstile_token: turnstileToken,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          ok?: boolean;
+          email?: string;
+          error?: string;
+        };
+        if (!res.ok || !data.ok) {
+          setError(data.error ?? 'Could not send verification email right now. Please try again.');
+          resetTurnstile();
+          return;
+        }
+        setSentDestination(data.email ?? cleanEmail);
+        setOtp('');
+        setResendIn(30);
+        setStep('otp');
+      } catch {
+        setError('Network error sending verification code. Please check your connection.');
+      } finally {
+        setLoading(false);
+      }
+      return;
+    }
+
     if (phoneDigits.length !== 10) {
       setError('Please enter a valid 10-digit Indian mobile number.');
       return;
@@ -161,16 +218,17 @@ export default function LoginPage() {
           turnstile_token: turnstileToken,
         }),
       });
-      const data = (await res.json()) as { ok?: boolean; phone_e164?: string; error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        phone_e164?: string;
+        error?: string;
+      };
       if (!res.ok || !data.ok) {
         setError(data.error ?? 'Could not send OTP right now. Please try again.');
-        setTurnstileToken(null);
-        if (turnstileWidgetIdRef.current && window.turnstile) {
-          window.turnstile.reset(turnstileWidgetIdRef.current);
-        }
+        resetTurnstile();
         return;
       }
-      setPhoneE164(data.phone_e164 ?? `+91${phoneDigits}`);
+      setSentDestination(data.phone_e164 ?? `+91${phoneDigits}`);
       setOtp('');
       setResendIn(30);
       setStep('otp');
@@ -184,25 +242,45 @@ export default function LoginPage() {
   async function handleVerifyOtp(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (otp.trim().length !== 6) {
-      setError('Please enter the 6-digit code sent to your phone.');
+    const cleanOtp = otp.trim();
+    if (cleanOtp.length !== 6) {
+      setError(
+        otpChannel === 'email'
+          ? 'Please enter the 6-digit code sent to your email.'
+          : 'Please enter the 6-digit code sent to your phone.',
+      );
       return;
     }
     setLoading(true);
     try {
-      const res = await fetch('/api/auth/phone-number/verify', {
+      const endpoint =
+        otpChannel === 'email' ? '/api/auth/sign-in/email-otp' : '/api/auth/phone-number/verify';
+      const payload =
+        otpChannel === 'email'
+          ? { email: sentDestination, otp: cleanOtp }
+          : { phoneNumber: sentDestination, code: cleanOtp };
+
+      const res = await fetch(endpoint, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phoneNumber: phoneE164, code: otp.trim() }),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) {
-        const errData = (await res.json().catch(() => ({}))) as { error?: string };
-        setError(errData.error ?? 'That code is invalid or has expired. Please try again.');
+        const errData = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          message?: string;
+        };
+        setError(
+          errData.error ??
+            errData.message ??
+            'That code is invalid or has expired. Please try again.',
+        );
         return;
       }
-      router.push(getSafeNextPath());
-      router.refresh();
+      // Full browser navigation ensures the fresh HttpOnly session cookie is applied
+      // immediately across Server Components and header chrome with zero stale RSC redirect race.
+      window.location.assign(getSafeNextPath());
     } catch {
       setError('Network error verifying your code. Please try again.');
     } finally {
@@ -256,6 +334,11 @@ export default function LoginPage() {
       <span>{googleLoading ? 'Opening Google…' : 'Continue with Google'}</span>
     </button>
   );
+
+  const canSubmitInput =
+    !loading &&
+    (otpChannel === 'email' ? isValidEmailInput(emailInput) : phoneDigits.length === 10) &&
+    (!TURNSTILE_SITE_KEY || Boolean(turnstileToken));
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12 lg:py-16">
@@ -345,15 +428,17 @@ export default function LoginPage() {
             </div>
 
             <h1 className="font-heading text-2xl font-bold tracking-tight text-stone-900 sm:text-[28px]">
-              {step === 'phone' ? 'Sign in or create account' : 'Enter verification code'}
+              {step === 'input' ? 'Sign in or create account' : 'Enter verification code'}
             </h1>
             <p className="mt-1.5 text-sm text-stone-600">
-              {step === 'phone'
-                ? 'Quick, passwordless sign-in for shoppers, village producers, and team members.'
-                : `We sent a 6-digit code to ${phoneE164}.`}
+              {step === 'input'
+                ? 'Quick, passwordless sign-in with Email OTP, Mobile OTP, or Google.'
+                : otpChannel === 'email'
+                  ? `We sent a 6-digit code to ${sentDestination}. Check your inbox to continue.`
+                  : `We sent a 6-digit code to ${sentDestination}.`}
             </p>
 
-            {isConsoleReturn && step === 'phone' && (
+            {isConsoleReturn && step === 'input' && (
               <div className="mt-4 flex items-start gap-2 rounded-xl border border-frf-terracotta/25 bg-[#F4EEE1]/70 px-3.5 py-2.5 text-xs text-stone-800">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-frf-terracotta" />
                 <span>
@@ -373,49 +458,113 @@ export default function LoginPage() {
             )}
 
             {/* When returning to Admin/Vendor/Staff console, prioritize Google right at top */}
-            {isConsoleReturn && step === 'phone' && (
+            {isConsoleReturn && step === 'input' && (
               <div className="mt-6">
                 {googleButton}
                 <div className="my-6 flex items-center gap-3 text-xs text-stone-400">
                   <span className="h-px flex-1 bg-stone-200" />
-                  <span>or sign in as a customer with mobile OTP</span>
+                  <span>or sign in as a customer with OTP</span>
                   <span className="h-px flex-1 bg-stone-200" />
                 </div>
               </div>
             )}
 
-            {step === 'phone' ? (
+            {step === 'input' ? (
               <form
                 onSubmit={handleSendOtp}
                 className={isConsoleReturn ? 'space-y-4' : 'mt-6 space-y-4'}
               >
-                <div>
-                  <label
-                    htmlFor="login-phone"
-                    className="mb-1.5 block text-xs font-semibold text-stone-800"
+                {/* Segmented Email OTP / Mobile OTP channel switcher (44px+ touch targets) */}
+                <div
+                  role="tablist"
+                  aria-label="Sign-in method"
+                  className="grid grid-cols-2 gap-1.5 rounded-xl border border-stone-200 bg-[#FAF8F3] p-1"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={otpChannel === 'email'}
+                    onClick={() => {
+                      setOtpChannel('email');
+                      setError(null);
+                    }}
+                    className={`flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 text-xs font-semibold transition ${
+                      otpChannel === 'email'
+                        ? 'bg-white text-frf-forest shadow-2xs ring-1 ring-stone-200/80'
+                        : 'text-stone-600 hover:text-stone-900'
+                    }`}
                   >
-                    Mobile Number (WhatsApp or SMS)
-                  </label>
-                  <div className="flex h-12 overflow-hidden rounded-xl border border-stone-300 bg-white transition focus-within:border-frf-terracotta focus-within:ring-2 focus-within:ring-frf-terracotta/15">
-                    <span className="flex shrink-0 items-center border-r border-stone-200 bg-stone-50 px-3.5 text-sm font-semibold text-stone-700">
-                      🇮🇳 +91
-                    </span>
+                    <Mail className="h-4 w-4 shrink-0" />
+                    <span>Email OTP</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={otpChannel === 'phone'}
+                    onClick={() => {
+                      setOtpChannel('phone');
+                      setError(null);
+                    }}
+                    className={`flex min-h-11 items-center justify-center gap-2 rounded-lg px-3 text-xs font-semibold transition ${
+                      otpChannel === 'phone'
+                        ? 'bg-white text-frf-forest shadow-2xs ring-1 ring-stone-200/80'
+                        : 'text-stone-600 hover:text-stone-900'
+                    }`}
+                  >
+                    <Smartphone className="h-4 w-4 shrink-0" />
+                    <span>Mobile (+91)</span>
+                  </button>
+                </div>
+
+                {otpChannel === 'email' ? (
+                  <div>
+                    <label
+                      htmlFor="login-email"
+                      className="mb-1.5 block text-xs font-semibold text-stone-800"
+                    >
+                      Email Address
+                    </label>
                     <input
-                      id="login-phone"
+                      id="login-email"
                       required
-                      type="tel"
-                      inputMode="numeric"
-                      autoComplete="tel-national"
-                      maxLength={10}
-                      value={phoneDigits}
-                      onChange={(e) =>
-                        setPhoneDigits(e.target.value.replace(/\D/g, '').slice(0, 10))
-                      }
-                      placeholder="98765 43210"
-                      className="h-full w-full bg-transparent px-3.5 text-sm font-medium tracking-wide text-stone-900 placeholder:text-stone-400 focus:outline-none"
+                      type="email"
+                      inputMode="email"
+                      autoComplete="email"
+                      value={emailInput}
+                      onChange={(e) => setEmailInput(e.target.value)}
+                      placeholder="you@example.com"
+                      className="h-12 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm font-medium text-stone-900 placeholder:text-stone-400 transition focus:border-frf-terracotta focus:outline-none focus:ring-2 focus:ring-frf-terracotta/15"
                     />
                   </div>
-                </div>
+                ) : (
+                  <div>
+                    <label
+                      htmlFor="login-phone"
+                      className="mb-1.5 block text-xs font-semibold text-stone-800"
+                    >
+                      Mobile Number (WhatsApp or SMS)
+                    </label>
+                    <div className="flex h-12 overflow-hidden rounded-xl border border-stone-300 bg-white transition focus-within:border-frf-terracotta focus-within:ring-2 focus-within:ring-frf-terracotta/15">
+                      <span className="flex shrink-0 items-center border-r border-stone-200 bg-stone-50 px-3.5 text-sm font-semibold text-stone-700">
+                        🇮🇳 +91
+                      </span>
+                      <input
+                        id="login-phone"
+                        required
+                        type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel-national"
+                        maxLength={10}
+                        value={phoneDigits}
+                        onChange={(e) =>
+                          setPhoneDigits(e.target.value.replace(/\D/g, '').slice(0, 10))
+                        }
+                        placeholder="98765 43210"
+                        className="h-full w-full bg-transparent px-3.5 text-sm font-medium tracking-wide text-stone-900 placeholder:text-stone-400 focus:outline-none"
+                      />
+                    </div>
+                  </div>
+                )}
 
                 {TURNSTILE_SITE_KEY && (
                   <div className="flex min-h-[65px] items-center justify-center">
@@ -425,14 +574,16 @@ export default function LoginPage() {
 
                 <button
                   type="submit"
-                  disabled={
-                    loading ||
-                    phoneDigits.length !== 10 ||
-                    (Boolean(TURNSTILE_SITE_KEY) && !turnstileToken)
-                  }
+                  disabled={!canSubmitInput}
                   className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-frf-forest px-5 text-sm font-semibold text-white shadow-xs transition hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <span>{loading ? 'Sending code…' : 'Get OTP on WhatsApp / SMS'}</span>
+                  <span>
+                    {loading
+                      ? 'Sending code…'
+                      : otpChannel === 'email'
+                        ? 'Get OTP via Email'
+                        : 'Get OTP on WhatsApp / SMS'}
+                  </span>
                   <ArrowRight className="h-4 w-4" />
                 </button>
               </form>
@@ -452,9 +603,15 @@ export default function LoginPage() {
                     type="text"
                     inputMode="numeric"
                     autoComplete="one-time-code"
-                    maxLength={6}
                     value={otp}
                     onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                    onPaste={(e) => {
+                      const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+                      if (pasted) {
+                        e.preventDefault();
+                        setOtp(pasted);
+                      }
+                    }}
                     placeholder="• • • • • •"
                     className="h-13 w-full rounded-xl border border-stone-300 bg-white px-4 text-center font-mono text-xl font-bold tracking-[0.45em] text-stone-900 placeholder:tracking-[0.25em] placeholder:text-stone-300 focus:border-frf-terracotta focus:outline-none focus:ring-2 focus:ring-frf-terracotta/15"
                   />
@@ -473,15 +630,15 @@ export default function LoginPage() {
                   <button
                     type="button"
                     onClick={() => {
-                      setStep('phone');
+                      setStep('input');
                       setOtp('');
                       setError(null);
                       setTurnstileToken(null);
                     }}
-                    className="inline-flex items-center gap-1 font-semibold text-stone-600 hover:text-stone-900"
+                    className="inline-flex min-h-10 items-center gap-1 font-semibold text-stone-600 hover:text-stone-900"
                   >
                     <ArrowLeft className="h-3.5 w-3.5" />
-                    Change number
+                    {otpChannel === 'email' ? 'Change email' : 'Change number'}
                   </button>
 
                   {resendIn > 0 ? (
@@ -490,10 +647,10 @@ export default function LoginPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        setStep('phone');
+                        setStep('input');
                         setTurnstileToken(null);
                       }}
-                      className="font-semibold text-frf-terracotta hover:underline"
+                      className="min-h-10 font-semibold text-frf-terracotta hover:underline"
                     >
                       Send a new code
                     </button>
@@ -503,7 +660,7 @@ export default function LoginPage() {
             )}
 
             {/* Standard customer view: Google option below divider */}
-            {!isConsoleReturn && step === 'phone' && (
+            {!isConsoleReturn && step === 'input' && (
               <>
                 <div className="my-6 flex items-center gap-3 text-xs text-stone-400">
                   <span className="h-px flex-1 bg-stone-200" />

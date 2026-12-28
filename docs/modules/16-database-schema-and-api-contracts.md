@@ -24,8 +24,9 @@ Every table below has a complete PostgreSQL DDL across registered Drizzle migrat
 
 | Method & Endpoint | Auth / Guard | Purpose |
 | :--- | :--- | :--- |
-| `GET/POST /api/auth/[...all]` | Better Auth + Redis Rate Limit | Better Auth handler (Google OAuth, Phone OTP verification, `HttpOnly` DB sessions); direct `/api/auth/phone-number/send-otp` bypass is blocked with `403` |
+| `GET/POST /api/auth/[...all]` | Better Auth + Redis Rate Limit | Better Auth handler (Google OAuth, Email OTP & Phone OTP verification, `HttpOnly` DB sessions); direct `/api/auth/phone-number/send-otp` & `/api/auth/email-otp/send-verification-otp` bypasses are blocked with `403`; Staff/Vendor Email OTP blocked with `403` |
 | `POST /api/auth/otp/send` | Turnstile + Fail-Closed Redis | Guarded `+91` WhatsApp/SMS OTP sender |
+| `POST /api/auth/otp/email/send` | Turnstile + Fail-Closed Redis | Guarded Email OTP sender via Microsoft Graph / Resend (blocks Staff/Vendor accounts — Google OAuth mandatory) |
 | `POST /api/auth/step-up` | Authenticated Google Re-auth | Stamps `sessions.step_up_verified_at` for high-risk refunds, payouts & staff permission changes |
 | `POST /api/invitations/accept` | Verified Google OAuth | Atomically claims an open invitation (`accepted_at IS NULL`) and grants template permissions |
 | `GET/PUT/DELETE /api/cart` | Signed Rotating `HttpOnly` Cookie | Server-side cart backed by `public.carts` with live stock caps and DB upsell resolution |
@@ -117,9 +118,14 @@ R2_PRIVATE_BUCKET=firstrain-private
 UPSTASH_REDIS_REST_URL=
 UPSTASH_REDIS_REST_TOKEN=
 
-# Notifications (WhatsApp Primary + Resend Email + MSG91 SMS OTP Fallback)
+# Notifications (WhatsApp Primary + Microsoft Graph Mail / Resend Email + MSG91 SMS OTP Fallback)
 WHATSAPP_PHONE_NUMBER_ID=
 WHATSAPP_ACCESS_TOKEN=
+EMAIL_PROVIDER=microsoft
+MICROSOFT_TENANT_ID=
+MICROSOFT_CLIENT_ID=
+MICROSOFT_CLIENT_SECRET=
+MICROSOFT_MAIL_FROM=hello@firstrainfarms.com
 RESEND_API_KEY=
 MSG91_AUTH_KEY=
 MSG91_OTP_TEMPLATE_ID=

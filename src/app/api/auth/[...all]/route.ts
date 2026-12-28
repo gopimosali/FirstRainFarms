@@ -1,8 +1,11 @@
 import { toNextJsHandler } from 'better-auth/next-js';
 import { NextResponse } from 'next/server';
-import { getAuth } from '@/lib/auth/auth';
-import { normalizeIndianPhoneE164 } from '@/lib/auth/email-guard';
-import { enforceOtpVerifyRateLimits } from '@/lib/security/rate-limit';
+import { getAuth, isPrivilegedEmailAccount } from '@/lib/auth/auth';
+import { isDeliverableEmail, normalizeIndianPhoneE164 } from '@/lib/auth/email-guard';
+import {
+  enforceEmailOtpVerifyRateLimits,
+  enforceOtpVerifyRateLimits,
+} from '@/lib/security/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,12 +65,75 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const pathname = new URL(request.url).pathname.replace(/\/+$/, '');
 
-  // Block direct unguarded OTP-send bypass: clients MUST go through /api/auth/otp/send (Turnstile + Redis limits)
+  // Block direct unguarded OTP-send bypass: clients MUST go through guarded Turnstile + Redis routes
   if (pathname === '/api/auth/phone-number/send-otp') {
     return NextResponse.json(
       { error: 'Use /api/auth/otp/send with human verification.', code: 'USE_GUARDED_OTP_SEND_ROUTE' },
       { status: 403 },
     );
+  }
+
+  if (pathname === '/api/auth/email-otp/send-verification-otp') {
+    return NextResponse.json(
+      {
+        error: 'Use /api/auth/otp/email/send with human verification.',
+        code: 'USE_GUARDED_EMAIL_OTP_SEND_ROUTE',
+      },
+      { status: 403 },
+    );
+  }
+
+  // Enforce shared Redis brute-force limits + Staff/Vendor Google-only guard on Email OTP sign-in
+  if (pathname === '/api/auth/sign-in/email-otp') {
+    const rawBody = await request.text();
+    let parsedEmail = '';
+    try {
+      const json = JSON.parse(rawBody) as { email?: string };
+      if (typeof json.email === 'string' && isDeliverableEmail(json.email, false)) {
+        parsedEmail = json.email.trim().toLowerCase();
+      } else {
+        return NextResponse.json({ error: 'Enter a valid email address.' }, { status: 400 });
+      }
+    } catch {
+      return NextResponse.json({ error: 'Invalid request body.' }, { status: 400 });
+    }
+
+    const ip =
+      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ??
+      request.headers.get('x-real-ip') ??
+      'unknown';
+
+    const rl = await enforceEmailOtpVerifyRateLimits({ email: parsedEmail, ip });
+    if (!rl.allowed) {
+      return NextResponse.json(
+        {
+          error: rl.unavailable
+            ? 'Verification service is temporarily unavailable. Please try again shortly.'
+            : 'Too many OTP verification attempts. Please wait 15 minutes.',
+          code: rl.reason,
+        },
+        { status: rl.unavailable ? 503 : 429 },
+      );
+    }
+
+    if (await isPrivilegedEmailAccount(parsedEmail)) {
+      return NextResponse.json(
+        {
+          error: 'Team members and village producers must sign in with Google.',
+          code: 'STAFF_VENDOR_GOOGLE_REQUIRED',
+        },
+        { status: 403 },
+      );
+    }
+
+    const replayReq = new Request(request.url, {
+      method: request.method,
+      headers: request.headers,
+      body: rawBody,
+    });
+    const { POST: handler } = toNextJsHandler(getAuth());
+    const response = await handler(replayReq);
+    return withLegacyDomainCookieCleanup(request, pathname, response);
   }
 
   // Enforce shared Redis brute-force limits on OTP verification before invoking Better Auth

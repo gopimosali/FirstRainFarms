@@ -128,6 +128,60 @@ export async function enforceOtpVerifyRateLimits(input: {
 }
 
 /**
+ * Multi-layer Email OTP abuse guard:
+ * - Per email: 3 / 15m
+ * - Per IP: 10 / 15m
+ * - Per /24 subnet: 25 / 15m
+ * - Global daily cap: 500 / 24h
+ */
+export async function enforceEmailOtpSendRateLimits(input: {
+  email: string;
+  ip: string;
+}): Promise<RateLimitResult> {
+  const normalized = input.email.trim().toLowerCase();
+  const checks = await Promise.all([
+    checkSlidingLimit({ prefix: 'otp:email:addr', identifier: normalized, requests: 3, window: '15 m' }),
+    checkSlidingLimit({ prefix: 'otp:email:ip', identifier: input.ip, requests: 10, window: '15 m' }),
+    checkSlidingLimit({
+      prefix: 'otp:email:subnet',
+      identifier: extractSubnet24(input.ip),
+      requests: 25,
+      window: '15 m',
+    }),
+    checkSlidingLimit({ prefix: 'otp:email:global', identifier: 'all', requests: 500, window: '1 d' }),
+  ]);
+
+  const failed = checks.find((c) => !c.allowed);
+  return failed ?? { allowed: true };
+}
+
+/**
+ * Brute-force guard on Email OTP verification attempts:
+ * - Per email: 5 / 15m
+ * - Per IP: 15 / 15m
+ * - Per /24 subnet: 40 / 15m
+ */
+export async function enforceEmailOtpVerifyRateLimits(input: {
+  email: string;
+  ip: string;
+}): Promise<RateLimitResult> {
+  const normalized = input.email.trim().toLowerCase();
+  const checks = await Promise.all([
+    checkSlidingLimit({ prefix: 'otp:email:verify:addr', identifier: normalized, requests: 5, window: '15 m' }),
+    checkSlidingLimit({ prefix: 'otp:email:verify:ip', identifier: input.ip, requests: 15, window: '15 m' }),
+    checkSlidingLimit({
+      prefix: 'otp:email:verify:subnet',
+      identifier: extractSubnet24(input.ip),
+      requests: 40,
+      window: '15 m',
+    }),
+  ]);
+
+  const failed = checks.find((c) => !c.allowed);
+  return failed ?? { allowed: true };
+}
+
+/**
  * Verifies a Cloudflare Turnstile response token server-side.
  * Required in production on OTP send and public form abuse surfaces.
  */

@@ -14,7 +14,7 @@ import {
   renderStatutoryInvoiceHtml,
 } from '@/lib/invoices/generator';
 import { releaseHeldMtoReservations } from '@/lib/checkout/made-to-order';
-import { sendGuardedTransactionalEmail } from '@/lib/notifications/mailer';
+import { getDefaultOpsInbox, sendGuardedTransactionalEmail } from '@/lib/notifications/mailer';
 import {
   getPaymentSupportSettings,
   getPlatformComplianceSettingsUncached,
@@ -409,7 +409,7 @@ export const dispatchOutboxCron = inngest.createFunction(
     let dispatched = 0;
     const env = getEnv();
     const appUrl = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, '');
-    const opsInbox = env.RESEND_FROM_EMAIL ?? 'ops@firstrainfarms.com';
+    const opsInbox = getDefaultOpsInbox(env);
     const [platformCompliance, paymentSupport] = await Promise.all([
       getPlatformComplianceSettingsUncached(),
       getPaymentSupportSettings(),

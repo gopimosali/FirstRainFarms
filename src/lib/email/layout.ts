@@ -52,6 +52,8 @@ export interface EmailLayoutOptions {
   brandName?: string;
   brandTagline?: string;
   brandUrl?: string;
+  /** Optional PNG brand icon URL shown inside the Zentrix-inspired framed header badge. */
+  brandLogoUrl?: string;
   /** Optional small pill badge shown at the top-right of the header strip inside the card. */
   headerTag?: string;
   /** Optional non-printed top toolbar HTML (e.g., Print / Save PDF bar on invoice preview). */
@@ -69,8 +71,9 @@ export interface EmailLayoutOptions {
 export function renderEmailLayout(options: EmailLayoutOptions): string {
   const maxWidth = options.maxWidthPx ?? 600;
   const brandName = options.brandName ?? 'First Rain Farms';
-  const brandTagline = options.brandTagline ?? 'Life Grows Here, Naturally.';
   const brandUrl = options.brandUrl ?? 'https://FirstRainFarms.com';
+  const brandLogoUrl =
+    options.brandLogoUrl ?? 'https://cdn.firstrainfarms.com/brand/logo-horizontal-light.png';
   const year = new Date().getFullYear();
 
   const defaultFooterLines = [
@@ -196,16 +199,11 @@ export function renderEmailLayout(options: EmailLayoutOptions): string {
     <tr>
       <td align="center" class="frf-outer-pad" style="padding:28px 16px 36px 16px;">
         <table role="presentation" class="frf-container" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:${maxWidth}px;margin:0 auto;">
-          <!-- Centered Laravel-Style Brand Header -->
+          <!-- Clean Centered Horizontal Brand Logo (transparent on cream canvas, no card or subtitle) -->
           <tr>
-            <td align="center" class="frf-brand-header" style="padding:6px 0 22px 0;text-align:center;">
+            <td align="center" class="frf-brand-header" style="padding:8px 0 22px 0;text-align:center;">
               <a href="${escapeHtml(brandUrl)}" style="text-decoration:none;display:inline-block;">
-                <span style="display:block;font-family:${FRF_MAIL_FONTS.heading};font-size:20px;font-weight:700;letter-spacing:0.12em;color:${FRF_MAIL_COLORS.forest};text-transform:uppercase;">
-                  ${escapeHtml(brandName)}
-                </span>
-                <span style="display:block;margin-top:4px;font-family:${FRF_MAIL_FONTS.accent};font-size:12px;font-style:italic;color:${FRF_MAIL_COLORS.terracotta};letter-spacing:0.03em;">
-                  ${escapeHtml(brandTagline)}
-                </span>
+                <img src="${escapeHtml(brandLogoUrl)}" width="220" height="55" alt="${escapeHtml(brandName)}" style="display:block;width:220px;max-width:100%;height:auto;margin:0 auto;border:0;outline:none;text-decoration:none;font-family:${FRF_MAIL_FONTS.heading};font-size:18px;font-weight:700;color:${FRF_MAIL_COLORS.forest};" />
               </a>
             </td>
           </tr>
@@ -423,4 +421,34 @@ export function renderMailSignoff(closing = 'Warm regards,', sender = 'The First
     ${escapeHtml(closing)}<br />
     <strong style="color:${FRF_MAIL_COLORS.forest};">${escapeHtml(sender)}</strong>
   </p>`;
+}
+
+/**
+ * Prominent centered smart-copyable one-time verification code block (Gmail/Outlook/Apple Mail safe).
+ * Renders contiguous digits (no inner spaces) with CSS letter-spacing + `user-select: all`
+ * so one click/double-click/mobile tap copies the clean 6-digit code and OS/mail-client
+ * OTP autofill banners detect it reliably.
+ */
+export function renderMailOtpCodeBox(input: {
+  code: string;
+  caption?: string;
+}): string {
+  const cleanCode = input.code.trim();
+  const captionHtml = input.caption
+    ? `<p style="margin:12px 0 0 0;font-family:${FRF_MAIL_FONTS.body};font-size:12px;line-height:1.45;color:${FRF_MAIL_COLORS.mutedText};">${escapeHtml(input.caption)}</p>`
+    : '';
+  return `<table role="presentation" class="frf-avoid-break" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:22px 0;">
+    <tr>
+      <td align="center" style="padding:22px 18px;background-color:${FRF_MAIL_COLORS.panelBg};border:1px solid ${FRF_MAIL_COLORS.border};border-top:3px solid ${FRF_MAIL_COLORS.terracotta};border-radius:8px;text-align:center;">
+        <table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;">
+          <tr>
+            <td align="center" style="padding:10px 22px;background-color:${FRF_MAIL_COLORS.surface};border:1px dashed ${FRF_MAIL_COLORS.terracotta};border-radius:6px;">
+              <code style="display:inline-block;font-family:${FRF_MAIL_FONTS.mono};font-size:32px;font-weight:700;letter-spacing:0.32em;padding-left:0.32em;color:${FRF_MAIL_COLORS.forest};line-height:1.2;cursor:text;user-select:all;-webkit-user-select:all;-moz-user-select:all;">${escapeHtml(cleanCode)}</code>
+            </td>
+          </tr>
+        </table>
+        ${captionHtml}
+      </td>
+    </tr>
+  </table>`;
 }
