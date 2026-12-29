@@ -1,8 +1,10 @@
 import { and, eq, sql } from 'drizzle-orm';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { PendingInviteBanner } from '@/components/auth/PendingInviteBanner';
 import { ConsoleShell } from '@/components/console/ConsoleShell';
 import { getFreshSessionWithPermissions } from '@/lib/auth/guards';
+import { getPendingInvitationBannerState } from '@/lib/auth/invitations';
 import { buildVendorNavGroups } from '@/lib/console/navigation';
 import { getDb, schema } from '@/lib/db';
 
@@ -10,11 +12,28 @@ export const dynamic = 'force-dynamic';
 
 export default async function VendorLayout({ children }: { children: React.ReactNode }) {
   const session = await getFreshSessionWithPermissions().catch(() => null);
-  if (!session) redirect('/login');
+  if (!session) redirect('/login?next=/vendor');
 
   if (!session.user.vendorId || session.permissions.size === 0) {
+    const pendingInviteState = session.user.email
+      ? await getPendingInvitationBannerState(session)
+      : null;
+
     return (
       <div className="mx-auto max-w-lg px-4 py-20 text-center">
+        {pendingInviteState && (
+          <div className="mb-8">
+            <PendingInviteBanner
+              email={pendingInviteState.invite.email}
+              roleLabel={pendingInviteState.invite.templateLabel}
+              isVendor={Boolean(
+                pendingInviteState.invite.vendorId ||
+                  pendingInviteState.invite.templateSlug === 'vendor',
+              )}
+              canAcceptDirectly={pendingInviteState.canAcceptDirectly}
+            />
+          </div>
+        )}
         <h1 className="font-heading text-2xl font-bold text-frf-forest">
           Producer Portal Access Required
         </h1>

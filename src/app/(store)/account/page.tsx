@@ -3,8 +3,10 @@ import { desc, eq, sql } from 'drizzle-orm';
 import { redirect } from 'next/navigation';
 import { Clock, Package, ShieldCheck, Star, UserCog, Wallet } from 'lucide-react';
 import { LogoutButton } from '@/components/auth/LogoutButton';
+import { PendingInviteBanner } from '@/components/auth/PendingInviteBanner';
 import { VillageHarvestShareCard } from '@/components/store/VillageHarvestShareCard';
 import { getFreshSessionWithPermissions } from '@/lib/auth/guards';
+import { getPendingInvitationBannerState } from '@/lib/auth/invitations';
 import { buildOrderShareContext } from '@/lib/brand/harvest-share';
 import { getDb, schema } from '@/lib/db';
 import { getCustomerAccountReviewsData } from '@/lib/reviews/queries';
@@ -47,6 +49,11 @@ export default async function AccountPage() {
   const hasAdminAccess = !session.user.vendorId && session.permissions.size > 0;
   const hasStaffAccess = !session.user.vendorId && session.permissions.size > 0;
   const hasVendorAccess = Boolean(session.user.vendorId && session.permissions.size > 0);
+
+  const pendingInviteState =
+    session.user.email && !session.user.emailIsSynthetic
+      ? await getPendingInvitationBannerState(session)
+      : null;
 
   // Build a subtle share prompt from the shopper's most recent paid, non-cancelled order
   const latestPaidOrder = recentOrders.find(
@@ -134,6 +141,20 @@ export default async function AccountPage() {
           <LogoutButton variant="pill" label="Log out" redirectTo="/login" />
         </div>
       </div>
+
+      {pendingInviteState && (
+        <div className="mt-6">
+          <PendingInviteBanner
+            email={pendingInviteState.invite.email}
+            roleLabel={pendingInviteState.invite.templateLabel}
+            isVendor={Boolean(
+              pendingInviteState.invite.vendorId ||
+                pendingInviteState.invite.templateSlug === 'vendor',
+            )}
+            canAcceptDirectly={pendingInviteState.canAcceptDirectly}
+          />
+        </div>
+      )}
 
       {/* Wallet Card */}
       <div className="mt-8 grid gap-5 sm:grid-cols-2">

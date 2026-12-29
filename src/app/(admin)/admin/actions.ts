@@ -1,6 +1,6 @@
 'use server';
 
-import { and, eq, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
@@ -102,11 +102,83 @@ export async function createStaffInvitationAction(formData: FormData) {
         vendorScoped: isVendorScoped,
       });
 
-      const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+      const now = new Date();
+      const emailLower = input.email.toLowerCase();
+
+      if (isVendorScoped && input.vendor_id) {
+        const [vendorRow] = await tx
+          .select({ id: schema.vendors.id, status: schema.vendors.status })
+          .from(schema.vendors)
+          .where(eq(schema.vendors.id, input.vendor_id))
+          .limit(1);
+        if (!vendorRow || vendorRow.status === 'ARCHIVED') {
+          throw new Error('Selected Farm / Vendor account is unavailable or archived.');
+        }
+      }
+
+      const [existingUser] = await tx
+        .select({
+          id: schema.users.id,
+          status: schema.users.status,
+          vendorId: schema.users.vendorId,
+        })
+        .from(schema.users)
+        .where(sql`LOWER(${schema.users.email}) = ${emailLower}`)
+        .limit(1);
+
+      if (existingUser) {
+        if (existingUser.status !== 'ACTIVE') {
+          throw new Error(
+            'This account is suspended or closed. Reactivate it under Team & Access before inviting.',
+          );
+        }
+
+        const existingPerms = await tx
+          .select({ permission: schema.permissionUser.permission })
+          .from(schema.permissionUser)
+          .where(eq(schema.permissionUser.userId, existingUser.id));
+
+        if (!isVendorScoped && existingUser.vendorId) {
+          throw new Error(
+            'This email is already linked to a Vendor account and cannot be invited as platform staff.',
+          );
+        }
+        if (
+          isVendorScoped &&
+          existingUser.vendorId &&
+          existingUser.vendorId !== input.vendor_id
+        ) {
+          throw new Error('This email is already linked to a different Vendor account.');
+        }
+        if (isVendorScoped && !existingUser.vendorId && existingPerms.length > 0) {
+          throw new Error(
+            'This email already has platform staff permissions and cannot be invited as a Vendor.',
+          );
+        }
+        if (existingPerms.length > 0) {
+          throw new Error(
+            'This email is already an active member. Update their permissions directly under Team & Access.',
+          );
+        }
+      }
+
+      // Supersede any older open invitations for this email so only the newest invite is active
+      await tx
+        .update(schema.invitations)
+        .set({ expiresAt: now })
+        .where(
+          and(
+            sql`LOWER(${schema.invitations.email}) = ${emailLower}`,
+            isNull(schema.invitations.acceptedAt),
+            gt(schema.invitations.expiresAt, now),
+          ),
+        );
+
+      const expiresAt = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
       const [invite] = await tx
         .insert(schema.invitations)
         .values({
-          email: input.email.toLowerCase(),
+          email: emailLower,
           templateSlug: input.template_slug,
           permissionsJson: validatedPerms,
           vendorId: input.vendor_id ?? null,
@@ -116,13 +188,13 @@ export async function createStaffInvitationAction(formData: FormData) {
         .returning();
 
       return {
-        data: { id: invite!.id, email: input.email.toLowerCase() },
+        data: { id: invite!.id, email: emailLower },
         audit: {
           action: 'STAFF_INVITATION_CREATED',
           entityType: 'INVITATION',
           entityId: invite!.id,
           after: {
-            email: input.email.toLowerCase(),
+            email: emailLower,
             template_slug: input.template_slug,
             permissions: validatedPerms,
             vendor_id: input.vendor_id ?? null,

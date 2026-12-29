@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { getAuth } from '@/lib/auth/auth';
+import { getAuth, isPrivilegedPhoneAccount } from '@/lib/auth/auth';
 import { normalizeIndianPhoneE164 } from '@/lib/auth/email-guard';
 import { enforceOtpSendRateLimits, verifyTurnstileToken } from '@/lib/security/rate-limit';
 
@@ -40,10 +40,14 @@ export async function POST(request: Request) {
     request.headers.get('x-real-ip') ??
     'unknown';
 
-  const turnstile = await verifyTurnstileToken({
-    token: parsed.data.turnstile_token,
-    remoteIp: ip,
-  });
+  const [turnstile, rl, isPrivileged] = await Promise.all([
+    verifyTurnstileToken({
+      token: parsed.data.turnstile_token,
+      remoteIp: ip,
+    }),
+    enforceOtpSendRateLimits({ phoneE164, ip }),
+    isPrivilegedPhoneAccount(phoneE164),
+  ]);
   if (!turnstile.ok) {
     return NextResponse.json(
       { error: 'Please complete the human verification check.', code: turnstile.error },
@@ -51,7 +55,6 @@ export async function POST(request: Request) {
     );
   }
 
-  const rl = await enforceOtpSendRateLimits({ phoneE164, ip });
   if (!rl.allowed) {
     return NextResponse.json(
       {
@@ -61,6 +64,16 @@ export async function POST(request: Request) {
         code: rl.reason,
       },
       { status: rl.unavailable ? 503 : 429 },
+    );
+  }
+
+  if (isPrivileged) {
+    return NextResponse.json(
+      {
+        error: 'Team members and village producers must sign in with Google.',
+        code: 'STAFF_VENDOR_GOOGLE_REQUIRED',
+      },
+      { status: 403 },
     );
   }
 

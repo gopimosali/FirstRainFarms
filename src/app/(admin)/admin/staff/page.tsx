@@ -20,6 +20,8 @@ export default async function AdminStaffPage({
   const sp = await searchParams;
   const db = getDb();
 
+  const now = new Date();
+
   const [staffMembers, invites] = await Promise.all([
     db
       .select({
@@ -162,7 +164,22 @@ export default async function AdminStaffPage({
                       {inv.expiresAt.toISOString().slice(0, 10)}
                     </td>
                     <td className="px-4 py-2.5">
-                      <StatusBadge status={inv.acceptedAt ? 'APPROVED' : 'PENDING'} label={inv.acceptedAt ? 'Accepted' : 'Pending'} />
+                      <StatusBadge
+                        status={
+                          inv.acceptedAt
+                            ? 'APPROVED'
+                            : inv.expiresAt <= now
+                              ? 'EXPIRED'
+                              : 'PENDING'
+                        }
+                        label={
+                          inv.acceptedAt
+                            ? 'Accepted'
+                            : inv.expiresAt <= now
+                              ? 'Expired'
+                              : 'Pending'
+                        }
+                      />
                     </td>
                   </tr>
                 ))

@@ -1,8 +1,10 @@
 import { sql } from 'drizzle-orm';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
+import { PendingInviteBanner } from '@/components/auth/PendingInviteBanner';
 import { ConsoleShell, type ConsoleSwitcherLink } from '@/components/console/ConsoleShell';
 import { getFreshSessionWithPermissions } from '@/lib/auth/guards';
+import { getPendingInvitationBannerState } from '@/lib/auth/invitations';
 import { buildAdminNavGroups } from '@/lib/console/navigation';
 import { getDb } from '@/lib/db';
 
@@ -10,13 +12,31 @@ export const dynamic = 'force-dynamic';
 
 export default async function AdminLayout({ children }: { children: React.ReactNode }) {
   const session = await getFreshSessionWithPermissions().catch(() => null);
-  if (!session) redirect('/login');
+  if (!session) redirect('/login?next=/admin');
 
   const hasAnyAdminPerm = session.permissions.size > 0;
 
   if (!hasAnyAdminPerm || session.user.vendorId) {
+    const pendingInviteState =
+      !session.user.vendorId && session.user.email
+        ? await getPendingInvitationBannerState(session)
+        : null;
+
     return (
       <div className="mx-auto max-w-lg px-4 py-20 text-center">
+        {pendingInviteState && (
+          <div className="mb-8">
+            <PendingInviteBanner
+              email={pendingInviteState.invite.email}
+              roleLabel={pendingInviteState.invite.templateLabel}
+              isVendor={Boolean(
+                pendingInviteState.invite.vendorId ||
+                  pendingInviteState.invite.templateSlug === 'vendor',
+              )}
+              canAcceptDirectly={pendingInviteState.canAcceptDirectly}
+            />
+          </div>
+        )}
         <h1 className="font-heading text-2xl font-bold text-frf-forest">Access Restricted</h1>
         <p className="mt-2 text-sm text-frf-forest/75">
           Your account does not have First Rain Farms platform administration permissions.

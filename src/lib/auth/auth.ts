@@ -1,7 +1,7 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { emailOTP, phoneNumber } from 'better-auth/plugins';
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, gt, isNull, sql } from 'drizzle-orm';
 import { getDb, schema } from '@/lib/db';
 import { renderEmailOtpEmail } from '@/lib/email/templates';
 import { getEnv, isProdRuntime } from '@/lib/env';
@@ -13,6 +13,10 @@ import {
   isSyntheticPhoneEmail,
   normalizeIndianPhoneE164,
 } from './email-guard';
+import {
+  acceptPendingInvitationForUser,
+  isGoogleOAuthCallbackContext,
+} from './invitations';
 
 let authInstance: ReturnType<typeof createAuth> | undefined;
 
@@ -106,6 +110,27 @@ function createAuth() {
           },
         },
       },
+      account: {
+        create: {
+          after: async (account, ctx) => {
+            if (account.providerId !== 'google' || !isGoogleOAuthCallbackContext(ctx)) {
+              return;
+            }
+            try {
+              const ipAddress =
+                ctx?.headers?.get('x-forwarded-for')?.split(',')[0]?.trim() ??
+                ctx?.headers?.get('x-real-ip') ??
+                null;
+              await acceptPendingInvitationForUser({
+                userId: account.userId,
+                ipAddress,
+              });
+            } catch (err) {
+              console.error('[auth] failed to auto-accept invitation on Google account link:', err);
+            }
+          },
+        },
+      },
       session: {
         create: {
           before: async (session) => {
@@ -118,6 +143,25 @@ function createAuth() {
               throw new Error('This account has been closed or suspended.');
             }
             return { data: session };
+          },
+          after: async (session, ctx) => {
+            // Auto-claim any open Staff/Vendor invitation ONLY on verified Google OAuth sign-in
+            if (!isGoogleOAuthCallbackContext(ctx)) {
+              return;
+            }
+            try {
+              const ipAddress =
+                session.ipAddress ??
+                ctx?.headers?.get('x-forwarded-for')?.split(',')[0]?.trim() ??
+                ctx?.headers?.get('x-real-ip') ??
+                null;
+              await acceptPendingInvitationForUser({
+                userId: session.userId,
+                ipAddress,
+              });
+            } catch (err) {
+              console.error('[auth] failed to auto-accept invitation on Google sign-in:', err);
+            }
           },
         },
       },
@@ -225,7 +269,7 @@ export function getAuth() {
 
 /**
  * Checks whether an email belongs to a privileged Staff or Vendor account
- * (has `permission_user` rows or a linked `vendor_id`).
+ * (has `permission_user` rows, a linked `vendor_id`, OR an active unexpired invitation).
  * Enforces AGENTS.md Invariant #2: Staff and Vendor accounts must sign in with Google OAuth.
  */
 export async function isPrivilegedEmailAccount(email: string): Promise<boolean> {
@@ -233,15 +277,73 @@ export async function isPrivilegedEmailAccount(email: string): Promise<boolean> 
   if (!normalized) return false;
 
   const db = getDb();
+  const [[row], [openInvite]] = await Promise.all([
+    db
+      .select({
+        vendorId: schema.users.vendorId,
+        permission: schema.permissionUser.permission,
+      })
+      .from(schema.users)
+      .leftJoin(schema.permissionUser, eq(schema.permissionUser.userId, schema.users.id))
+      .where(sql`lower(${schema.users.email}) = ${normalized}`)
+      .limit(1),
+    db
+      .select({ id: schema.invitations.id })
+      .from(schema.invitations)
+      .where(
+        and(
+          sql`LOWER(${schema.invitations.email}) = ${normalized}`,
+          isNull(schema.invitations.acceptedAt),
+          gt(schema.invitations.expiresAt, new Date()),
+        ),
+      )
+      .limit(1),
+  ]);
+
+  return Boolean((row && (row.vendorId || row.permission)) || openInvite);
+}
+
+/**
+ * Checks whether an Indian mobile number (`phone_e164`) belongs to a privileged
+ * Staff/Vendor account or a user with an active unexpired invitation.
+ * Enforces AGENTS.md Invariant #2 (recycled SIM protection): Phone OTP can never
+ * sign into or elevate Staff/Vendor accounts.
+ */
+export async function isPrivilegedPhoneAccount(phoneE164: string): Promise<boolean> {
+  const normalized = phoneE164.trim();
+  if (!normalized) return false;
+
+  const db = getDb();
   const [row] = await db
     .select({
+      email: schema.users.email,
+      emailIsSynthetic: schema.users.emailIsSynthetic,
       vendorId: schema.users.vendorId,
       permission: schema.permissionUser.permission,
     })
     .from(schema.users)
     .leftJoin(schema.permissionUser, eq(schema.permissionUser.userId, schema.users.id))
-    .where(sql`lower(${schema.users.email}) = ${normalized}`)
+    .where(eq(schema.users.phoneE164, normalized))
     .limit(1);
 
-  return Boolean(row && (row.vendorId || row.permission));
+  if (!row) return false;
+  if (row.vendorId || row.permission) return true;
+
+  if (row.email && !row.emailIsSynthetic) {
+    const emailLower = row.email.trim().toLowerCase();
+    const [openInvite] = await db
+      .select({ id: schema.invitations.id })
+      .from(schema.invitations)
+      .where(
+        and(
+          sql`LOWER(${schema.invitations.email}) = ${emailLower}`,
+          isNull(schema.invitations.acceptedAt),
+          gt(schema.invitations.expiresAt, new Date()),
+        ),
+      )
+      .limit(1);
+    if (openInvite) return true;
+  }
+
+  return false;
 }

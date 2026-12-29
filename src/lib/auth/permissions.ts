@@ -1,3 +1,5 @@
+export const STAFF_SESSION_MAX_AGE_MS = 8 * 60 * 60 * 1000; // 8 hours (S7)
+
 export const PERMISSIONS = {
   // Catalog & Media
   PRODUCTS_READ: 'products:read',

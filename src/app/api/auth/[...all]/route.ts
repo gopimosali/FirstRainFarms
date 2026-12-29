@@ -1,6 +1,10 @@
 import { toNextJsHandler } from 'better-auth/next-js';
 import { NextResponse } from 'next/server';
-import { getAuth, isPrivilegedEmailAccount } from '@/lib/auth/auth';
+import {
+  getAuth,
+  isPrivilegedEmailAccount,
+  isPrivilegedPhoneAccount,
+} from '@/lib/auth/auth';
 import { isDeliverableEmail, normalizeIndianPhoneE164 } from '@/lib/auth/email-guard';
 import {
   enforceEmailOtpVerifyRateLimits,
@@ -161,7 +165,10 @@ export async function POST(request: Request) {
       request.headers.get('x-real-ip') ??
       'unknown';
 
-    const rl = await enforceOtpVerifyRateLimits({ phoneE164: parsedPhone, ip });
+    const [rl, isPrivileged] = await Promise.all([
+      enforceOtpVerifyRateLimits({ phoneE164: parsedPhone, ip }),
+      isPrivilegedPhoneAccount(parsedPhone),
+    ]);
     if (!rl.allowed) {
       return NextResponse.json(
         {
@@ -171,6 +178,16 @@ export async function POST(request: Request) {
           code: rl.reason,
         },
         { status: rl.unavailable ? 503 : 429 },
+      );
+    }
+
+    if (isPrivileged) {
+      return NextResponse.json(
+        {
+          error: 'Team members and village producers must sign in with Google.',
+          code: 'STAFF_VENDOR_GOOGLE_REQUIRED',
+        },
+        { status: 403 },
       );
     }
 

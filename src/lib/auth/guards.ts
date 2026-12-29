@@ -5,9 +5,9 @@ import { cache } from 'react';
 import { getDb, schema } from '@/lib/db';
 import { getAuth } from './auth';
 import { isDeliverableEmail } from './email-guard';
-import { type Permission } from './permissions';
+import { STAFF_SESSION_MAX_AGE_MS, type Permission } from './permissions';
 
-export const STAFF_SESSION_MAX_AGE_MS = 8 * 60 * 60 * 1000; // 8 hours (S7)
+export { STAFF_SESSION_MAX_AGE_MS };
 export const STEP_UP_MAX_AGE_MS = 15 * 60 * 1000; // 15 minutes after explicit step-up verification
 
 export interface SessionWithPermissions {
