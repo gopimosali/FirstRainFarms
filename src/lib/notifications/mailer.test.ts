@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderStaffInvitationEmail } from '@/lib/email/templates';
 import { resetEnvCacheForTests } from '@/lib/env';
 import {
   clearMicrosoftTokenCacheForTests,
@@ -302,7 +303,7 @@ describe('sendGuardedTransactionalEmail & provider resolution', () => {
       expect.objectContaining({
         channel: 'EMAIL',
         templateKey: 'shipment_dispatched',
-        recipient: 'buyer@example.com',
+        recipient: 'buyer@example.com (cc: partner@example.com)',
         providerMsgId: 'msgraph:abc-123',
         status: 'SENT',
         errorMessage: null,
@@ -335,12 +336,48 @@ describe('sendGuardedTransactionalEmail & provider resolution', () => {
       templateKey: 'test_email',
     });
 
-    expect(result).toEqual({ sent: false, provider: 'microsoft' });
+    expect(result).toMatchObject({
+      sent: false,
+      provider: 'microsoft',
+      errorMessage: expect.stringContaining('Denied'),
+    });
     expect(insertValuesMock).toHaveBeenCalledWith(
       expect.objectContaining({
         status: 'FAILED',
         errorMessage: expect.stringContaining('Denied'),
       }),
     );
+  });
+
+  it('renders staff and vendor invitation emails with Google sign-in link and role metadata', () => {
+    const staffHtml = renderStaffInvitationEmail({
+      email: 'niharika12rangu@gmail.com',
+      roleLabel: 'Order Manager',
+      isVendor: false,
+      permissionCount: 7,
+      invitedByName: 'Gopi Mosali',
+      expiresAtIso: '2027-01-05',
+      acceptUrl: 'https://firstrainfarms.com/login?next=%2Fadmin',
+      supportEmail: 'hello@firstrainfarms.com',
+    });
+    expect(staffHtml).toContain('niharika12rangu@gmail.com');
+    expect(staffHtml).toContain('Order Manager');
+    expect(staffHtml).toContain('7 permissions');
+    expect(staffHtml).toContain('Continue with Google');
+    expect(staffHtml).toContain('https://firstrainfarms.com/login?next=%2Fadmin');
+
+    const vendorHtml = renderStaffInvitationEmail({
+      email: 'farmer@gmail.com',
+      roleLabel: 'Vendor (Own Data Scoped)',
+      isVendor: true,
+      vendorName: 'Ambaripet Village Farm',
+      permissionCount: 5,
+      invitedByName: 'Gopi Mosali',
+      expiresAtIso: '2027-01-05',
+      acceptUrl: 'https://firstrainfarms.com/login?next=%2Fvendor',
+    });
+    expect(vendorHtml).toContain('Producer Portal');
+    expect(vendorHtml).toContain('Ambaripet Village Farm');
+    expect(vendorHtml).toContain('https://firstrainfarms.com/login?next=%2Fvendor');
   });
 });

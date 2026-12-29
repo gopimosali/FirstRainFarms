@@ -3,11 +3,11 @@ import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { getFreshSessionWithPermissions, verifyGuestCookieValue } from '@/lib/auth/guards';
 import { buildOrderShareContext } from '@/lib/brand/harvest-share';
+import { loadOrderManualPaymentWindow } from '@/lib/checkout/manual-payment-window';
 import { getDb, schema } from '@/lib/db';
 import { getGuestCookieSecrets } from '@/lib/env';
 import {
   buildUpiDeepLink,
-  canOrderAcceptManualPayment,
   getPaymentSupportSettings,
 } from '@/lib/settings/storefront-settings';
 
@@ -47,7 +47,7 @@ export async function GET(
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
-  const [itemRows, settings] = await Promise.all([
+  const [itemRows, settings, manualPaymentWindow] = await Promise.all([
     db
       .select({
         id: schema.orderItems.id,
@@ -75,6 +75,7 @@ export async function GET(
       )
       .where(eq(schema.orderItems.orderId, order.id)),
     getPaymentSupportSettings(),
+    loadOrderManualPaymentWindow(order),
   ]);
 
   const items = itemRows.map((row) => ({
@@ -127,13 +128,7 @@ export async function GET(
     !order.razorpayOrderId &&
     order.amountDuePaise > 0 &&
     (order.paymentMethod === 'MANUAL_UPI' || order.paymentMethod === 'MANUAL_BANK');
-  const canAcceptManualPayment = canOrderAcceptManualPayment({
-    paymentStatus: order.paymentStatus,
-    fulfillmentStatus: order.fulfillmentStatus,
-    paymentMethod: order.paymentMethod,
-    razorpayOrderId: order.razorpayOrderId,
-    amountDuePaise: order.amountDuePaise,
-  });
+  const canAcceptManualPayment = manualPaymentWindow.canPayViaUpi;
 
   return NextResponse.json({
     id: order.id,

@@ -526,16 +526,18 @@ export function renderOrderPlacedAwaitingPaymentEmail(
     itemsTable,
     renderMailButton({
       label: 'Complete UPI Payment & Submit UTR',
-      href: data.orderUrl,
+      href: data.trackUrl ?? data.orderUrl,
       variant: 'primary',
     }),
     renderMailSignoff('With gratitude,', 'The First Rain Farms Team'),
   ].join('\n');
 
   const subcopyHtml = [
-    `Order page (same browser or signed in): <a href="${escapeHtml(data.orderUrl)}" style="color:${FRF_MAIL_COLORS.terracotta};word-break:break-all;">${escapeHtml(data.orderUrl)}</a>`,
     data.trackUrl
-      ? `<br />Opening on another device? Check status anytime with your order number &amp; phone at <a href="${escapeHtml(data.trackUrl)}" style="color:${FRF_MAIL_COLORS.terracotta};word-break:break-all;">${escapeHtml(data.trackUrl)}</a>.`
+      ? `Works on any phone or browser: open <a href="${escapeHtml(data.trackUrl)}" style="color:${FRF_MAIL_COLORS.terracotta};word-break:break-all;">${escapeHtml(data.trackUrl)}</a> and enter your checkout mobile number to view the UPI QR &amp; submit your UTR.`
+      : `Order page: <a href="${escapeHtml(data.orderUrl)}" style="color:${FRF_MAIL_COLORS.terracotta};word-break:break-all;">${escapeHtml(data.orderUrl)}</a>`,
+    data.trackUrl
+      ? `<br />Same browser or signed in? You can also open your direct order confirmation at <a href="${escapeHtml(data.orderUrl)}" style="color:${FRF_MAIL_COLORS.terracotta};word-break:break-all;">${escapeHtml(data.orderUrl)}</a>.`
       : '',
     data.supportEmail
       ? `<br />Need help completing payment? Write to <a href="mailto:${escapeHtml(data.supportEmail)}" style="color:${FRF_MAIL_COLORS.terracotta};">${escapeHtml(data.supportEmail)}</a>.`
@@ -1025,6 +1027,88 @@ export function renderOrderCancelledEmail(data: OrderCancelledEmailData): string
     title: `Order Cancelled (${data.orderNumber}) — First Rain Farms`,
     preheader: `Your First Rain Farms order ${data.orderNumber} was cancelled (${data.reason}).`,
     headerTag: 'Order Cancelled',
+    bodyHtml,
+    subcopyHtml,
+  });
+}
+
+export interface StaffInvitationEmailData {
+  email: string;
+  roleLabel: string;
+  isVendor: boolean;
+  vendorName?: string | null;
+  permissionCount: number;
+  invitedByName: string;
+  expiresAtIso: string;
+  acceptUrl: string;
+  supportEmail?: string;
+}
+
+export function renderStaffInvitationEmail(data: StaffInvitationEmailData): string {
+  const consoleLabel = data.isVendor ? 'Vendor Console' : 'Admin & Staff Console';
+  const metaRows: Array<{ label: string; valueHtml: string }> = [
+    {
+      label: 'Invited Google Email',
+      valueHtml: `<strong style="font-family:${FRF_MAIL_FONTS.mono};">${escapeHtml(data.email)}</strong>`,
+    },
+    {
+      label: 'Role',
+      valueHtml: `<strong>${escapeHtml(data.roleLabel)}</strong> (${data.permissionCount} permission${data.permissionCount === 1 ? '' : 's'})`,
+    },
+    ...(data.vendorName
+      ? [
+          {
+            label: 'Farm / Producer',
+            valueHtml: `<strong>${escapeHtml(data.vendorName)}</strong>`,
+          },
+        ]
+      : []),
+    {
+      label: 'Invited By',
+      valueHtml: escapeHtml(data.invitedByName),
+    },
+    {
+      label: 'Valid Until',
+      valueHtml: `<span style="font-family:${FRF_MAIL_FONTS.mono};">${escapeHtml(data.expiresAtIso)}</span>`,
+    },
+  ];
+
+  const bodyHtml = [
+    renderMailHeading(
+      data.isVendor
+        ? 'You’re invited to the First Rain Farms Producer Portal'
+        : 'You’re invited to join First Rain Farms',
+      {
+        subtitle: `${data.invitedByName} invited you to access the ${consoleLabel}.`,
+      },
+    ),
+    renderMailParagraph(
+      `Your <strong>${escapeHtml(data.roleLabel)}</strong> invitation is ready. Click the button below and select <strong>Continue with Google</strong> using <strong>${escapeHtml(data.email)}</strong> to activate your access automatically.`,
+    ),
+    renderMailPanel(renderMailKeyValueList(metaRows), { tone: 'forest' }),
+    renderMailButton({
+      label: 'Sign In with Google & Activate',
+      href: data.acceptUrl,
+      variant: 'primary',
+    }),
+    renderMailPanel(
+      `<p style="margin:0;font-size:13px;line-height:1.6;color:${FRF_MAIL_COLORS.bodyText};"><strong>Important:</strong> Team and village producer accounts require <strong>Google sign-in</strong>. Please do not use Email OTP or Phone OTP — choose <strong>Continue with Google</strong> with <span style="font-family:${FRF_MAIL_FONTS.mono};">${escapeHtml(data.email)}</span>.</p>`,
+      { tone: 'terracotta' },
+    ),
+    renderMailSignoff('Warm regards,', 'The First Rain Farms Team'),
+  ].join('\n');
+
+  const subcopyHtml = [
+    `If you're having trouble clicking the button, copy and paste this URL into your browser: <a href="${escapeHtml(data.acceptUrl)}" style="color:${FRF_MAIL_COLORS.terracotta};word-break:break-all;">${escapeHtml(data.acceptUrl)}</a>`,
+    data.supportEmail
+      ? `<br />Need help getting set up? Reply to <a href="mailto:${escapeHtml(data.supportEmail)}" style="color:${FRF_MAIL_COLORS.terracotta};">${escapeHtml(data.supportEmail)}</a>.`
+      : '',
+  ].join('');
+
+  return renderEmailLayout({
+    title: `Invitation to First Rain Farms (${data.roleLabel})`,
+    preheader: `${data.invitedByName} invited you to First Rain Farms as ${data.roleLabel}. Sign in with Google to activate.`,
+    headerTag: data.isVendor ? 'Producer Invite' : 'Team Invitation',
     bodyHtml,
     subcopyHtml,
   });

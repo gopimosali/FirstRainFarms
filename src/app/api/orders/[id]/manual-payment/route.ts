@@ -3,6 +3,7 @@ import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getFreshSessionWithPermissions, verifyGuestCookieValue } from '@/lib/auth/guards';
+import { loadOrderManualPaymentWindow } from '@/lib/checkout/manual-payment-window';
 import { getDb, schema } from '@/lib/db';
 import { getGuestCookieSecrets } from '@/lib/env';
 import { scheduleOutboxFlush } from '@/lib/notifications/outbox-dispatcher';
@@ -93,6 +94,26 @@ export async function POST(
       { error: `Order is already in status ${order.paymentStatus}.` },
       { status: 422 },
     );
+  }
+
+  const existingAttrBeforeLock = (order.attributionJson ?? {}) as Record<string, unknown>;
+  const existingSubmittedUtr =
+    typeof existingAttrBeforeLock.manual_utr_submitted === 'string'
+      ? existingAttrBeforeLock.manual_utr_submitted
+      : null;
+
+  if (!existingSubmittedUtr) {
+    const manualWindow = await loadOrderManualPaymentWindow(order);
+    if (manualWindow.reservationExpired) {
+      return NextResponse.json(
+        {
+          error:
+            'The 24-hour UPI reservation for this order has expired. If you already paid, please share your 12-digit UTR with our team on WhatsApp.',
+          code: 'RESERVATION_EXPIRED',
+        },
+        { status: 422 },
+      );
+    }
   }
 
   const normalizedUtr = parsed.data.utr_reference.toUpperCase();

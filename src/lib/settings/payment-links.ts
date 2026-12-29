@@ -184,10 +184,12 @@ export function buildWhatsAppLink(phone: string, message: string): string {
   return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
 }
 
+export const MANUAL_PAYMENT_HOLD_MS = 24 * 60 * 60 * 1000;
+
 /**
  * Single source of truth for whether an order may display UPI QR payment instructions
  * and accept manual UTR submissions. Explicitly blocks CANCELLED, EXPIRED, FAILED,
- * PAID, and REFUNDED orders.
+ * PAID, REFUNDED, and past-reservation-expiry orders.
  */
 export function canOrderAcceptManualPayment(order: {
   paymentStatus: string;
@@ -195,10 +197,81 @@ export function canOrderAcceptManualPayment(order: {
   paymentMethod: string | null;
   razorpayOrderId?: string | null;
   amountDuePaise: number;
+  reservationExpiresAt?: Date | null;
+  nowMs?: number;
 }): boolean {
   if (order.paymentStatus !== 'PENDING') return false;
   if (order.fulfillmentStatus === 'CANCELLED') return false;
   if (order.razorpayOrderId) return false;
   if (order.amountDuePaise <= 0) return false;
-  return order.paymentMethod === 'MANUAL_UPI' || order.paymentMethod === 'MANUAL_BANK';
+  if (order.paymentMethod !== 'MANUAL_UPI' && order.paymentMethod !== 'MANUAL_BANK') {
+    return false;
+  }
+  if (order.reservationExpiresAt) {
+    const now = order.nowMs ?? Date.now();
+    if (order.reservationExpiresAt.getTime() <= now) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export interface ManualPaymentWindowState {
+  canPayViaUpi: boolean;
+  reservationExpired: boolean;
+  reservationExpiresAt: Date | null;
+}
+
+/**
+ * Evaluates both order payment status and the underlying 24-hour reservation hold
+ * so expired unpaid holds never show a live UPI QR even if the expiry cron hasn't run yet.
+ */
+export function resolveManualPaymentWindow(input: {
+  paymentStatus: string;
+  fulfillmentStatus: string;
+  paymentMethod: string | null;
+  razorpayOrderId?: string | null;
+  amountDuePaise: number;
+  createdAt: Date;
+  heldExpiresAtList: Date[];
+  hasExpiredHold: boolean;
+  nowMs?: number;
+}): ManualPaymentWindowState {
+  const baseEligible = canOrderAcceptManualPayment({
+    paymentStatus: input.paymentStatus,
+    fulfillmentStatus: input.fulfillmentStatus,
+    paymentMethod: input.paymentMethod,
+    razorpayOrderId: input.razorpayOrderId,
+    amountDuePaise: input.amountDuePaise,
+  });
+
+  if (!baseEligible) {
+    return {
+      canPayViaUpi: false,
+      reservationExpired: false,
+      reservationExpiresAt: null,
+    };
+  }
+
+  const now = input.nowMs ?? Date.now();
+  let reservationExpiresAt: Date;
+  if (input.heldExpiresAtList.length > 0) {
+    const minMs = Math.min(...input.heldExpiresAtList.map((d) => d.getTime()));
+    reservationExpiresAt = new Date(minMs);
+  } else if (input.hasExpiredHold) {
+    return {
+      canPayViaUpi: false,
+      reservationExpired: true,
+      reservationExpiresAt: null,
+    };
+  } else {
+    reservationExpiresAt = new Date(input.createdAt.getTime() + MANUAL_PAYMENT_HOLD_MS);
+  }
+
+  const expired = reservationExpiresAt.getTime() <= now;
+  return {
+    canPayViaUpi: !expired,
+    reservationExpired: expired,
+    reservationExpiresAt,
+  };
 }

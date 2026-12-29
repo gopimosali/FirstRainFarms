@@ -74,14 +74,13 @@ export default async function AdminInviteStaffPage({
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200/80 pt-4">
           <p className="text-[11px] text-stone-600">
-            Invites expire automatically after 7 days if unused. Ask them to sign in with Google at{' '}
-            <code className="rounded bg-frf-cream px-1">/login</code>.
+            We’ll send an invitation email with a Google sign-in link right away (valid for 7 days).
           </p>
           <button
             type="submit"
             className="h-10 rounded-lg bg-frf-forest px-5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
           >
-            Create Invite
+            Create &amp; Send Invite
           </button>
         </div>
       </form>

@@ -30,6 +30,7 @@ export interface TransactionalEmailResult {
   provider?: ActiveEmailProvider;
   skipped?: string;
   providerMsgId?: string | null;
+  errorMessage?: string | null;
 }
 
 export function isMicrosoftMailConfigured(env: AppEnv): boolean {
@@ -111,6 +112,11 @@ function filterDeliverableList(list?: string[]): string[] {
   return list.filter((email): email is string => isDeliverableEmail(email, false));
 }
 
+function formatRecipientLog(to: string, cc: string[]): string {
+  const raw = cc.length > 0 ? `${to} (cc: ${cc.join(', ')})` : to;
+  return raw.slice(0, 255);
+}
+
 /**
  * Sends a transactional email ONLY after verifying `isDeliverableEmail()`
  * so Better Auth phone-only synthetic emails never bounce (AGENTS.md Invariant #2).
@@ -144,6 +150,7 @@ export async function sendGuardedTransactionalEmail(
 
   const safeCc = filterDeliverableList(input.cc);
   const safeBcc = filterDeliverableList(input.bcc);
+  const loggedRecipient = formatRecipientLog(input.to, safeCc);
   const safeReplyTo = isDeliverableEmail(input.replyTo ?? undefined, false)
     ? input.replyTo!.trim()
     : env.MICROSOFT_MAIL_REPLY_TO;
@@ -175,7 +182,7 @@ export async function sendGuardedTransactionalEmail(
       await db.insert(schema.notificationLogs).values({
         channel: 'EMAIL',
         templateKey: input.templateKey,
-        recipient: input.to,
+        recipient: loggedRecipient,
         referenceType: input.referenceType ?? null,
         referenceId: input.referenceId ?? null,
         providerMsgId,
@@ -189,13 +196,13 @@ export async function sendGuardedTransactionalEmail(
       await db.insert(schema.notificationLogs).values({
         channel: 'EMAIL',
         templateKey: input.templateKey,
-        recipient: input.to,
+        recipient: loggedRecipient,
         referenceType: input.referenceType ?? null,
         referenceId: input.referenceId ?? null,
         status: 'FAILED',
         errorMessage: errMsg,
       });
-      return { sent: false, provider: 'microsoft' };
+      return { sent: false, provider: 'microsoft', errorMessage: errMsg };
     }
   }
 
@@ -225,7 +232,7 @@ export async function sendGuardedTransactionalEmail(
     await db.insert(schema.notificationLogs).values({
       channel: 'EMAIL',
       templateKey: input.templateKey,
-      recipient: input.to,
+      recipient: loggedRecipient,
       referenceType: input.referenceType ?? null,
       referenceId: input.referenceId ?? null,
       providerMsgId: msgId,
@@ -233,18 +240,23 @@ export async function sendGuardedTransactionalEmail(
       errorMessage: res.error ? res.error.message : null,
     });
 
-    return { sent: !res.error, provider: 'resend', providerMsgId: msgId };
+    return {
+      sent: !res.error,
+      provider: 'resend',
+      providerMsgId: msgId,
+      errorMessage: res.error ? res.error.message : null,
+    };
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : 'RESEND_ERROR';
     await db.insert(schema.notificationLogs).values({
       channel: 'EMAIL',
       templateKey: input.templateKey,
-      recipient: input.to,
+      recipient: loggedRecipient,
       referenceType: input.referenceType ?? null,
       referenceId: input.referenceId ?? null,
       status: 'FAILED',
       errorMessage: errMsg,
     });
-    return { sent: false, provider: 'resend' };
+    return { sent: false, provider: 'resend', errorMessage: errMsg };
   }
 }

@@ -1,9 +1,16 @@
 import { eq, sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
+import { signGuestCookieValue } from '@/lib/auth/guards';
 import { buildOrderShareContext, canShowOrderSharePrompt } from '@/lib/brand/harvest-share';
+import { loadOrderManualPaymentWindow } from '@/lib/checkout/manual-payment-window';
 import { getDb, schema } from '@/lib/db';
+import { getGuestCookieSecrets, isProdRuntime } from '@/lib/env';
 import { checkSlidingLimit } from '@/lib/security/rate-limit';
+import {
+  buildUpiDeepLink,
+  getPaymentSupportSettings,
+} from '@/lib/settings/storefront-settings';
 
 export const dynamic = 'force-dynamic';
 
@@ -62,11 +69,16 @@ export async function POST(request: Request) {
       orderNumber: schema.orders.orderNumber,
       customerPhoneE164: schema.orders.customerPhoneE164,
       paymentStatus: schema.orders.paymentStatus,
+      paymentMethod: schema.orders.paymentMethod,
+      razorpayOrderId: schema.orders.razorpayOrderId,
       fulfillmentStatus: schema.orders.fulfillmentStatus,
       returnClaimStatus: schema.orders.returnClaimStatus,
       isExport: schema.orders.isExport,
       destinationCountryCode: schema.orders.destinationCountryCode,
       grandTotalPaise: schema.orders.grandTotalPaise,
+      walletUsedPaise: schema.orders.walletUsedPaise,
+      amountDuePaise: schema.orders.amountDuePaise,
+      attributionJson: schema.orders.attributionJson,
       createdAt: schema.orders.createdAt,
       paidAt: schema.orders.paidAt,
     })
@@ -82,7 +94,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const [shipments, itemRows] = await Promise.all([
+  const [shipments, itemRows, manualPaymentWindow, settings] = await Promise.all([
     db
       .select({
         id: schema.shipments.id,
@@ -113,6 +125,8 @@ export async function POST(request: Request) {
       .from(schema.orderItems)
       .leftJoin(schema.products, eq(schema.orderItems.productId, schema.products.id))
       .where(eq(schema.orderItems.orderId, order.id)),
+    loadOrderManualPaymentWindow(order),
+    getPaymentSupportSettings(),
   ]);
 
   const items = itemRows.map((r) => ({
@@ -147,9 +161,15 @@ export async function POST(request: Request) {
       )
     : null;
 
-  return NextResponse.json({
+  const attr = (order.attributionJson ?? {}) as Record<string, unknown>;
+  const manualUtrSubmitted =
+    typeof attr.manual_utr_submitted === 'string' ? attr.manual_utr_submitted : null;
+  const canPayViaUpi = manualPaymentWindow.canPayViaUpi;
+
+  const response = NextResponse.json({
     ok: true,
     order: {
+      id: order.id,
       order_number: order.orderNumber,
       payment_status: order.paymentStatus,
       fulfillment_status: order.fulfillmentStatus,
@@ -157,11 +177,54 @@ export async function POST(request: Request) {
       is_export: order.isExport,
       destination_country_code: order.destinationCountryCode,
       grand_total_paise: order.grandTotalPaise,
+      wallet_used_paise: order.walletUsedPaise,
+      amount_due_paise: order.amountDuePaise,
       created_at: order.createdAt.toISOString(),
       paid_at: order.paidAt ? order.paidAt.toISOString() : null,
+      reservation_expired: manualPaymentWindow.reservationExpired,
+      reservation_expires_at: manualPaymentWindow.reservationExpiresAt
+        ? manualPaymentWindow.reservationExpiresAt.toISOString()
+        : null,
+      manual_utr_submitted: manualUtrSubmitted,
+      manual_payment_info: canPayViaUpi
+        ? {
+            upi_id: settings.upi_id,
+            upi_payee_name: settings.upi_payee_name,
+            upi_deep_link: buildUpiDeepLink({
+              upiId: settings.upi_id,
+              payeeName: settings.upi_payee_name,
+              amountPaise: order.amountDuePaise,
+              orderNumber: order.orderNumber,
+            }),
+            whatsapp_number: settings.whatsapp_number,
+            payment_note: settings.payment_note,
+          }
+        : null,
+      support_whatsapp_number:
+        manualPaymentWindow.reservationExpired || Boolean(manualUtrSubmitted)
+          ? settings.whatsapp_number
+          : null,
       shipments,
       items,
       share_context: shareContext,
     },
   });
+
+  // Mint signed HttpOnly guest order cookie ONLY when this unpaid manual-UPI order is still payable,
+  // enabling cross-device UTR submission via POST /api/orders/[id]/manual-payment without weakening auth.
+  if (canPayViaUpi) {
+    const secrets = getGuestCookieSecrets();
+    const signedOrderCookie = signGuestCookieValue(order.id, secrets.current, {
+      ttlSeconds: 60 * 60 * 24 * 7,
+    });
+    response.cookies.set('frf_guest_order', signedOrderCookie, {
+      httpOnly: true,
+      secure: isProdRuntime(),
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 60 * 60 * 24 * 7,
+    });
+  }
+
+  return response;
 }

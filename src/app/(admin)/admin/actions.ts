@@ -6,10 +6,14 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { ALL_PERMISSIONS, ROLE_TEMPLATES, validatePermissions } from '@/lib/auth/permissions';
 import { schema } from '@/lib/db';
+import { renderStaffInvitationEmail } from '@/lib/email/templates';
+import { getEnv } from '@/lib/env';
+import { sendGuardedTransactionalEmail } from '@/lib/notifications/mailer';
 import { executeGuardedMutation } from '@/lib/server/action-wrapper';
 import {
   ANNOUNCEMENT_BAR_SETTINGS_KEY,
   announcementBarSettingsSchema,
+  getPaymentSupportSettingsUncached,
   ORDER_NOTIFICATION_SETTINGS_KEY,
   orderNotificationSettingsSchema,
   parseEmailListInput,
@@ -78,6 +82,47 @@ const createInviteSchema = z.object({
     .min(1, 'Select at least 1 permission'),
 });
 
+async function sendStaffInvitationEmail(params: {
+  invitationId: string;
+  email: string;
+  templateSlug: string;
+  vendorId: string | null;
+  vendorName: string | null;
+  permissionCount: number;
+  expiresAt: Date;
+  invitedByName: string;
+}) {
+  const env = getEnv();
+  const appUrl = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, '');
+  const isVendor = Boolean(params.vendorId) || params.templateSlug === 'vendor';
+  const roleLabel = ROLE_TEMPLATES[params.templateSlug]?.label ?? params.templateSlug;
+  const acceptUrl = `${appUrl}/login?next=${encodeURIComponent(isVendor ? '/vendor' : '/admin')}`;
+  const supportSettings = await getPaymentSupportSettingsUncached().catch(() => null);
+  const supportEmail = supportSettings?.support_email ?? env.MICROSOFT_MAIL_FROM ?? 'hello@firstrainfarms.com';
+
+  return sendGuardedTransactionalEmail({
+    to: params.email,
+    subject: isVendor
+      ? `You’re invited to First Rain Farms Producer Portal (${params.vendorName ?? roleLabel})`
+      : `You’re invited to First Rain Farms (${roleLabel})`,
+    html: renderStaffInvitationEmail({
+      email: params.email,
+      roleLabel,
+      isVendor,
+      vendorName: params.vendorName,
+      permissionCount: params.permissionCount,
+      invitedByName: params.invitedByName,
+      expiresAtIso: params.expiresAt.toISOString().slice(0, 10),
+      acceptUrl,
+      supportEmail,
+    }),
+    templateKey: 'staff_invitation',
+    referenceType: 'INVITATION',
+    referenceId: params.invitationId,
+    replyTo: supportEmail,
+  });
+}
+
 export async function createStaffInvitationAction(formData: FormData) {
   const vendorRaw = String(formData.get('vendor_id') ?? '').trim();
   const submittedPerms = formData.getAll('permissions').map(String).filter(Boolean);
@@ -104,16 +149,22 @@ export async function createStaffInvitationAction(formData: FormData) {
 
       const now = new Date();
       const emailLower = input.email.toLowerCase();
+      let vendorName: string | null = null;
 
       if (isVendorScoped && input.vendor_id) {
         const [vendorRow] = await tx
-          .select({ id: schema.vendors.id, status: schema.vendors.status })
+          .select({
+            id: schema.vendors.id,
+            status: schema.vendors.status,
+            businessName: schema.vendors.businessName,
+          })
           .from(schema.vendors)
           .where(eq(schema.vendors.id, input.vendor_id))
           .limit(1);
         if (!vendorRow || vendorRow.status === 'ARCHIVED') {
           throw new Error('Selected Farm / Vendor account is unavailable or archived.');
         }
+        vendorName = vendorRow.businessName;
       }
 
       const [existingUser] = await tx
@@ -188,7 +239,16 @@ export async function createStaffInvitationAction(formData: FormData) {
         .returning();
 
       return {
-        data: { id: invite!.id, email: emailLower },
+        data: {
+          id: invite!.id,
+          email: emailLower,
+          templateSlug: input.template_slug,
+          vendorId: input.vendor_id ?? null,
+          vendorName,
+          permissionCount: validatedPerms.length,
+          expiresAt,
+          invitedByName: session.user.name,
+        },
         audit: {
           action: 'STAFF_INVITATION_CREATED',
           entityType: 'INVITATION',
@@ -205,10 +265,116 @@ export async function createStaffInvitationAction(formData: FormData) {
   });
 
   if (result.ok) {
+    // Send invitation email strictly outside the DB transaction
+    const emailRes = await sendStaffInvitationEmail({
+      invitationId: result.data.id,
+      email: result.data.email,
+      templateSlug: result.data.templateSlug,
+      vendorId: result.data.vendorId,
+      vendorName: result.data.vendorName,
+      permissionCount: result.data.permissionCount,
+      expiresAt: result.data.expiresAt,
+      invitedByName: result.data.invitedByName,
+    });
     revalidatePath('/admin/staff');
-    redirect(`/admin/staff?invited=${encodeURIComponent(result.data.email)}`);
+    const params = new URLSearchParams({
+      invited: result.data.email,
+      emailed: emailRes.sent ? '1' : '0',
+    });
+    if (!emailRes.sent) {
+      params.set('email_error', emailRes.errorMessage || emailRes.skipped || 'EMAIL_DELIVERY_FAILED');
+    }
+    redirect(`/admin/staff?${params.toString()}`);
   }
   redirect(`/admin/staff/invite?error=${encodeURIComponent(result.error)}`);
+}
+
+const resendInviteSchema = z.object({
+  invitation_id: z.string().uuid(),
+});
+
+export async function resendStaffInvitationEmailAction(formData: FormData) {
+  const result = await executeGuardedMutation({
+    permission: 'users:manage',
+    schema: resendInviteSchema,
+    rawInput: {
+      invitation_id: formData.get('invitation_id'),
+    },
+    handler: async ({ tx, input, session }) => {
+      const [invite] = await tx
+        .select()
+        .from(schema.invitations)
+        .where(eq(schema.invitations.id, input.invitation_id))
+        .limit(1);
+
+      if (!invite) {
+        throw new Error('Invitation not found.');
+      }
+      if (invite.acceptedAt) {
+        throw new Error('This invitation has already been accepted.');
+      }
+      if (invite.expiresAt <= new Date()) {
+        throw new Error('This invitation has expired. Create a new invitation instead.');
+      }
+
+      let vendorName: string | null = null;
+      if (invite.vendorId) {
+        const [vendorRow] = await tx
+          .select({ businessName: schema.vendors.businessName })
+          .from(schema.vendors)
+          .where(eq(schema.vendors.id, invite.vendorId))
+          .limit(1);
+        vendorName = vendorRow?.businessName ?? null;
+      }
+
+      const permissionCount =
+        Array.isArray(invite.permissionsJson) && invite.permissionsJson.length > 0
+          ? invite.permissionsJson.length
+          : (ROLE_TEMPLATES[invite.templateSlug]?.permissions.length ?? 0);
+
+      return {
+        data: {
+          id: invite.id,
+          email: invite.email,
+          templateSlug: invite.templateSlug,
+          vendorId: invite.vendorId,
+          vendorName,
+          permissionCount,
+          expiresAt: invite.expiresAt,
+          invitedByName: session.user.name,
+        },
+        audit: {
+          action: 'STAFF_INVITATION_RESENT',
+          entityType: 'INVITATION',
+          entityId: invite.id,
+          after: { email: invite.email },
+        },
+      };
+    },
+  });
+
+  if (result.ok) {
+    const emailRes = await sendStaffInvitationEmail({
+      invitationId: result.data.id,
+      email: result.data.email,
+      templateSlug: result.data.templateSlug,
+      vendorId: result.data.vendorId,
+      vendorName: result.data.vendorName,
+      permissionCount: result.data.permissionCount,
+      expiresAt: result.data.expiresAt,
+      invitedByName: result.data.invitedByName,
+    });
+    revalidatePath('/admin/staff');
+    const params = new URLSearchParams({
+      resent: result.data.email,
+      emailed: emailRes.sent ? '1' : '0',
+    });
+    if (!emailRes.sent) {
+      params.set('email_error', emailRes.errorMessage || emailRes.skipped || 'EMAIL_DELIVERY_FAILED');
+    }
+    redirect(`/admin/staff?${params.toString()}`);
+  }
+  redirect(`/admin/staff?error=${encodeURIComponent(result.error)}`);
 }
 
 export async function savePaymentSupportSettingsAction(formData: FormData) {

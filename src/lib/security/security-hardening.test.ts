@@ -35,8 +35,10 @@ import {
   buildWhatsAppLink,
   canOrderAcceptManualPayment,
   isPlaceholderUpiId,
+  MANUAL_PAYMENT_HOLD_MS,
   parseRupeesToPaise,
   paymentSupportSettingsSchema,
+  resolveManualPaymentWindow,
 } from '@/lib/settings/storefront-settings';
 import { verifyFileMagicBytes } from '@/lib/storage/r2';
 import {
@@ -348,6 +350,80 @@ describe('Principal Security Review Regression Suite', () => {
           amountDuePaise: 49900,
         }),
       ).toBe(false);
+
+      // Reservation-aware manual payment window blocks expired 24h holds even before cron runs
+      const nowMs = 1_750_000_000_000;
+      expect(
+        resolveManualPaymentWindow({
+          paymentStatus: 'PENDING',
+          fulfillmentStatus: 'UNFULFILLED',
+          paymentMethod: 'MANUAL_UPI',
+          razorpayOrderId: null,
+          amountDuePaise: 49900,
+          createdAt: new Date(nowMs - 60_000),
+          heldExpiresAtList: [new Date(nowMs + 3_600_000), new Date(nowMs + 7_200_000)],
+          hasExpiredHold: false,
+          nowMs,
+        }),
+      ).toEqual({
+        canPayViaUpi: true,
+        reservationExpired: false,
+        reservationExpiresAt: new Date(nowMs + 3_600_000),
+      });
+
+      expect(
+        resolveManualPaymentWindow({
+          paymentStatus: 'PENDING',
+          fulfillmentStatus: 'UNFULFILLED',
+          paymentMethod: 'MANUAL_UPI',
+          razorpayOrderId: null,
+          amountDuePaise: 49900,
+          createdAt: new Date(nowMs - MANUAL_PAYMENT_HOLD_MS - 60_000),
+          heldExpiresAtList: [new Date(nowMs - 60_000)],
+          hasExpiredHold: false,
+          nowMs,
+        }),
+      ).toEqual({
+        canPayViaUpi: false,
+        reservationExpired: true,
+        reservationExpiresAt: new Date(nowMs - 60_000),
+      });
+
+      expect(
+        resolveManualPaymentWindow({
+          paymentStatus: 'PENDING',
+          fulfillmentStatus: 'UNFULFILLED',
+          paymentMethod: 'MANUAL_UPI',
+          razorpayOrderId: null,
+          amountDuePaise: 49900,
+          createdAt: new Date(nowMs - 3_600_000),
+          heldExpiresAtList: [],
+          hasExpiredHold: true,
+          nowMs,
+        }),
+      ).toEqual({
+        canPayViaUpi: false,
+        reservationExpired: true,
+        reservationExpiresAt: null,
+      });
+
+      expect(
+        resolveManualPaymentWindow({
+          paymentStatus: 'PAID',
+          fulfillmentStatus: 'UNFULFILLED',
+          paymentMethod: 'MANUAL_UPI',
+          razorpayOrderId: null,
+          amountDuePaise: 49900,
+          createdAt: new Date(nowMs - 60_000),
+          heldExpiresAtList: [],
+          hasExpiredHold: false,
+          nowMs,
+        }),
+      ).toEqual({
+        canPayViaUpi: false,
+        reservationExpired: false,
+        reservationExpiresAt: null,
+      });
     });
 
     it('filters Admin & Staff console navigation strictly by granted permissions', () => {
