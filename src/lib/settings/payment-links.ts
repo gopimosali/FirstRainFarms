@@ -98,6 +98,8 @@ export const UPI_ID_REGEX = /^[a-zA-Z0-9._-]{2,64}@[a-zA-Z][a-zA-Z0-9.-]{1,31}$/
 export const MAX_UPI_AMOUNT_PAISE = 10_000_000; // ₹1,00,000 standard NPCI UPI per-txn limit
 
 export const paymentSupportSettingsSchema = z.object({
+  enable_manual_upi: z.boolean().default(true),
+  enable_razorpay: z.boolean().default(true),
   upi_id: z
     .string()
     .trim()
@@ -113,12 +115,80 @@ export const paymentSupportSettingsSchema = z.object({
 export type PaymentSupportSettings = z.infer<typeof paymentSupportSettingsSchema>;
 
 export const DEFAULT_PAYMENT_SUPPORT_SETTINGS: PaymentSupportSettings = {
+  enable_manual_upi: true,
+  enable_razorpay: true,
   upi_id: 'firstrainfarms@upi',
   upi_payee_name: 'First Rain Farms',
   whatsapp_number: '+919000000000',
   support_email: 'care@firstrainfarms.com',
   payment_note: 'Mention your Order Number (e.g. FRF-2026-000104) in the UPI remark.',
 };
+
+export type CheckoutPaymentMethodChoice = 'RAZORPAY' | 'MANUAL_UPI';
+
+export interface ResolvedPaymentMethodsAvailability {
+  razorpayConfigured: boolean;
+  razorpayEnabled: boolean;
+  manualUpiEnabled: boolean;
+  methods: CheckoutPaymentMethodChoice[];
+  defaultMethod: CheckoutPaymentMethodChoice | null;
+}
+
+/**
+ * Resolves which prepaid checkout payment methods are live right now based on
+ * Admin Store Settings toggles and whether Razorpay API keys are configured.
+ * Both methods keep the exact same order price (zero surcharge).
+ */
+export function resolveAvailablePaymentMethods(input: {
+  settings: Pick<PaymentSupportSettings, 'enable_manual_upi' | 'enable_razorpay'>;
+  razorpayConfigured: boolean;
+}): ResolvedPaymentMethodsAvailability {
+  const razorpayEnabled = Boolean(input.settings.enable_razorpay && input.razorpayConfigured);
+  const manualUpiEnabled = Boolean(input.settings.enable_manual_upi);
+  const methods: CheckoutPaymentMethodChoice[] = [];
+  if (razorpayEnabled) methods.push('RAZORPAY');
+  if (manualUpiEnabled) methods.push('MANUAL_UPI');
+  return {
+    razorpayConfigured: input.razorpayConfigured,
+    razorpayEnabled,
+    manualUpiEnabled,
+    methods,
+    defaultMethod: methods[0] ?? null,
+  };
+}
+
+/**
+ * Validates and resolves the final payment mode for a checkout request.
+ * Never lets a client force a disabled or unconfigured payment method.
+ */
+export function resolveSelectedPaymentMode(input: {
+  requestedMethod?: CheckoutPaymentMethodChoice | null;
+  availability: ResolvedPaymentMethodsAvailability;
+}): CheckoutPaymentMethodChoice {
+  const { requestedMethod, availability } = input;
+  if (availability.methods.length === 0) {
+    throw new Error(
+      'NO_PAYMENT_METHODS_ENABLED: Online checkout payments are temporarily paused. Please contact support.',
+    );
+  }
+  if (!requestedMethod) {
+    return availability.defaultMethod!;
+  }
+  if (requestedMethod === 'RAZORPAY') {
+    if (!availability.razorpayEnabled) {
+      throw new Error(
+        'PAYMENT_METHOD_UNAVAILABLE: Instant online payment (Razorpay) is currently unavailable. Please choose Direct UPI.',
+      );
+    }
+    return 'RAZORPAY';
+  }
+  if (!availability.manualUpiEnabled) {
+    throw new Error(
+      'PAYMENT_METHOD_UNAVAILABLE: Direct UPI QR payment is currently unavailable. Please choose Instant Pay.',
+    );
+  }
+  return 'MANUAL_UPI';
+}
 
 export function isPlaceholderUpiId(upiId: string): boolean {
   return upiId.trim().toLowerCase() === DEFAULT_PAYMENT_SUPPORT_SETTINGS.upi_id.toLowerCase();

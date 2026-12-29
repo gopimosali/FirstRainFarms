@@ -1,10 +1,10 @@
 'use client';
 
-import { Check, Copy, Download, Smartphone } from 'lucide-react';
+import { Check, Copy, Download, Share2, Smartphone } from 'lucide-react';
 import { useState } from 'react';
 import { UpiAppLogos } from '@/components/payments/UpiAppLogos';
 import { BrandedQrGraphic } from '@/components/store/branded-qr';
-import { downloadUpiPaymentCardPng } from '@/lib/brand/upi-qr-export';
+import { downloadUpiPaymentCardPng, shareUpiQrToApps } from '@/lib/brand/upi-qr-export';
 import { buildUpiDeepLink } from '@/lib/settings/payment-links';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 
@@ -28,6 +28,9 @@ export function UpiQrCard({
   paymentNote,
 }: UpiQrCardProps) {
   const [copiedUpi, setCopiedUpi] = useState(false);
+  const [copiedAmount, setCopiedAmount] = useState(false);
+  const [sharingQr, setSharingQr] = useState(false);
+  const [shareHint, setShareHint] = useState<string | null>(null);
   const [downloading, setDownloading] = useState(false);
 
   const effectiveUri =
@@ -41,11 +44,43 @@ export function UpiQrCard({
     });
 
   const qrNote = note?.trim() || (orderNumber ? `Order ${orderNumber}` : undefined);
+  const exactRupeesText =
+    amountPaise % 100 === 0 ? String(amountPaise / 100) : (amountPaise / 100).toFixed(2);
 
   function handleCopyUpi() {
     void navigator.clipboard?.writeText(upiId);
     setCopiedUpi(true);
     setTimeout(() => setCopiedUpi(false), 1800);
+  }
+
+  function handleCopyAmount() {
+    void navigator.clipboard?.writeText(exactRupeesText);
+    setCopiedAmount(true);
+    setTimeout(() => setCopiedAmount(false), 1800);
+  }
+
+  async function handleShareQrToUpiApp() {
+    setShareHint(null);
+    setSharingQr(true);
+    try {
+      const outcome = await shareUpiQrToApps({
+        upiUri: effectiveUri,
+        upiId,
+        payeeName,
+        amountPaise,
+        note: qrNote,
+        filenameBase: orderNumber ? `upi-${orderNumber}` : 'firstrainfarms-upi-payment',
+      });
+      if (outcome === 'downloaded') {
+        setShareHint(
+          'QR image saved — open GPay, PhonePe, or Paytm and choose “Scan from Gallery” to pay.',
+        );
+      } else if (outcome === 'failed') {
+        setShareHint('Could not prepare QR image. Please copy the UPI ID below to pay.');
+      }
+    } finally {
+      setSharingQr(false);
+    }
   }
 
   async function handleDownloadQr() {
@@ -67,14 +102,67 @@ export function UpiQrCard({
 
   return (
     <div className="space-y-5">
+      {/* Mobile-First Same-Phone UPI Actions (top of card so phone shoppers don't scroll past QR) */}
+      <div className="space-y-2.5 sm:hidden">
+        <button
+          type="button"
+          disabled={sharingQr}
+          onClick={() => void handleShareQrToUpiApp()}
+          className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-frf-forest px-5 text-xs font-bold text-frf-cream shadow-sm transition-colors hover:bg-frf-terracotta disabled:opacity-60"
+        >
+          <Share2 className="h-4 w-4" />
+          {sharingQr
+            ? 'Preparing QR for UPI App…'
+            : `Share QR to UPI App (${formatInrFromPaise(amountPaise)})`}
+        </button>
+        <p className="text-center text-[11px] leading-snug text-frf-forest/70">
+          Pick <strong>GPay</strong>, <strong>PhonePe</strong>, <strong>Paytm</strong>, or{' '}
+          <strong>BHIM</strong> in the share menu to scan &amp; pay instantly.
+        </p>
+
+        <div className="grid grid-cols-2 gap-2">
+          <a
+            href={effectiveUri}
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-frf-forest/20 bg-white px-3 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
+          >
+            <Smartphone className="h-3.5 w-3.5 text-frf-terracotta" />
+            Open UPI App
+          </a>
+          <button
+            type="button"
+            onClick={handleCopyAmount}
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-frf-forest/20 bg-white px-3 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
+          >
+            {copiedAmount ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-frf-sage" /> Copied ₹{exactRupeesText}
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5 text-frf-terracotta" /> Copy ₹{exactRupeesText}
+              </>
+            )}
+          </button>
+        </div>
+
+        {shareHint && (
+          <p
+            role="status"
+            className="rounded-xl border border-frf-sage/30 bg-emerald-50/70 px-3 py-2 text-center text-[11px] font-medium text-frf-forest"
+          >
+            {shareHint}
+          </p>
+        )}
+      </div>
+
       {/* Spacious Centered QR Hero Stage */}
-      <div className="flex flex-col items-center rounded-2xl border border-frf-forest/10 bg-frf-ivory/85 px-5 py-7 sm:px-8 sm:py-9">
-        <div className="rounded-3xl border border-frf-forest/12 bg-white p-5 shadow-sm sm:p-6">
+      <div className="flex flex-col items-center rounded-2xl border border-frf-forest/10 bg-frf-ivory/85 px-5 py-6 sm:px-8 sm:py-9">
+        <div className="rounded-3xl border border-frf-forest/12 bg-white p-4 shadow-sm sm:p-6">
           <BrandedQrGraphic
             value={effectiveUri}
             title={`UPI QR for ${payeeName} — ${formatInrFromPaise(amountPaise)}`}
             background="white"
-            sizeClass="h-60 w-60 sm:h-64 sm:w-64"
+            sizeClass="h-52 w-52 sm:h-64 sm:w-64"
             showEmblem={true}
             margin={4}
           />
@@ -118,13 +206,15 @@ export function UpiQrCard({
         </div>
 
         <div className="flex flex-col gap-2.5 sm:flex-row">
-          <a
-            href={effectiveUri}
-            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-frf-forest px-5 text-xs font-bold text-frf-cream shadow-sm transition-colors hover:bg-frf-terracotta sm:hidden"
+          <button
+            type="button"
+            disabled={sharingQr}
+            onClick={() => void handleShareQrToUpiApp()}
+            className="hidden min-h-11 w-full items-center justify-center gap-2 rounded-full bg-frf-forest px-5 text-xs font-bold text-frf-cream shadow-sm transition-colors hover:bg-frf-terracotta disabled:opacity-60 sm:inline-flex"
           >
-            <Smartphone className="h-4 w-4" />
-            Pay {formatInrFromPaise(amountPaise)} in UPI App
-          </a>
+            <Share2 className="h-3.5 w-3.5" />
+            {sharingQr ? 'Preparing QR…' : 'Share QR to UPI App'}
+          </button>
 
           <button
             type="button"
@@ -136,6 +226,15 @@ export function UpiQrCard({
             {downloading ? 'Preparing QR Card…' : 'Save QR Image (Scan from Gallery)'}
           </button>
         </div>
+
+        {shareHint && (
+          <p
+            role="status"
+            className="hidden rounded-xl border border-frf-sage/30 bg-emerald-50/70 px-3 py-2 text-center text-[11px] font-medium text-frf-forest sm:block"
+          >
+            {shareHint}
+          </p>
+        )}
 
         {paymentNote && (
           <p className="text-center text-[11px] leading-relaxed text-frf-forest/65">

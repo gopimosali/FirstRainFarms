@@ -8,7 +8,12 @@ import { getEnv } from '@/lib/env';
 import { releaseHeldMtoReservations } from '@/lib/checkout/made-to-order';
 import { allocateFefoBatches } from '@/lib/ledger/fefo';
 import { scheduleOutboxFlush } from '@/lib/notifications/outbox-dispatcher';
-import { getDomesticShippingRules } from '@/lib/settings/storefront-settings';
+import {
+  getDomesticShippingRules,
+  getPaymentSupportSettingsUncached,
+  resolveAvailablePaymentMethods,
+  resolveSelectedPaymentMode,
+} from '@/lib/settings/storefront-settings';
 import {
   calculateDomesticDistanceShipping,
   normalizeDispatchMode,
@@ -49,6 +54,7 @@ export const createOrderInputSchema = z.object({
   gift_message: z.string().trim().max(300).optional().nullable(),
   create_account: z.boolean().optional().default(false),
   save_address_label: z.string().trim().min(1).max(40).optional().nullable(),
+  payment_method_choice: z.enum(['RAZORPAY', 'MANUAL_UPI']).optional(),
   items: z
     .array(
       z.object({
@@ -292,7 +298,12 @@ export async function createPrepaidOrder(
     .where(eq(schema.orders.idempotencyKey, input.idempotency_key))
     .limit(1);
 
-  const razorpayEnabled = isRazorpayConfigured();
+  const razorpayConfigured = isRazorpayConfigured();
+  const paymentSettings = await getPaymentSupportSettingsUncached();
+  const paymentAvailability = resolveAvailablePaymentMethods({
+    settings: paymentSettings,
+    razorpayConfigured,
+  });
 
   if (existingOrder) {
     // Never return a closed/failed/cancelled order on idempotent retry — force a fresh attempt
@@ -304,9 +315,12 @@ export async function createPrepaidOrder(
       throw new Error('ORDER_IDEMPOTENCY_CLOSED: Previous checkout attempt expired or failed. Please try again.');
     }
 
+    const existingIsManual =
+      existingOrder.paymentMethod === 'MANUAL_UPI' || existingOrder.paymentMethod === 'MANUAL_BANK';
     let rzpId = existingOrder.razorpayOrderId;
     if (
-      razorpayEnabled &&
+      !existingIsManual &&
+      razorpayConfigured &&
       existingOrder.paymentStatus === 'PENDING' &&
       existingOrder.amountDuePaise > 0 &&
       !rzpId
@@ -329,9 +343,11 @@ export async function createPrepaidOrder(
       payment_mode:
         existingOrder.amountDuePaise === 0
           ? 'WALLET'
-          : razorpayEnabled
-            ? 'RAZORPAY'
-            : 'MANUAL_UPI',
+          : existingIsManual
+            ? 'MANUAL_UPI'
+            : razorpayConfigured
+              ? 'RAZORPAY'
+              : 'MANUAL_UPI',
       grand_total_paise: existingOrder.grandTotalPaise,
       wallet_used_paise: existingOrder.walletUsedPaise,
       amount_due_paise: existingOrder.amountDuePaise,
@@ -341,6 +357,13 @@ export async function createPrepaidOrder(
       is_export: existingOrder.isExport,
     };
   }
+
+  // Strictly enforce admin-configured checkout payment method toggles on server
+  const selectedPaymentMode = resolveSelectedPaymentMode({
+    requestedMethod: input.payment_method_choice ?? null,
+    availability: paymentAvailability,
+  });
+  const useRazorpay = selectedPaymentMode === 'RAZORPAY';
 
   // Validate domestic GST state before opening transaction
   if (!isExport && !resolveGstStateCode(input.shipping_address.state)) {
@@ -913,7 +936,7 @@ export async function createPrepaidOrder(
         couponCodeSnapshot: appliedPromo?.code ?? null,
         paymentMethod: isZeroDueWalletOrder
           ? 'WALLET'
-          : razorpayEnabled
+          : useRazorpay
             ? null
             : 'MANUAL_UPI',
         paymentStatus: isZeroDueWalletOrder ? 'PAID' : 'PENDING',
@@ -1009,7 +1032,7 @@ export async function createPrepaidOrder(
     }
 
     // 2j. Persist reservations + movements (24h hold for Manual UPI/Bank; 15m for Razorpay)
-    const holdDurationMs = razorpayEnabled ? 15 * 60 * 1000 : 24 * 60 * 60 * 1000;
+    const holdDurationMs = useRazorpay ? 15 * 60 * 1000 : 24 * 60 * 60 * 1000;
     const expiresAt = new Date(Date.now() + holdDurationMs);
     for (const [batchId, qty] of sortedBatchEntries) {
       await tx.insert(schema.inventoryReservations).values({
@@ -1046,7 +1069,7 @@ export async function createPrepaidOrder(
           reasonCode: 'RESERVE',
           referenceType: 'ORDER',
           referenceId: createdOrder.id,
-          note: razorpayEnabled
+          note: useRazorpay
             ? '15-min checkout reservation hold'
             : '24-hour manual UPI/Bank reservation hold',
         });
@@ -1157,7 +1180,7 @@ export async function createPrepaidOrder(
         })
         .returning({ id: schema.domainOutboxEvents.id });
       outboxEventId = ev?.id ?? null;
-    } else if (!razorpayEnabled) {
+    } else if (!useRazorpay) {
       const [ev] = await tx
         .insert(schema.domainOutboxEvents)
         .values({
@@ -1183,9 +1206,9 @@ export async function createPrepaidOrder(
     scheduleOutboxFlush([committedResult.outboxEventId]);
   }
 
-  // 3. OUTSIDE DB Transaction: Create Razorpay order ONLY when Razorpay is configured
+  // 3. OUTSIDE DB Transaction: Create Razorpay order ONLY when Razorpay is chosen & enabled
   let razorpayOrderId: string | null = null;
-  if (committed.amountDuePaise > 0 && razorpayEnabled) {
+  if (committed.amountDuePaise > 0 && useRazorpay) {
     try {
       razorpayOrderId = await createRazorpayOrderOutsideTx({
         amountPaise: committed.amountDuePaise,
@@ -1210,7 +1233,7 @@ export async function createPrepaidOrder(
     payment_mode:
       committed.amountDuePaise === 0
         ? 'WALLET'
-        : razorpayEnabled
+        : useRazorpay
           ? 'RAZORPAY'
           : 'MANUAL_UPI',
     grand_total_paise: committed.grandTotalPaise,

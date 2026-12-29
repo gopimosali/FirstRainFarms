@@ -16,6 +16,7 @@ import {
   getOrderNotificationSettingsUncached,
   getPaymentSupportSettingsUncached,
   getPlatformComplianceSettingsUncached,
+  resolveAvailablePaymentMethods,
 } from '@/lib/settings/storefront-settings';
 import {
   saveAnnouncementBarSettingsAction,
@@ -41,7 +42,11 @@ export default async function AdminSettingsPage({
   ]);
   const managerPreview = await getResolvedOrderManagerPreview(orderNotifications);
   const emailProvider = resolveEmailProvider(getEnv());
-  const razorpayActive = isRazorpayConfigured();
+  const razorpayConfigured = isRazorpayConfigured();
+  const paymentAvailability = resolveAvailablePaymentMethods({
+    settings,
+    razorpayConfigured,
+  });
   const shiprocketActive = Boolean(process.env.SHIPROCKET_EMAIL && process.env.SHIPROCKET_PASSWORD);
 
   return (
@@ -254,24 +259,34 @@ export default async function AdminSettingsPage({
       {/* Mode Status Banner */}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="rounded-2xl border border-frf-forest/15 bg-white p-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold uppercase tracking-wider text-frf-forest/65">
               Payment Gateway Mode
             </span>
             <span
               className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                razorpayActive
+                paymentAvailability.razorpayEnabled
                   ? 'bg-frf-sage/15 text-frf-forest'
                   : 'bg-frf-ochre/20 text-frf-forest'
               }`}
             >
-              {razorpayActive ? 'Razorpay Automated' : 'Manual UPI (Dynamic QR)'}
+              {paymentAvailability.razorpayEnabled && paymentAvailability.manualUpiEnabled
+                ? 'Razorpay + Direct UPI'
+                : paymentAvailability.razorpayEnabled
+                  ? 'Razorpay Only'
+                  : paymentAvailability.manualUpiEnabled
+                    ? 'Direct UPI Only'
+                    : 'Checkout Paused'}
             </span>
           </div>
           <p className="mt-2 text-xs text-frf-forest/75">
-            {razorpayActive
-              ? 'RAZORPAY_KEY_SECRET is set. Online checkout routes through Razorpay automatically.'
-              : 'Online payment gateway (Razorpay) is not connected yet. Orders automatically reserve stock for 24 hours and show a dynamic UPI QR code with the exact order amount using your configured UPI ID below. Connecting Razorpay later turns on instant online checkout automatically.'}
+            {paymentAvailability.razorpayEnabled && paymentAvailability.manualUpiEnabled
+              ? 'Both Instant Pay (Razorpay) and Direct UPI (QR / UPI ID) are enabled at checkout at the exact same price. Toggle either option below anytime.'
+              : paymentAvailability.razorpayEnabled
+                ? 'Only Instant Pay (Razorpay) is enabled at checkout. You can also turn on Direct UPI below if you want to offer both.'
+                : razorpayConfigured
+                  ? 'Razorpay keys are connected, and Direct UPI is currently the only active checkout method. Toggle Instant Pay on below anytime.'
+                  : 'Razorpay keys are not connected yet — checkout uses Direct UPI (24h hold + shareable dynamic QR). Toggle either method below once keys are added.'}
           </p>
         </div>
 
@@ -454,9 +469,10 @@ export default async function AdminSettingsPage({
         </div>
       </form>
 
-      {/* Configurable UPI ID, Support Details & Live Dynamic UPI QR Generator */}
+      {/* Configurable Payment Methods, UPI ID, Support Details & Live Dynamic UPI QR Generator */}
       <AdminUpiSettingsForm
         initialSettings={settings}
+        razorpayConfigured={razorpayConfigured}
         action={savePaymentSupportSettingsAction}
       />
     </div>

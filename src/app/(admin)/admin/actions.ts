@@ -5,6 +5,7 @@ import { revalidatePath, revalidateTag } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { ALL_PERMISSIONS, ROLE_TEMPLATES, validatePermissions } from '@/lib/auth/permissions';
+import { isRazorpayConfigured } from '@/lib/checkout/engine';
 import { schema } from '@/lib/db';
 import { renderStaffInvitationEmail } from '@/lib/email/templates';
 import { getEnv } from '@/lib/env';
@@ -382,6 +383,8 @@ export async function savePaymentSupportSettingsAction(formData: FormData) {
     permission: 'settings:manage',
     schema: paymentSupportSettingsSchema,
     rawInput: {
+      enable_manual_upi: formData.get('enable_manual_upi') === 'on',
+      enable_razorpay: formData.get('enable_razorpay') === 'on',
       upi_id: formData.get('upi_id'),
       upi_payee_name: formData.get('upi_payee_name'),
       whatsapp_number: formData.get('whatsapp_number'),
@@ -389,6 +392,15 @@ export async function savePaymentSupportSettingsAction(formData: FormData) {
       payment_note: formData.get('payment_note') ?? '',
     },
     handler: async ({ tx, input, session }) => {
+      const razorpayReady = isRazorpayConfigured();
+      if (!input.enable_manual_upi && !(input.enable_razorpay && razorpayReady)) {
+        throw new Error(
+          !razorpayReady && input.enable_razorpay
+            ? 'Razorpay API keys are not connected yet — keep Direct UPI enabled until Razorpay keys are configured.'
+            : 'Keep at least one checkout payment method (Razorpay or Direct UPI) enabled.',
+        );
+      }
+
       const [existing] = await tx
         .select({ valueJson: schema.storefrontSettings.valueJson })
         .from(schema.storefrontSettings)
@@ -429,6 +441,7 @@ export async function savePaymentSupportSettingsAction(formData: FormData) {
     revalidateTag('storefront-settings', 'max');
     revalidatePath('/admin/settings');
     revalidatePath('/admin/payments');
+    revalidatePath('/checkout');
     revalidatePath('/brand');
     revalidatePath('/contact');
     redirect('/admin/settings?saved=payment');

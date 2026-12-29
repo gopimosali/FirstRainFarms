@@ -1,26 +1,128 @@
 'use client';
 
-import { CheckCircle2, Info, MessageCircle, QrCode } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  CreditCard,
+  Info,
+  MessageCircle,
+  QrCode,
+} from 'lucide-react';
 import { useState } from 'react';
 import { DynamicUpiQrGenerator } from '@/components/admin/DynamicUpiQrGenerator';
 import { type PaymentSupportSettings, UPI_ID_REGEX } from '@/lib/settings/payment-links';
 
 interface AdminUpiSettingsFormProps {
   initialSettings: PaymentSupportSettings;
+  razorpayConfigured: boolean;
   action: (formData: FormData) => void | Promise<void>;
 }
 
-export function AdminUpiSettingsForm({ initialSettings, action }: AdminUpiSettingsFormProps) {
+export function AdminUpiSettingsForm({
+  initialSettings,
+  razorpayConfigured,
+  action,
+}: AdminUpiSettingsFormProps) {
+  const [enableManualUpi, setEnableManualUpi] = useState(initialSettings.enable_manual_upi);
+  const [enableRazorpay, setEnableRazorpay] = useState(initialSettings.enable_razorpay);
   const [upiId, setUpiId] = useState(initialSettings.upi_id);
   const [payeeName, setPayeeName] = useState(initialSettings.upi_payee_name);
   const [whatsappNumber, setWhatsappNumber] = useState(initialSettings.whatsapp_number);
 
   const upiLooksInvalid = upiId.trim().length > 0 && !UPI_ID_REGEX.test(upiId.trim());
+  const effectiveRazorpayActive = enableRazorpay && razorpayConfigured;
+  const noUsablePaymentMethod = !enableManualUpi && !effectiveRazorpayActive;
 
   return (
     <div id="upi-settings" className="space-y-6">
       <form action={action} className="frf-paper-card space-y-6 rounded-2xl p-6">
         <section className="space-y-4">
+          <div>
+            <h2 className="flex items-center gap-2 font-heading text-lg font-bold text-frf-forest">
+              <CreditCard className="h-5 w-5 text-frf-terracotta" />
+              Checkout Payment Methods
+            </h2>
+            <p className="mt-1 text-xs text-frf-forest/70">
+              Enable or disable Direct UPI (QR / UPI ID) and Instant Online Pay (Razorpay)
+              independently. When both are active, shoppers can choose either option at checkout at
+              the exact same price.
+            </p>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-frf-forest/15 bg-white p-4 text-xs transition hover:border-frf-terracotta/50">
+              <input
+                type="checkbox"
+                name="enable_razorpay"
+                checked={enableRazorpay}
+                onChange={(e) => setEnableRazorpay(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-frf-forest/30 accent-frf-forest"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-2">
+                  <strong className="text-sm text-frf-forest">
+                    Instant Pay (Razorpay — UPI / Cards)
+                  </strong>
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                      razorpayConfigured
+                        ? 'bg-emerald-50 text-emerald-800'
+                        : 'bg-amber-100 text-amber-900'
+                    }`}
+                  >
+                    {razorpayConfigured ? 'Keys Connected' : 'Keys Not Set'}
+                  </span>
+                </span>
+                <span className="mt-1 block leading-relaxed text-frf-forest/70">
+                  1-tap GPay, PhonePe, Paytm, Cards &amp; Netbanking with automatic confirmation.
+                  {!razorpayConfigured &&
+                    ' Add NEXT_PUBLIC_RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in env vars to activate.'}
+                </span>
+              </span>
+            </label>
+
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-frf-forest/15 bg-white p-4 text-xs transition hover:border-frf-terracotta/50">
+              <input
+                type="checkbox"
+                name="enable_manual_upi"
+                checked={enableManualUpi}
+                onChange={(e) => setEnableManualUpi(e.target.checked)}
+                className="mt-0.5 h-4 w-4 shrink-0 rounded border-frf-forest/30 accent-frf-forest"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="flex flex-wrap items-center gap-2">
+                  <strong className="text-sm text-frf-forest">
+                    Direct UPI Transfer (QR / UPI ID)
+                  </strong>
+                  <span className="rounded-full bg-frf-cream px-2 py-0.5 text-[10px] font-bold text-frf-forest">
+                    24h Stock Hold
+                  </span>
+                </span>
+                <span className="mt-1 block leading-relaxed text-frf-forest/70">
+                  Customers share/scan the dynamic QR in GPay, PhonePe, or Paytm and confirm with
+                  UTR or WhatsApp screenshot.
+                </span>
+              </span>
+            </label>
+          </div>
+
+          {noUsablePaymentMethod && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-900"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" />
+              <span>
+                Keep at least one active payment method enabled.{' '}
+                {!razorpayConfigured && enableRazorpay
+                  ? 'Razorpay API keys are not connected yet, so Direct UPI must stay enabled until keys are added.'
+                  : 'Enable Direct UPI or Razorpay before saving.'}
+              </span>
+            </div>
+          )}
+        </section>
+
+        <section className="space-y-4 border-t border-frf-forest/10 pt-6">
           <div>
             <h2 className="flex items-center gap-2 font-heading text-lg font-bold text-frf-forest">
               <QrCode className="h-5 w-5 text-frf-terracotta" />
@@ -154,11 +256,11 @@ export function AdminUpiSettingsForm({ initialSettings, action }: AdminUpiSettin
           </p>
           <button
             type="submit"
-            disabled={upiLooksInvalid}
+            disabled={upiLooksInvalid || noUsablePaymentMethod}
             className="inline-flex min-h-11 items-center gap-2 rounded-full bg-frf-forest px-6 text-sm font-semibold text-frf-cream transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:opacity-50"
           >
             <CheckCircle2 className="h-4 w-4" />
-            Save UPI &amp; Support Settings
+            Save Payment &amp; Support Settings
           </button>
         </div>
       </form>

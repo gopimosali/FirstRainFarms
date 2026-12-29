@@ -197,3 +197,122 @@ export async function downloadUpiPaymentCardPng(input: UpiQrExportInput): Promis
     }, 'image/png');
   });
 }
+
+/**
+ * Renders an ultra-high-contrast, scanner-optimized square PNG (`1024×1024`,
+ * pure `#000000` on `#FFFFFF`, generous quiet zone, no center logo obstruction)
+ * specifically tuned for instant decoding when shared directly to GPay, PhonePe,
+ * Paytm, BHIM, or Amazon Pay via the mobile Share Sheet.
+ */
+export async function renderUpiAppShareQrPngBlob(input: UpiQrExportInput): Promise<Blob | null> {
+  const width = 1024;
+  const height = 1140;
+  const qrSize = 860;
+
+  const qr = buildBrandedQrSvg(input.upiUri, {
+    background: '#FFFFFF',
+    foreground: '#000000',
+    reserveCenterEmblem: false,
+    margin: 5,
+    title: `UPI Payment QR — ${input.payeeName}`,
+  });
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, width, height);
+
+  const svgBlob = new Blob([qr.svg], { type: 'image/svg+xml;charset=utf-8' });
+  const svgUrl = URL.createObjectURL(svgBlob);
+  try {
+    const qrImg = await loadImage(svgUrl);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(qrImg, (width - qrSize) / 2, 56, qrSize, qrSize);
+  } finally {
+    URL.revokeObjectURL(svgUrl);
+  }
+
+  const hasAmount = typeof input.amountPaise === 'number' && input.amountPaise > 0;
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#1E3F32';
+  ctx.font = 'bold 42px system-ui, -apple-system, sans-serif';
+  ctx.fillText(
+    hasAmount
+      ? `${input.payeeName || 'First Rain Farms'} · ${formatInrFromPaise(Math.round(input.amountPaise!))}`
+      : input.payeeName || 'First Rain Farms',
+    width / 2,
+    986,
+  );
+
+  ctx.fillStyle = '#4B5563';
+  ctx.font = '600 28px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.fillText(input.upiId.trim(), width / 2, 1042);
+
+  if (input.note?.trim()) {
+    ctx.fillStyle = '#A65A38';
+    ctx.font = '600 24px system-ui, -apple-system, sans-serif';
+    ctx.fillText(input.note.trim().slice(0, 56), width / 2, 1094);
+  }
+
+  return new Promise<Blob | null>((resolve) => {
+    canvas.toBlob((blob) => resolve(blob), 'image/png');
+  });
+}
+
+export type ShareUpiQrOutcome = 'shared' | 'downloaded' | 'cancelled' | 'failed';
+
+/**
+ * Shares a scanner-optimized UPI QR PNG directly via the native mobile Share Sheet
+ * (`navigator.share({ files })`), allowing shoppers to send the QR straight into
+ * GPay, PhonePe, Paytm, BHIM, or Amazon Pay on the same phone.
+ * Gracefully falls back to downloading the PNG when Web Share with files is unsupported.
+ */
+export async function shareUpiQrToApps(input: UpiQrExportInput): Promise<ShareUpiQrOutcome> {
+  const blob = await renderUpiAppShareQrPngBlob(input);
+  if (!blob) return 'failed';
+
+  const hasAmount = typeof input.amountPaise === 'number' && input.amountPaise > 0;
+  const amountSuffix = hasAmount
+    ? `-${(Math.round(input.amountPaise!) / 100).toFixed(2).replace('.', '_')}`
+    : '';
+  const name = sanitizeFilename(input.filenameBase ?? `firstrainfarms-upi${amountSuffix}`);
+  const filename = `${name}.png`;
+  const amountLabel = hasAmount ? formatInrFromPaise(Math.round(input.amountPaise!)) : '';
+
+  const canUseFileShare =
+    typeof navigator !== 'undefined' &&
+    typeof navigator.share === 'function' &&
+    typeof File !== 'undefined';
+
+  if (canUseFileShare) {
+    const file = new File([blob], filename, { type: 'image/png' });
+    const supported =
+      typeof navigator.canShare === 'function' ? navigator.canShare({ files: [file] }) : true;
+    if (supported) {
+      try {
+        await navigator.share({
+          files: [file],
+          title: amountLabel
+            ? `Pay ${amountLabel} — ${input.payeeName || 'First Rain Farms'}`
+            : `Pay ${input.payeeName || 'First Rain Farms'} via UPI`,
+          text: amountLabel
+            ? `UPI QR to pay ${amountLabel} to ${input.payeeName || 'First Rain Farms'} (${input.upiId})`
+            : `UPI QR for ${input.payeeName || 'First Rain Farms'} (${input.upiId})`,
+        });
+        return 'shared';
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          return 'cancelled';
+        }
+        // Fall through to PNG download if share failed on an older WebView
+      }
+    }
+  }
+
+  triggerDownload(blob, filename);
+  return 'downloaded';
+}

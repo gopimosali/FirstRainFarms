@@ -6,17 +6,20 @@ import {
   AlertCircle,
   ArrowRight,
   Check,
+  CreditCard,
   Gift,
   Globe,
   Lock,
   MapPin,
   Plus,
+  QrCode,
   ShieldCheck,
   UserCheck,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ShareCartButton } from '@/components/store/share-cart-button';
 import type { SavedAddressDto } from '@/lib/account/addresses';
+import type { CheckoutPaymentMethodChoice } from '@/lib/settings/payment-links';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
 import { useCheckoutStore } from '@/stores/checkout-store';
@@ -80,6 +83,12 @@ export default function CheckoutPage() {
   const [stateName, setStateName] = useState('Telangana');
   const [pincodeDraft, setPincodeDraft] = useState<string | null>(null);
   const [couponCode, setCouponCode] = useState('');
+  const [availablePaymentMethods, setAvailablePaymentMethods] = useState<
+    CheckoutPaymentMethodChoice[]
+  >(['MANUAL_UPI']);
+  const [selectedPaymentMethod, setSelectedPaymentMethod] =
+    useState<CheckoutPaymentMethodChoice | null>('MANUAL_UPI');
+  const [paymentMethodsLoaded, setPaymentMethodsLoaded] = useState(false);
   const [quote, setQuote] = useState<{
     for_key: string;
     shipping_fee_paise: number;
@@ -143,6 +152,37 @@ export default function CheckoutPage() {
   useEffect(() => {
     void hydrateFromServer({ force: true });
   }, [hydrateFromServer]);
+
+  // Load live admin-configured checkout payment methods (Razorpay &/or Direct UPI)
+  useEffect(() => {
+    const ctrl = new AbortController();
+    fetch('/api/checkout/payment-methods', {
+      credentials: 'include',
+      cache: 'no-store',
+      signal: ctrl.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          data: {
+            ok?: boolean;
+            methods?: CheckoutPaymentMethodChoice[];
+            default_method?: CheckoutPaymentMethodChoice | null;
+          } | null,
+        ) => {
+          if (ctrl.signal.aborted) return;
+          if (data?.ok && Array.isArray(data.methods)) {
+            setAvailablePaymentMethods(data.methods);
+            setSelectedPaymentMethod(data.default_method ?? data.methods[0] ?? null);
+          }
+          setPaymentMethodsLoaded(true);
+        },
+      )
+      .catch(() => {
+        if (!ctrl.signal.aborted) setPaymentMethodsLoaded(true);
+      });
+    return () => ctrl.abort();
+  }, []);
 
   // Auto-populate customer profile details & saved addresses for logged-in users
   useEffect(() => {
@@ -474,6 +514,7 @@ export default function CheckoutPage() {
           gift_message: gift_mode_draft ? gift_message_draft : null,
           create_account:
             !isAuthenticated && accountCheckStatus === 'not_found' && createAccountChecked,
+          payment_method_choice: selectedPaymentMethod ?? undefined,
           items: items.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity })),
         }),
       });
@@ -943,6 +984,89 @@ export default function CheckoutPage() {
               className="mt-3 h-11 w-full rounded-xl border border-frf-forest/20 bg-white px-3.5 text-sm uppercase text-frf-forest focus:border-frf-terracotta focus:outline-none"
             />
           </div>
+
+          {/* Payment Method Selector (shown whenever both Razorpay & Direct UPI are enabled, or if checkout is paused) */}
+          {paymentMethodsLoaded && availablePaymentMethods.length === 0 && (
+            <div
+              role="alert"
+              className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs font-medium text-rose-900"
+            >
+              Online checkout payments are temporarily paused. Please reach out on WhatsApp or try
+              again shortly.
+            </div>
+          )}
+
+          {availablePaymentMethods.length > 1 && (
+            <div className="frf-paper-card space-y-3 rounded-3xl p-5 sm:p-6">
+              <div>
+                <h2 className="font-heading text-base font-bold text-frf-forest">
+                  4. Payment Method
+                </h2>
+                <p className="mt-0.5 text-xs text-frf-forest/70">
+                  Same total for both options — choose whichever is fastest on your device.
+                </p>
+              </div>
+              <div className="grid gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Payment method">
+                {availablePaymentMethods.includes('RAZORPAY') && (
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={selectedPaymentMethod === 'RAZORPAY'}
+                    onClick={() => setSelectedPaymentMethod('RAZORPAY')}
+                    className={`flex min-h-16 flex-col items-start justify-between rounded-2xl border p-3.5 text-left transition ${
+                      selectedPaymentMethod === 'RAZORPAY'
+                        ? 'border-frf-forest bg-frf-forest/[0.04] ring-1 ring-frf-forest'
+                        : 'border-frf-forest/15 bg-white hover:border-frf-terracotta/50'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-frf-forest">
+                        <CreditCard className="h-4 w-4 text-frf-terracotta" />
+                        Instant Pay (UPI / Cards)
+                      </span>
+                      {selectedPaymentMethod === 'RAZORPAY' && (
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-frf-forest text-frf-cream">
+                          <Check className="h-3 w-3" />
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-frf-forest/70">
+                      1-tap GPay, PhonePe, Paytm, Cards &amp; Netbanking via Razorpay.
+                    </p>
+                  </button>
+                )}
+
+                {availablePaymentMethods.includes('MANUAL_UPI') && (
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={selectedPaymentMethod === 'MANUAL_UPI'}
+                    onClick={() => setSelectedPaymentMethod('MANUAL_UPI')}
+                    className={`flex min-h-16 flex-col items-start justify-between rounded-2xl border p-3.5 text-left transition ${
+                      selectedPaymentMethod === 'MANUAL_UPI'
+                        ? 'border-frf-forest bg-frf-forest/[0.04] ring-1 ring-frf-forest'
+                        : 'border-frf-forest/15 bg-white hover:border-frf-terracotta/50'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-frf-forest">
+                        <QrCode className="h-4 w-4 text-frf-terracotta" />
+                        Direct UPI (QR / UPI ID)
+                      </span>
+                      {selectedPaymentMethod === 'MANUAL_UPI' && (
+                        <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-frf-forest text-frf-cream">
+                          <Check className="h-3 w-3" />
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-1.5 text-[11px] leading-relaxed text-frf-forest/70">
+                      Share QR directly to GPay / PhonePe / Paytm or pay via UPI ID.
+                    </p>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right Summary */}
@@ -1030,6 +1154,7 @@ export default function CheckoutPage() {
               disabled={
                 isSubmitting ||
                 quotePendingOrBlocked ||
+                !selectedPaymentMethod ||
                 (!isAuthenticated && accountCheckStatus === 'exists')
               }
               className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-frf-forest px-6 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/35"
@@ -1039,7 +1164,9 @@ export default function CheckoutPage() {
                 ? 'Reserving Fresh Batches…'
                 : !isAuthenticated && accountCheckStatus === 'exists'
                   ? 'Please Sign In First'
-                  : 'Place Prepaid Order (UPI)'}
+                  : selectedPaymentMethod === 'RAZORPAY'
+                    ? 'Pay Instantly (UPI / Cards)'
+                    : 'Place Prepaid Order (UPI)'}
             </button>
 
             {!isAuthenticated && accountCheckStatus === 'exists' && (
@@ -1053,7 +1180,9 @@ export default function CheckoutPage() {
 
             <p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-frf-forest/65">
               <ShieldCheck className="h-3.5 w-3.5 text-frf-sage" />
-              Dynamic UPI QR · Any UPI App · Seller of Record: First Rain Farms
+              {selectedPaymentMethod === 'RAZORPAY'
+                ? 'Razorpay UPI · Cards · Netbanking · Seller of Record: First Rain Farms'
+                : 'Shareable UPI QR · Any UPI App · Seller of Record: First Rain Farms'}
             </p>
           </div>
         </div>

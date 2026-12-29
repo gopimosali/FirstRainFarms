@@ -85,7 +85,9 @@ export async function POST(request: Request) {
           message.startsWith('CONCURRENT_MTO_') ||
           message.startsWith('UNSUPPORTED_EXPORT_COUNTRY') ||
           message.startsWith('NO_OPEN_WEEKLY_EXPORT_BATCH') ||
-          message.startsWith('AUTH_REQUIRED_')
+          message.startsWith('AUTH_REQUIRED_') ||
+          message.startsWith('PAYMENT_METHOD_UNAVAILABLE') ||
+          message.startsWith('NO_PAYMENT_METHODS_ENABLED')
         ? 422
         : 500;
     return NextResponse.json({ error: message }, { status });
