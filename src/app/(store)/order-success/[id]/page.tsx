@@ -23,6 +23,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { UpiQrCard } from '@/components/payments/UpiQrCard';
 import { VillageHarvestShareCard } from '@/components/store/VillageHarvestShareCard';
 import { canShowOrderSharePrompt, type OrderShareContext } from '@/lib/brand/harvest-share';
+import { getOrderJourneyStepLabel, getOrderJourneyStepState } from '@/lib/orders/journey';
 import { buildWhatsAppLink } from '@/lib/settings/payment-links';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 
@@ -80,22 +81,6 @@ const JOURNEY_STEPS = [
   { key: 'delivered', label: 'Delivered', icon: Package },
 ] as const;
 
-function getJourneyStepIndex(fulfillmentStatus: string): number {
-  switch (fulfillmentStatus) {
-    case 'DELIVERED':
-      return 3;
-    case 'SHIPPED':
-    case 'PARTIALLY_SHIPPED':
-      return 2;
-    case 'PACKING':
-    case 'READY_TO_SHIP':
-    case 'BATCHED_FOR_EXPORT':
-      return 1;
-    default:
-      return 0;
-  }
-}
-
 export default function OrderSuccessPage() {
   const params = useParams<{ id: string }>();
   const orderId = params?.id;
@@ -117,6 +102,7 @@ export default function OrderSuccessPage() {
       try {
         const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/status`, {
           credentials: 'include',
+          cache: 'no-store',
         });
         if (!res.ok) {
           if (active) setError('We could not find this order confirmation.');
@@ -239,6 +225,11 @@ export default function OrderSuccessPage() {
   }
 
   const isCancelled = order.fulfillment_status === 'CANCELLED';
+  const isRto = order.fulfillment_status === 'RTO';
+  const isDelivered = !isCancelled && order.fulfillment_status === 'DELIVERED';
+  const isShipped =
+    !isCancelled &&
+    (order.fulfillment_status === 'SHIPPED' || order.fulfillment_status === 'PARTIALLY_SHIPPED');
   const isExpired = !isCancelled && order.payment_status === 'EXPIRED';
   const isFailed = !isCancelled && order.payment_status === 'FAILED';
   const isRefunded = order.payment_status === 'REFUNDED';
@@ -268,7 +259,6 @@ export default function OrderSuccessPage() {
     : null;
 
   const mtoItem = order.items.find((item) => item.is_made_to_order);
-  const journeyStepIdx = getJourneyStepIndex(order.fulfillment_status);
 
   const heroMeta = isCancelled
     ? {
@@ -310,19 +300,56 @@ export default function OrderSuccessPage() {
               badgeClass: 'bg-frf-ochre/25 text-frf-cream border-frf-ochre/40',
               badgeText: 'Refunded',
             }
-          : isPaid
+          : isRto
             ? {
-                eyebrow: 'Harvest Reserved',
-                title: 'Thank you — your village order is confirmed',
-                subtitle: order.is_export
-                  ? `Scheduled for Friday's consolidated air dispatch to ${order.destination_country_code}.`
-                  : mtoItem
-                    ? `Freshly picked to order — planned dispatch by ${mtoItem.made_to_order_dispatch_by ?? 'your scheduled harvest date'}.`
-                    : 'Our village producers are preparing your fresh batch with full QR traceability.',
-                bgClass: 'bg-frf-forest text-frf-cream',
-                badgeClass: 'bg-emerald-400/20 text-emerald-100 border-emerald-300/30',
-                badgeText: 'Paid & Confirmed',
+                eyebrow: 'Shipment Returned',
+                title: 'This delivery was returned to our hub',
+                subtitle:
+                  'Please reach out to our team on WhatsApp or email so we can help with your order or refund.',
+                bgClass: 'bg-[#3B1F1E] text-frf-cream',
+                badgeClass: 'bg-amber-400/20 text-amber-100 border-amber-300/30',
+                badgeText: 'Returned (RTO)',
               }
+            : isPaid && isDelivered
+              ? {
+                  eyebrow: 'Harvest Delivered',
+                  title: 'Your village order has been delivered',
+                  subtitle:
+                    'Thank you for supporting village farmers. We hope your family enjoys this harvest — you can rate your items below anytime.',
+                  bgClass: 'bg-frf-forest text-frf-cream',
+                  badgeClass: 'bg-emerald-400/20 text-emerald-100 border-emerald-300/30',
+                  badgeText: 'Delivered',
+                }
+              : isPaid && isShipped
+                ? {
+                    eyebrow: 'On The Way',
+                    title:
+                      order.fulfillment_status === 'PARTIALLY_SHIPPED'
+                        ? 'Part of your village order has been dispatched'
+                        : 'Your village order has been dispatched',
+                    subtitle: order.is_export
+                      ? `On its way via our consolidated air shipment to ${order.destination_country_code}.`
+                      : 'Your fresh harvest is on its way from our village producers. Track live dispatch updates below.',
+                    bgClass: 'bg-frf-forest text-frf-cream',
+                    badgeClass: 'bg-emerald-400/20 text-emerald-100 border-emerald-300/30',
+                    badgeText:
+                      order.fulfillment_status === 'PARTIALLY_SHIPPED'
+                        ? 'Partially Dispatched'
+                        : 'Dispatched',
+                  }
+                : isPaid
+                  ? {
+                      eyebrow: 'Harvest Reserved',
+                      title: 'Thank you — your village order is confirmed',
+                      subtitle: order.is_export
+                        ? `Scheduled for Friday's consolidated air dispatch to ${order.destination_country_code}.`
+                        : mtoItem
+                          ? `Freshly picked to order — planned dispatch by ${mtoItem.made_to_order_dispatch_by ?? 'your scheduled harvest date'}.`
+                          : 'Our village producers are preparing your fresh batch with full QR traceability.',
+                      bgClass: 'bg-frf-forest text-frf-cream',
+                      badgeClass: 'bg-emerald-400/20 text-emerald-100 border-emerald-300/30',
+                      badgeText: 'Paid & Confirmed',
+                    }
             : showManualPaymentBox
               ? {
                   eyebrow: 'Step 1 of 2 · Fresh Stock Reserved for 24h',
@@ -351,9 +378,9 @@ export default function OrderSuccessPage() {
           <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex items-start gap-4">
               <div className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-full border border-frf-cream/20 bg-frf-cream/10 sm:flex">
-                {isPaid ? (
+                {isPaid && !isRto ? (
                   <CheckCircle2 className="h-6 w-6 text-emerald-300" />
-                ) : isClosedUnpaid ? (
+                ) : isClosedUnpaid || isRto ? (
                   <XCircle className="h-6 w-6 text-rose-300" />
                 ) : (
                   <Image
@@ -384,9 +411,9 @@ export default function OrderSuccessPage() {
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${heroMeta.badgeClass}`}
               >
-                {isPaid ? (
+                {isPaid && !isRto ? (
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                ) : isClosedUnpaid ? (
+                ) : isClosedUnpaid || isRto ? (
                   <XCircle className="h-3.5 w-3.5" />
                 ) : (
                   <Clock className="h-3.5 w-3.5" />
@@ -617,14 +644,16 @@ export default function OrderSuccessPage() {
             )}
 
             {/* CASE 4: Paid Order — Harvest-to-Home Journey Stepper */}
-            {isPaid && (
+            {isPaid && !isRto && (
               <section className="frf-paper-card overflow-hidden rounded-3xl">
                 <div className="border-b border-frf-forest/10 bg-frf-cream/60 px-6 py-4">
                   <h2 className="font-heading text-base font-bold text-frf-forest">
                     Your Harvest-to-Home Journey
                   </h2>
                   <p className="mt-0.5 text-xs text-frf-forest/70">
-                    Every jar and pouch is packed fresh and traced back to its village batch.
+                    {isDelivered
+                      ? 'Delivered to your doorstep — every jar and pouch traced back to its village batch.'
+                      : 'Every jar and pouch is packed fresh and traced back to its village batch.'}
                   </p>
                 </div>
 
@@ -632,22 +661,23 @@ export default function OrderSuccessPage() {
                   <ol className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                     {JOURNEY_STEPS.map((step, idx) => {
                       const Icon = step.icon;
-                      const done = idx <= journeyStepIdx;
-                      const isCurrent = idx === journeyStepIdx;
+                      const stepState = getOrderJourneyStepState(order.fulfillment_status, idx);
+                      const isDone = stepState === 'done';
+                      const isInProgress = stepState === 'in_progress';
                       return (
                         <li
                           key={step.key}
                           className={`rounded-2xl border p-3.5 transition-colors ${
-                            isCurrent
+                            isInProgress
                               ? 'border-frf-terracotta/40 bg-frf-cream/75'
-                              : done
+                              : isDone
                                 ? 'border-frf-sage/30 bg-emerald-50/40'
                                 : 'border-frf-forest/10 bg-frf-ivory/60 opacity-65'
                           }`}
                         >
                           <div
                             className={`flex h-8 w-8 items-center justify-center rounded-full ${
-                              done
+                              isDone || isInProgress
                                 ? 'bg-frf-forest text-frf-cream'
                                 : 'bg-frf-forest/10 text-frf-forest/55'
                             }`}
@@ -655,20 +685,30 @@ export default function OrderSuccessPage() {
                             <Icon className="h-4 w-4" />
                           </div>
                           <p className="mt-2.5 text-xs font-bold text-frf-forest">{step.label}</p>
-                          <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-frf-terracotta">
-                            {isCurrent ? 'In Progress' : done ? 'Done' : 'Upcoming'}
+                          <p
+                            className={`mt-0.5 text-[10px] font-semibold uppercase tracking-wider ${
+                              isDone
+                                ? 'text-emerald-700'
+                                : isInProgress
+                                  ? 'text-frf-terracotta'
+                                  : 'text-frf-forest/50'
+                            }`}
+                          >
+                            {getOrderJourneyStepLabel(stepState)}
                           </p>
                         </li>
                       );
                     })}
                   </ol>
 
-                  {order.is_export && (
+                  {order.is_export && !isDelivered && (
                     <div className="mt-5 flex items-start gap-2.5 rounded-2xl bg-frf-cream/70 p-4 text-xs text-frf-forest">
                       <Globe className="mt-0.5 h-4 w-4 shrink-0 text-frf-terracotta" />
                       <span>
-                        <strong>Weekly International Air Dispatch:</strong> Your parcel joins our
-                        consolidated Friday export shipment to{' '}
+                        <strong>Weekly International Air Dispatch:</strong>{' '}
+                        {isShipped
+                          ? `Your parcel has been dispatched via our consolidated air shipment to `
+                          : `Your parcel joins our consolidated Friday export shipment to `}
                         <strong>{order.destination_country_code}</strong> (Zero-Rated 0% GST under
                         LUT).
                       </span>
@@ -680,7 +720,7 @@ export default function OrderSuccessPage() {
                       href={`/track?order_number=${encodeURIComponent(order.order_number)}`}
                       className="inline-flex min-h-11 items-center gap-2 rounded-full bg-frf-forest px-6 text-xs font-semibold text-frf-cream transition-colors hover:bg-frf-terracotta"
                     >
-                      Track Live Dispatch
+                      {isDelivered ? 'View Delivery Details' : 'Track Live Dispatch'}
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                     <Link

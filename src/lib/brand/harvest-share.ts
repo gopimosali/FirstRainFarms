@@ -53,7 +53,7 @@ export function canShowOrderSharePrompt(input: {
   fulfillmentStatus: string;
   manualUtrSubmitted?: string | null;
 }): boolean {
-  if (input.fulfillmentStatus === 'CANCELLED') return false;
+  if (input.fulfillmentStatus === 'CANCELLED' || input.fulfillmentStatus === 'RTO') return false;
   if (input.paymentStatus === 'PAID') return true;
   if (
     input.paymentStatus === 'PENDING' &&

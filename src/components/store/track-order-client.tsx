@@ -426,7 +426,9 @@ export function TrackOrderClient() {
         const fulfillmentBadgeClass =
           tracked.fulfillment_status === 'CANCELLED'
             ? 'bg-rose-50 text-rose-700'
-            : 'bg-frf-cream text-frf-forest';
+            : tracked.fulfillment_status === 'DELIVERED'
+              ? 'bg-emerald-50 text-emerald-800'
+              : 'bg-frf-cream text-frf-forest';
 
         const reservationDeadlineLabel = tracked.reservation_expires_at
           ? new Date(tracked.reservation_expires_at).toLocaleString('en-IN', {
