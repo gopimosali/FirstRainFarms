@@ -40,7 +40,7 @@ export default async function AdminDashboardPage() {
         (SELECT COALESCE(SUM(CASE WHEN payment_status IN ('PAID','PARTIALLY_REFUNDED','REFUNDED') THEN grand_total_paise ELSE 0 END), 0)::bigint FROM public.orders) AS gross_sales_paise,
         (SELECT COALESCE(SUM(refunded_total_paise), 0)::bigint FROM public.orders) AS refunded_paise,
         (SELECT COALESCE(SUM(CASE WHEN payment_status = 'PENDING' THEN 1 ELSE 0 END), 0)::int FROM public.orders) AS pending_payment,
-        (SELECT COALESCE(SUM(CASE WHEN payment_status = 'PAID' AND fulfillment_status IN ('UNFULFILLED','BATCHED_FOR_EXPORT','PACKING','READY_TO_SHIP') THEN 1 ELSE 0 END), 0)::int FROM public.orders) AS ready_to_ship,
+        (SELECT COALESCE(SUM(CASE WHEN payment_status IN ('PAID','PARTIALLY_REFUNDED') AND fulfillment_status IN ('UNFULFILLED','BATCHED_FOR_EXPORT','PACKING','READY_TO_SHIP','PARTIALLY_SHIPPED') THEN 1 ELSE 0 END), 0)::int FROM public.orders) AS ready_to_ship,
         (SELECT COALESCE(SUM(CASE WHEN is_export THEN 1 ELSE 0 END), 0)::int FROM public.orders) AS export_orders,
         (SELECT count(*)::int FROM public.products) AS total_products,
         (SELECT COALESCE(SUM(CASE WHEN approval_status = 'APPROVED' THEN 1 ELSE 0 END), 0)::int FROM public.products) AS approved_products,

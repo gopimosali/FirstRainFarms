@@ -3,6 +3,45 @@ import { z } from 'zod';
 export const PAYMENT_SUPPORT_SETTINGS_KEY = 'manual_payment_and_support';
 export const ANNOUNCEMENT_BAR_SETTINGS_KEY = 'storefront_announcement_bar';
 export const PLATFORM_COMPLIANCE_SETTINGS_KEY = 'platform_compliance';
+export const ORDER_NOTIFICATION_SETTINGS_KEY = 'order_notifications';
+
+const singleEmailSchema = z.string().trim().email();
+
+export function parseEmailListInput(raw: string | string[] | null | undefined): string[] {
+  const parts = Array.isArray(raw)
+    ? raw
+    : typeof raw === 'string'
+      ? raw.split(/[\s,;]+/)
+      : [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const item of parts) {
+    const cleaned = item.trim().toLowerCase();
+    if (!cleaned || seen.has(cleaned)) continue;
+    seen.add(cleaned);
+    out.push(cleaned);
+  }
+  return out;
+}
+
+export const orderNotificationSettingsSchema = z.object({
+  notify_order_managers: z.boolean().default(true),
+  notify_vendors: z.boolean().default(true),
+  notify_customer_on_manual_order: z.boolean().default(true),
+  extra_manager_emails: z
+    .array(singleEmailSchema)
+    .max(20, 'You can configure up to 20 extra order alert email addresses.')
+    .default([]),
+});
+
+export type OrderNotificationSettings = z.infer<typeof orderNotificationSettingsSchema>;
+
+export const DEFAULT_ORDER_NOTIFICATION_SETTINGS: OrderNotificationSettings = {
+  notify_order_managers: true,
+  notify_vendors: true,
+  notify_customer_on_manual_order: true,
+  extra_manager_emails: [],
+};
 
 export const platformComplianceSettingsSchema = z.object({
   legal_name: z.string().trim().min(2, 'Business name is required').max(150).default('First Rain Farms'),

@@ -45,6 +45,7 @@ function suggestTrackingUrl(courierName: string, awbCode: string): string {
 
 export interface PendingMtoItem {
   id: string;
+  vendorOrderId?: string;
   productTitle: string;
   variantLabel: string;
   sku: string;
@@ -55,6 +56,15 @@ export interface PendingMtoItem {
   suggestedBatchCode: string;
   defaultHarvestDate: string;
   defaultExpiryDate: string;
+}
+
+export interface OrderVendorSubOrderSummary {
+  id: string;
+  subOrderNumber: string;
+  vendorName: string;
+  fulfillmentMode: string;
+  fulfillmentStatus: string;
+  itemCount: number;
 }
 
 export interface AdminOrderActionsProps {
@@ -77,13 +87,21 @@ export interface AdminOrderActionsProps {
   assignedDispatchMode?: 'MANUAL' | 'SHIPROCKET' | null;
   shippingDistanceKm?: number | null;
   pendingMtoItems: PendingMtoItem[];
+  vendorOrders?: OrderVendorSubOrderSummary[];
   canVerifyPayment: boolean;
   canFulfill: boolean;
   canRefund: boolean;
 }
 
 const REFUNDABLE = new Set(['PAID', 'PARTIALLY_REFUNDED', 'PAID_REFUND_REQUIRED']);
-const READY_TO_SHIP = new Set(['UNFULFILLED', 'BATCHED_FOR_EXPORT', 'PACKING', 'READY_TO_SHIP']);
+const READY_TO_SHIP = new Set([
+  'UNFULFILLED',
+  'BATCHED_FOR_EXPORT',
+  'PACKING',
+  'READY_TO_SHIP',
+  'PARTIALLY_SHIPPED',
+]);
+const DISPATCHED_OR_CLOSED = new Set(['SHIPPED', 'DELIVERED', 'RTO', 'CANCELLED']);
 
 function cleanErrorMessage(raw: string): string {
   return raw.replace(/^[A-Z0-9_]+:\s*/, '');
@@ -100,10 +118,32 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
   const router = useRouter();
   const isPaid = props.paymentStatus === 'PAID' || props.paymentStatus === 'PARTIALLY_REFUNDED';
   const hasPendingMto = isPaid && props.pendingMtoItems.length > 0;
+  const vendorOrders = props.vendorOrders ?? [];
+  const isMultiVendor = vendorOrders.length > 1;
+  const unshippedVendorOrders = vendorOrders.filter(
+    (vo) => !DISPATCHED_OR_CLOSED.has(vo.fulfillmentStatus),
+  );
+  const shippedVendorOrders = vendorOrders.filter((vo) => vo.fulfillmentStatus === 'SHIPPED');
+  const canDispatchNow =
+    props.canFulfill &&
+    isPaid &&
+    (vendorOrders.length > 0
+      ? unshippedVendorOrders.length > 0
+      : READY_TO_SHIP.has(props.fulfillmentStatus));
+  const canMarkDeliveredNow =
+    props.canFulfill &&
+    isPaid &&
+    (vendorOrders.length > 0
+      ? shippedVendorOrders.length > 0
+      : props.fulfillmentStatus === 'SHIPPED');
 
   const defaultDispatchType: 'LOCAL_RIDER' | 'COURIER' =
     props.assignedDispatchMode === 'SHIPROCKET' ? 'COURIER' : 'LOCAL_RIDER';
-  const [panel, setPanel] = useState<'none' | 'confirm' | 'harvest' | 'ship' | 'refund'>('none');
+  const [panel, setPanel] = useState<
+    'none' | 'confirm' | 'harvest' | 'ship' | 'deliver' | 'refund'
+  >('none');
+  const [selectedDispatchVoId, setSelectedDispatchVoId] = useState<string>('');
+  const [selectedDeliverVoId, setSelectedDeliverVoId] = useState<string>('');
   const [utr, setUtr] = useState(props.submittedUtr ?? '');
   const [dispatchType, setDispatchType] = useState<'LOCAL_RIDER' | 'COURIER'>(defaultDispatchType);
   const [riderName, setRiderName] = useState('Local Farm Rider');
@@ -260,11 +300,16 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
         ? suggestTrackingUrl(partnerName, awb.trim())
         : trackUrl.trim();
 
+    const chosenVo = selectedDispatchVoId
+      ? vendorOrders.find((vo) => vo.id === selectedDispatchVoId)
+      : null;
+
     void callApi(
       'dispatch',
       '/api/admin/orders/dispatch',
       {
         order_id: props.orderId,
+        ...(selectedDispatchVoId ? { vendor_order_id: selectedDispatchVoId } : {}),
         dispatch_type: dispatchType,
         courier_name: partnerName,
         awb_code: isLocal ? '' : awb.trim(),
@@ -275,19 +320,34 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
       },
       {
         successText: isLocal
-          ? `Assigned to ${partnerName}${riderPhone.trim() ? ` (${riderPhone.trim()})` : ''} and marked out for delivery.`
-          : `Dispatched via ${partnerName} (AWB: ${awb.trim()}).`,
+          ? `Assigned ${chosenVo ? chosenVo.subOrderNumber : props.orderNumber} to ${partnerName}${riderPhone.trim() ? ` (${riderPhone.trim()})` : ''} and marked out for delivery.`
+          : `Dispatched ${chosenVo ? chosenVo.subOrderNumber : props.orderNumber} via ${partnerName} (AWB: ${awb.trim()}).`,
       },
     );
   }
 
-  function handleMarkDelivered() {
-    if (!window.confirm(`Mark order ${props.orderNumber} as DELIVERED?`)) return;
+  function handleMarkDelivered(vendorOrderId?: string) {
+    const targetVo = vendorOrderId
+      ? vendorOrders.find((vo) => vo.id === vendorOrderId)
+      : null;
+    const label = targetVo
+      ? `${targetVo.subOrderNumber} (${targetVo.vendorName})`
+      : isMultiVendor
+        ? `all ${shippedVendorOrders.length} shipped sub-orders on ${props.orderNumber}`
+        : `order ${props.orderNumber}`;
+    if (!window.confirm(`Mark ${label} as DELIVERED?`)) return;
     void callApi(
       'deliver',
       '/api/admin/orders/deliver',
-      { order_id: props.orderId },
-      { successText: 'Order marked as delivered.' },
+      {
+        order_id: props.orderId,
+        ...(vendorOrderId ? { vendor_order_id: vendorOrderId } : {}),
+      },
+      {
+        successText: targetVo
+          ? `Marked ${targetVo.subOrderNumber} as delivered.`
+          : 'Order marked as delivered.',
+      },
     );
   }
 
@@ -335,13 +395,18 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
     if (props.paymentStatus === 'PENDING') {
       return `Hi ${props.customerName}, thank you for your First Rain Farms order ${props.orderNumber} (${formatInrFromPaise(props.grandTotalPaise)}). Please reply with your UPI UTR screenshot once paid so we can pack your fresh village order right away!`;
     }
-    if (props.fulfillmentStatus === 'SHIPPED') {
+    if (props.fulfillmentStatus === 'SHIPPED' || props.fulfillmentStatus === 'PARTIALLY_SHIPPED') {
+      const isPartial = props.fulfillmentStatus === 'PARTIALLY_SHIPPED';
       const isLocalShipment =
         props.shipmentProvider === 'LOCAL_RIDER' || props.awbCode?.startsWith('LOCAL-');
       if (isLocalShipment) {
-        return `Hi ${props.customerName}, your First Rain Farms order ${props.orderNumber} is out for delivery with ${props.courierName ?? 'our local farm rider'}! Reply anytime if you need help.`;
+        return isPartial
+          ? `Hi ${props.customerName}, part of your First Rain Farms order ${props.orderNumber} is out for delivery with ${props.courierName ?? 'our local farm rider'}! Remaining items from other village partners will follow shortly.`
+          : `Hi ${props.customerName}, your First Rain Farms order ${props.orderNumber} is out for delivery with ${props.courierName ?? 'our local farm rider'}! Reply anytime if you need help.`;
       }
-      return `Hi ${props.customerName}, your First Rain Farms order ${props.orderNumber} has been dispatched via ${props.courierName ?? 'our courier'}! Tracking AWB: ${props.awbCode ?? 'N/A'}${props.trackingUrl ? ` · Track here: ${props.trackingUrl}` : ''}.`;
+      return isPartial
+        ? `Hi ${props.customerName}, part of your First Rain Farms order ${props.orderNumber} has shipped via ${props.courierName ?? 'our courier'}! Tracking AWB: ${props.awbCode ?? 'N/A'}${props.trackingUrl ? ` · Track here: ${props.trackingUrl}` : ''}. Remaining items will ship in their own fresh parcel.`
+        : `Hi ${props.customerName}, your First Rain Farms order ${props.orderNumber} has been dispatched via ${props.courierName ?? 'our courier'}! Tracking AWB: ${props.awbCode ?? 'N/A'}${props.trackingUrl ? ` · Track here: ${props.trackingUrl}` : ''}.`;
     }
     if (props.fulfillmentStatus === 'DELIVERED') {
       return `Hi ${props.customerName}, your First Rain Farms order ${props.orderNumber} has been delivered! Hope your family loves the fresh village harvest. Reply anytime if you need help.`;
@@ -529,17 +594,20 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
             </button>
           )}
 
-          {props.canFulfill && isPaid && READY_TO_SHIP.has(props.fulfillmentStatus) && (
+          {canDispatchNow && (
             <button
               type="button"
               onClick={() => {
                 setError(null);
+                setSelectedDispatchVoId('');
                 setPanel(panel === 'ship' ? 'none' : 'ship');
               }}
               className="inline-flex h-9 items-center gap-1.5 rounded-full bg-frf-terracotta px-3.5 text-xs font-semibold text-white transition-colors hover:bg-frf-forest"
             >
               <Truck className="h-3.5 w-3.5" />
-              Assign Delivery / Ship
+              {props.fulfillmentStatus === 'PARTIALLY_SHIPPED'
+                ? 'Ship Remaining Sub-Order'
+                : 'Assign Delivery / Ship'}
             </button>
           )}
 
@@ -557,15 +625,29 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
             </button>
           )}
 
-          {props.canFulfill && isPaid && props.fulfillmentStatus === 'SHIPPED' && (
+          {canMarkDeliveredNow && (
             <button
               type="button"
               disabled={busy}
-              onClick={handleMarkDelivered}
+              onClick={() => {
+                if (isMultiVendor && shippedVendorOrders.length > 1) {
+                  setError(null);
+                  setSelectedDeliverVoId('');
+                  setPanel(panel === 'deliver' ? 'none' : 'deliver');
+                } else {
+                  handleMarkDelivered(
+                    isMultiVendor && shippedVendorOrders.length === 1
+                      ? shippedVendorOrders[0]!.id
+                      : undefined,
+                  );
+                }
+              }}
               className="inline-flex h-9 items-center gap-1.5 rounded-full bg-frf-sage px-3.5 text-xs font-semibold text-white transition-colors hover:bg-frf-forest disabled:opacity-50"
             >
               <CheckCircle2 className="h-3.5 w-3.5" />
-              Mark Delivered
+              {isMultiVendor && shippedVendorOrders.length === 1
+                ? `Mark ${shippedVendorOrders[0]!.subOrderNumber.split('-').pop()} Delivered`
+                : 'Mark Delivered'}
             </button>
           )}
 
@@ -865,6 +947,42 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
             </button>
           </div>
 
+          {/* Multi-Vendor Shipment Scope Selector */}
+          {isMultiVendor && (
+            <div className="rounded-xl border border-frf-forest/15 bg-frf-cream/45 p-3">
+              <label
+                htmlFor={`dispatch-scope-${props.orderId}`}
+                className="mb-1 block text-[11px] font-bold text-frf-forest"
+              >
+                Shipment Scope ({vendorOrders.length} Village Producers)
+              </label>
+              <select
+                id={`dispatch-scope-${props.orderId}`}
+                value={selectedDispatchVoId}
+                onChange={(e) => setSelectedDispatchVoId(e.target.value)}
+                className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 text-xs font-medium text-frf-forest focus:border-frf-forest focus:outline-none"
+              >
+                <option value="">
+                  All Remaining Unshipped Sub-Orders ({unshippedVendorOrders.length}) — Hub
+                  Consolidated (1 Box)
+                </option>
+                {vendorOrders.map((vo) => {
+                  const closed = DISPATCHED_OR_CLOSED.has(vo.fulfillmentStatus);
+                  return (
+                    <option key={vo.id} value={vo.id} disabled={closed}>
+                      {vo.subOrderNumber} · {vo.vendorName} ({vo.itemCount}{' '}
+                      {vo.itemCount === 1 ? 'item' : 'items'}) — {vo.fulfillmentStatus}
+                    </option>
+                  );
+                })}
+              </select>
+              <p className="mt-1 text-[11px] text-frf-forest/65">
+                Pick <strong>Hub Consolidated</strong> when packing all producers into one box, or
+                select an individual producer to enter separate courier AWBs.
+              </p>
+            </div>
+          )}
+
           {/* Mode Toggle: Farmer / Local Rider vs Courier / Shiprocket */}
           <div className="inline-flex flex-wrap rounded-xl border border-frf-forest/15 bg-frf-cream/55 p-1 text-xs font-semibold">
             <button
@@ -893,29 +1011,42 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
             </button>
           </div>
 
-          {hasPendingMto && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-frf-forest/15 bg-frf-cream/45 px-3.5 py-2.5 text-xs text-frf-forest/85">
-              <span>
-                Freshly picked items without a custom batch will automatically be stamped with
-                today&apos;s harvest batch (
-                <code className="font-mono font-semibold text-frf-forest">
-                  {props.pendingMtoItems[0]?.suggestedBatchCode}
-                </code>
-                ) on dispatch.
-              </span>
-              <button
-                type="button"
-                onClick={() => {
-                  setError(null);
-                  setPanel('harvest');
-                }}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-frf-forest/20 bg-white px-3 text-xs font-semibold text-frf-forest hover:border-frf-terracotta hover:text-frf-terracotta"
-              >
-                <Sprout className="h-3.5 w-3.5" />
-                Customize Date
-              </button>
-            </div>
-          )}
+          {(() => {
+            const unshippedVoIds = new Set(unshippedVendorOrders.map((vo) => vo.id));
+            const scopedPendingMto = selectedDispatchVoId
+              ? props.pendingMtoItems.filter(
+                  (item) => !item.vendorOrderId || item.vendorOrderId === selectedDispatchVoId,
+                )
+              : vendorOrders.length > 0
+                ? props.pendingMtoItems.filter(
+                    (item) => !item.vendorOrderId || unshippedVoIds.has(item.vendorOrderId),
+                  )
+                : props.pendingMtoItems;
+            if (!isPaid || scopedPendingMto.length === 0) return null;
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-frf-forest/15 bg-frf-cream/45 px-3.5 py-2.5 text-xs text-frf-forest/85">
+                <span>
+                  Freshly picked items in this shipment without a custom batch will automatically be
+                  stamped with today&apos;s harvest batch (
+                  <code className="font-mono font-semibold text-frf-forest">
+                    {scopedPendingMto[0]?.suggestedBatchCode}
+                  </code>
+                  ) on dispatch.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setPanel('harvest');
+                  }}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-frf-forest/20 bg-white px-3 text-xs font-semibold text-frf-forest hover:border-frf-terracotta hover:text-frf-terracotta"
+                >
+                  <Sprout className="h-3.5 w-3.5" />
+                  Customize Date
+                </button>
+              </div>
+            );
+          })()}
 
           {dispatchType === 'LOCAL_RIDER' ? (
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -1104,6 +1235,83 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
             </button>
           </div>
         </form>
+      )}
+
+      {/* Full-Width Drawer 3b: Multi-Vendor Mark Delivered */}
+      {panel === 'deliver' && isMultiVendor && shippedVendorOrders.length > 0 && (
+        <div className="mt-4 space-y-4 border-t border-frf-forest/10 pt-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-bold text-frf-forest">
+                Mark Delivered for {props.orderNumber}
+              </p>
+              <p className="text-[11px] text-frf-forest/65">
+                Confirm delivery for all shipped sub-orders, or select one producer&apos;s parcel.
+                Unshipped sub-orders cannot be marked delivered until dispatched.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setPanel('none')}
+              className="rounded-lg border border-stone-200 px-2.5 py-1 text-xs font-medium text-stone-600 hover:bg-stone-50"
+            >
+              Close
+            </button>
+          </div>
+
+          <div className="max-w-lg">
+            <label
+              htmlFor={`deliver-scope-${props.orderId}`}
+              className="mb-1 block text-[11px] font-semibold text-frf-forest/80"
+            >
+              Delivery Scope
+            </label>
+            <select
+              id={`deliver-scope-${props.orderId}`}
+              value={selectedDeliverVoId}
+              onChange={(e) => setSelectedDeliverVoId(e.target.value)}
+              className="h-9 w-full rounded-lg border border-frf-forest/20 bg-white px-3 text-xs font-medium text-frf-forest focus:border-frf-forest focus:outline-none"
+            >
+              <option value="">
+                All Shipped Sub-Orders ({shippedVendorOrders.length})
+              </option>
+              {vendorOrders.map((vo) => {
+                const canDeliver = vo.fulfillmentStatus === 'SHIPPED';
+                return (
+                  <option key={vo.id} value={vo.id} disabled={!canDeliver}>
+                    {vo.subOrderNumber} · {vo.vendorName} — {vo.fulfillmentStatus}
+                    {!canDeliver && vo.fulfillmentStatus !== 'DELIVERED' ? ' (Ship first)' : ''}
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => handleMarkDelivered(selectedDeliverVoId || undefined)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-frf-sage px-4 text-xs font-semibold text-white transition-colors hover:bg-frf-forest disabled:opacity-50"
+            >
+              {busyKey === 'deliver' ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              )}
+              {selectedDeliverVoId
+                ? 'Mark Selected Sub-Order Delivered'
+                : 'Mark All Shipped Delivered'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPanel('none')}
+              className="h-9 rounded-lg border border-stone-200 px-3.5 text-xs font-medium text-stone-600 hover:bg-stone-50"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Full-Width Drawer 4: Issue Refund */}

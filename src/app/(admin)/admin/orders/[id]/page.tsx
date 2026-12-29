@@ -1,8 +1,12 @@
-import { desc, eq } from 'drizzle-orm';
+import { desc, eq, inArray } from 'drizzle-orm';
 import { FileText } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { AdminOrderActions, type PendingMtoItem } from '@/components/admin/AdminOrderActions';
+import {
+  AdminOrderActions,
+  type OrderVendorSubOrderSummary,
+  type PendingMtoItem,
+} from '@/components/admin/AdminOrderActions';
 import {
   ConsolePageHeader,
   StatusBadge,
@@ -33,9 +37,16 @@ export default async function AdminOrderDetailPage({
   const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, id)).limit(1);
   if (!order) notFound();
 
-  const [items, vendorOrders, shipments, invoices, refunds, auditEntries] = await Promise.all([
+  const [items, vendorOrderRows, shipments, invoices, refunds, auditEntries] = await Promise.all([
     db.select().from(schema.orderItems).where(eq(schema.orderItems.orderId, order.id)),
-    db.select().from(schema.vendorOrders).where(eq(schema.vendorOrders.orderId, order.id)),
+    db
+      .select({
+        vendorOrder: schema.vendorOrders,
+        vendorName: schema.vendors.businessName,
+      })
+      .from(schema.vendorOrders)
+      .innerJoin(schema.vendors, eq(schema.vendorOrders.vendorId, schema.vendors.id))
+      .where(eq(schema.vendorOrders.orderId, order.id)),
     db
       .select()
       .from(schema.shipments)
@@ -59,14 +70,41 @@ export default async function AdminOrderDetailPage({
       .limit(20),
   ]);
 
+  const vendorOrders = vendorOrderRows.map((r) => ({
+    ...r.vendorOrder,
+    vendorName: r.vendorName,
+  }));
+  const vendorOrderById = new Map(vendorOrders.map((vo) => [vo.id, vo]));
+
   const latestShipment = shipments[0] ?? null;
-  const shipmentEvents = latestShipment
-    ? await db
-        .select()
-        .from(schema.shipmentEvents)
-        .where(eq(schema.shipmentEvents.shipmentId, latestShipment.id))
-        .orderBy(desc(schema.shipmentEvents.occurredAt))
-    : [];
+  const allShipmentEvents =
+    shipments.length > 0
+      ? await db
+          .select()
+          .from(schema.shipmentEvents)
+          .where(
+            inArray(
+              schema.shipmentEvents.shipmentId,
+              shipments.map((s) => s.id),
+            ),
+          )
+          .orderBy(desc(schema.shipmentEvents.occurredAt))
+      : [];
+  const eventsByShipmentId = new Map<string, typeof allShipmentEvents>();
+  for (const ev of allShipmentEvents) {
+    const list = eventsByShipmentId.get(ev.shipmentId) ?? [];
+    list.push(ev);
+    eventsByShipmentId.set(ev.shipmentId, list);
+  }
+
+  const vendorSubOrderSummaries: OrderVendorSubOrderSummary[] = vendorOrders.map((vo) => ({
+    id: vo.id,
+    subOrderNumber: vo.subOrderNumber,
+    vendorName: vo.vendorName,
+    fulfillmentMode: vo.fulfillmentMode,
+    fulfillmentStatus: vo.fulfillmentStatus,
+    itemCount: items.filter((item) => item.vendorOrderId === vo.id).length,
+  }));
 
   const latestInvoice = invoices[0] ?? null;
   const addr = (order.shippingAddressJson ?? {}) as Record<string, string | undefined>;
@@ -101,6 +139,7 @@ export default async function AdminOrderDetailPage({
       const shelfLifeDays = item.shelfLifeDaysSnapshot ?? 7;
       return {
         id: item.id,
+        vendorOrderId: item.vendorOrderId,
         productTitle: item.productTitleSnapshot,
         variantLabel: item.variantLabelSnapshot,
         sku: item.skuSnapshot,
@@ -169,6 +208,7 @@ export default async function AdminOrderDetailPage({
         assignedDispatchMode={assignedDispatchMode}
         shippingDistanceKm={shippingDistanceKm}
         pendingMtoItems={pendingMtoItems}
+        vendorOrders={vendorSubOrderSummaries}
         canVerifyPayment={canVerifyPayment}
         canFulfill={canFulfill}
         canRefund={canRefund}
@@ -298,7 +338,12 @@ export default async function AdminOrderDetailPage({
               {vendorOrders.map((vo) => (
                 <div key={vo.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                   <div>
-                    <p className="font-mono font-bold text-frf-forest">{vo.subOrderNumber}</p>
+                    <p className="font-mono font-bold text-frf-forest">
+                      {vo.subOrderNumber}{' '}
+                      <span className="font-sans text-xs font-medium text-frf-forest/75">
+                        · {vo.vendorName}
+                      </span>
+                    </p>
                     <p className="text-[11px] text-frf-forest/65">
                       {formatFulfillmentMode(vo.fulfillmentMode)} · Commission{' '}
                       {(vo.commissionBps / 100).toFixed(1)}% · Net
@@ -369,44 +414,66 @@ export default async function AdminOrderDetailPage({
 
           <section className="rounded-xl border border-frf-forest/12 bg-white p-4 text-xs shadow-2xs">
             <h2 className="font-heading text-sm font-bold text-frf-forest">
-              Shipment &amp; Tracking
+              Shipment &amp; Tracking{shipments.length > 1 ? ` (${shipments.length} Parcels)` : ''}
             </h2>
-            {latestShipment ? (
-              <div className="mt-3 space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-frf-forest">
-                    {latestShipment.courierName ?? latestShipment.provider}
-                  </span>
-                  <StatusBadge status={latestShipment.status} />
-                </div>
-                <p className="font-mono text-[11px] text-frf-forest/75">
-                  Tracking #: <strong>{latestShipment.awbCode ?? 'Pending'}</strong> · Weight:{' '}
-                  {latestShipment.deadWeightGrams}g
-                </p>
-                {latestShipment.trackingUrl && (
-                  <a
-                    href={latestShipment.trackingUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-block text-xs font-semibold text-frf-terracotta underline"
-                  >
-                    Open Courier Tracking ↗
-                  </a>
-                )}
-                {shipmentEvents.length > 0 && (
-                  <ul className="mt-2 space-y-1.5 border-t border-frf-forest/10 pt-2">
-                    {shipmentEvents.map((ev) => (
-                      <li key={ev.id} className="text-[11px] text-frf-forest/75">
-                        <strong className="font-mono">{ev.status}</strong> ·{' '}
-                        {ev.location ?? 'Transit'} ({ev.occurredAt.toISOString().slice(0, 16).replace('T', ' ')})
-                      </li>
-                    ))}
-                  </ul>
-                )}
+            {shipments.length > 0 ? (
+              <div className="mt-3 space-y-4 divide-y divide-frf-forest/10">
+                {shipments.map((shipment) => {
+                  const vo = shipment.vendorOrderId
+                    ? vendorOrderById.get(shipment.vendorOrderId)
+                    : null;
+                  const shipEvents = eventsByShipmentId.get(shipment.id) ?? [];
+                  return (
+                    <div key={shipment.id} className="space-y-2 pt-3 first:pt-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <span className="font-semibold text-frf-forest">
+                            {shipment.courierName ?? shipment.provider}
+                          </span>
+                          <span className="block text-[10px] font-medium text-frf-forest/60">
+                            {vo
+                              ? `${vo.subOrderNumber} · ${vo.vendorName}`
+                              : vendorOrders.length > 1
+                                ? 'Hub Consolidated (All Producers)'
+                                : shipment.originType === 'VENDOR'
+                                  ? 'Vendor Direct'
+                                  : 'Hub Dispatch'}
+                          </span>
+                        </div>
+                        <StatusBadge status={shipment.status} />
+                      </div>
+                      <p className="font-mono text-[11px] text-frf-forest/75">
+                        Tracking #: <strong>{shipment.awbCode ?? 'Pending'}</strong> · Weight:{' '}
+                        {shipment.deadWeightGrams}g
+                      </p>
+                      {shipment.trackingUrl && (
+                        <a
+                          href={shipment.trackingUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-block text-xs font-semibold text-frf-terracotta underline"
+                        >
+                          Open Courier Tracking ↗
+                        </a>
+                      )}
+                      {shipEvents.length > 0 && (
+                        <ul className="mt-2 space-y-1.5 border-t border-frf-forest/10 pt-2">
+                          {shipEvents.map((ev) => (
+                            <li key={ev.id} className="text-[11px] text-frf-forest/75">
+                              <strong className="font-mono">{ev.status}</strong> ·{' '}
+                              {ev.location ?? 'Transit'} (
+                              {ev.occurredAt.toISOString().slice(0, 16).replace('T', ' ')})
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               <p className="mt-3 text-frf-forest/60">
-                Not dispatched yet. Use <strong>Ship Manually</strong> above once packed.
+                Not dispatched yet. Use <strong>Assign Delivery / Ship</strong> above once packed.
               </p>
             )}
           </section>

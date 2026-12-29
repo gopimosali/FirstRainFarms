@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { nextStatutoryDocumentNumber } from '@/lib/checkout/engine';
 import { getDb, schema } from '@/lib/db';
 import { getEnv } from '@/lib/env';
+import { scheduleOutboxFlush } from '@/lib/notifications/outbox-dispatcher';
 import { type ActionResult, executeGuardedMutation } from '@/lib/server/action-wrapper';
 import { calculateRefundWaterfall } from '@/lib/tax/gst';
 
@@ -412,18 +413,21 @@ export async function issueOrderRefund(rawInput: unknown): Promise<ActionResult<
       },
     });
 
-    await tx.insert(schema.domainOutboxEvents).values({
-      eventName: 'order/refund_completed',
-      aggregateType: 'ORDER',
-      aggregateId: order.id,
-      payloadJson: {
-        order_id: order.id,
-        order_number: order.orderNumber,
-        refund_id: refundRow.id,
-        credit_note: documentNumber,
-        total_refund_paise: phase1.data.requested_refund_paise,
-      },
-    });
+    const [outboxEvent] = await tx
+      .insert(schema.domainOutboxEvents)
+      .values({
+        eventName: 'order/refund_completed',
+        aggregateType: 'ORDER',
+        aggregateId: order.id,
+        payloadJson: {
+          order_id: order.id,
+          order_number: order.orderNumber,
+          refund_id: refundRow.id,
+          credit_note: documentNumber,
+          total_refund_paise: phase1.data.requested_refund_paise,
+        },
+      })
+      .returning({ id: schema.domainOutboxEvents.id });
 
     return {
       refund_id: refundRow.id,
@@ -433,8 +437,13 @@ export async function issueOrderRefund(rawInput: unknown): Promise<ActionResult<
       razorpay_refund_id: razorpayRefundId,
       credit_note_number: documentNumber,
       already_existed: false,
+      outbox_event_id: outboxEvent?.id ?? null,
     };
   });
+
+  if (finalized.outbox_event_id) {
+    scheduleOutboxFlush([finalized.outbox_event_id]);
+  }
 
   return { ok: true, data: finalized };
 }

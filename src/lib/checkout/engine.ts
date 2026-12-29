@@ -6,6 +6,7 @@ import { isProductOrderableBySeason } from '@/lib/catalog/seasonal';
 import { getEnv } from '@/lib/env';
 import { releaseHeldMtoReservations } from '@/lib/checkout/made-to-order';
 import { allocateFefoBatches } from '@/lib/ledger/fefo';
+import { scheduleOutboxFlush } from '@/lib/notifications/outbox-dispatcher';
 import { getDomesticShippingRules } from '@/lib/settings/storefront-settings';
 import {
   calculateDomesticDistanceShipping,
@@ -335,7 +336,7 @@ export async function createPrepaidOrder(
   const domesticRules = isExport ? null : await getDomesticShippingRules();
 
   // 2. Short atomic PostgreSQL transaction (NO external HTTP calls inside!)
-  const committed = await db.transaction(async (tx) => {
+  const committedResult = await db.transaction(async (tx) => {
     // 2a. Expand any virtual bundles into component variants
     const requestedVariantIds = input.items.map((i) => i.variant_id);
     const bundleRows = await tx
@@ -1085,6 +1086,7 @@ export async function createPrepaidOrder(
       });
     }
 
+    let outboxEventId: string | null = null;
     if (isZeroDueWalletOrder) {
       const docType = isExport ? 'EXPORT_INVOICE' : 'TAX_INVOICE';
       const { fiscalYear, documentNumber } = await nextStatutoryDocumentNumber(tx, docType);
@@ -1121,16 +1123,41 @@ export async function createPrepaidOrder(
           : null,
       });
 
-      await tx.insert(schema.domainOutboxEvents).values({
-        eventName: 'order/paid',
-        aggregateType: 'ORDER',
-        aggregateId: createdOrder.id,
-        payloadJson: { order_id: createdOrder.id, order_number: orderNumber, is_export: isExport },
-      });
+      const [ev] = await tx
+        .insert(schema.domainOutboxEvents)
+        .values({
+          eventName: 'order/paid',
+          aggregateType: 'ORDER',
+          aggregateId: createdOrder.id,
+          payloadJson: { order_id: createdOrder.id, order_number: orderNumber, is_export: isExport },
+        })
+        .returning({ id: schema.domainOutboxEvents.id });
+      outboxEventId = ev?.id ?? null;
+    } else if (!razorpayEnabled) {
+      const [ev] = await tx
+        .insert(schema.domainOutboxEvents)
+        .values({
+          eventName: 'order/created',
+          aggregateType: 'ORDER',
+          aggregateId: createdOrder.id,
+          payloadJson: {
+            order_id: createdOrder.id,
+            order_number: orderNumber,
+            payment_mode: 'MANUAL_UPI',
+            is_export: isExport,
+          },
+        })
+        .returning({ id: schema.domainOutboxEvents.id });
+      outboxEventId = ev?.id ?? null;
     }
 
-    return createdOrder;
+    return { order: createdOrder, outboxEventId };
   });
+
+  const committed = committedResult.order;
+  if (committedResult.outboxEventId) {
+    scheduleOutboxFlush([committedResult.outboxEventId]);
+  }
 
   // 3. OUTSIDE DB Transaction: Create Razorpay order ONLY when Razorpay is configured
   let razorpayOrderId: string | null = null;

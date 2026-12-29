@@ -20,7 +20,7 @@ export default async function StaffFulfillmentQueuePage() {
     .select()
     .from(schema.orders)
     .where(
-      sql`${schema.orders.paymentStatus} = 'PENDING' OR (${schema.orders.paymentStatus} IN ('PAID','PARTIALLY_REFUNDED') AND ${schema.orders.fulfillmentStatus} IN ('UNFULFILLED','BATCHED_FOR_EXPORT','PACKING','READY_TO_SHIP','SHIPPED'))`,
+      sql`${schema.orders.paymentStatus} = 'PENDING' OR (${schema.orders.paymentStatus} IN ('PAID','PARTIALLY_REFUNDED') AND ${schema.orders.fulfillmentStatus} IN ('UNFULFILLED','BATCHED_FOR_EXPORT','PACKING','READY_TO_SHIP','PARTIALLY_SHIPPED','SHIPPED'))`,
     )
     .orderBy(desc(schema.orders.createdAt))
     .limit(80);

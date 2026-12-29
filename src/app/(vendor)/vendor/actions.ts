@@ -4,6 +4,7 @@ import { and, eq, isNull, sql } from 'drizzle-orm';
 import { revalidatePath } from 'next/cache';
 import { z } from 'zod';
 import { schema } from '@/lib/db';
+import { scheduleOutboxFlush } from '@/lib/notifications/outbox-dispatcher';
 import { executeGuardedMutation } from '@/lib/server/action-wrapper';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 
@@ -33,10 +34,13 @@ export async function advanceVendorOrderStatusAction(formData: FormData) {
         .select({
           id: schema.vendorOrders.id,
           orderId: schema.vendorOrders.orderId,
+          subOrderNumber: schema.vendorOrders.subOrderNumber,
           paymentStatus: schema.vendorOrders.paymentStatus,
           fulfillmentStatus: schema.vendorOrders.fulfillmentStatus,
+          vendorName: schema.vendors.businessName,
         })
         .from(schema.vendorOrders)
+        .innerJoin(schema.vendors, eq(schema.vendorOrders.vendorId, schema.vendors.id))
         .where(
           and(
             eq(schema.vendorOrders.id, input.vendor_order_id),
@@ -87,8 +91,27 @@ export async function advanceVendorOrderStatusAction(formData: FormData) {
           ),
         );
 
+      let outboxEventId: string | null = null;
+      if (input.next_status === 'READY_TO_SHIP') {
+        const [ev] = await tx
+          .insert(schema.domainOutboxEvents)
+          .values({
+            eventName: 'vendor_order/ready_to_ship',
+            aggregateType: 'ORDER',
+            aggregateId: vo.orderId,
+            payloadJson: {
+              order_id: vo.orderId,
+              vendor_order_id: vo.id,
+              sub_order_number: vo.subOrderNumber,
+              vendor_name: vo.vendorName,
+            },
+          })
+          .returning({ id: schema.domainOutboxEvents.id });
+        outboxEventId = ev?.id ?? null;
+      }
+
       return {
-        data: { id: input.vendor_order_id, status: input.next_status },
+        data: { id: input.vendor_order_id, status: input.next_status, outbox_event_id: outboxEventId },
         audit: {
           action: 'VENDOR_ORDER_STATUS_UPDATED',
           entityType: 'VENDOR_ORDER',
@@ -101,6 +124,9 @@ export async function advanceVendorOrderStatusAction(formData: FormData) {
   });
 
   if (result.ok) {
+    if (result.data.outbox_event_id) {
+      scheduleOutboxFlush([result.data.outbox_event_id]);
+    }
     revalidatePath('/vendor');
     revalidatePath('/vendor/orders');
     revalidatePath(`/vendor/orders/${vendorOrderId}`);

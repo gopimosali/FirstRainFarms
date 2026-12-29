@@ -1,25 +1,15 @@
-import { and, asc, eq, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, lt, lte, or, sql } from 'drizzle-orm';
 import { Inngest } from 'inngest';
-import { getDb, schema } from '@/lib/db';
-import {
-  renderComplianceAlertEmail,
-  renderOpsAlertEmail,
-  renderOrderConfirmedEmail,
-  renderOrderDeliveredEmail,
-  renderRefundProcessedEmail,
-} from '@/lib/email/templates';
-import { getEnv } from '@/lib/env';
-import {
-  buildStatutoryInvoiceDataFromRecords,
-  renderStatutoryInvoiceHtml,
-} from '@/lib/invoices/generator';
 import { releaseHeldMtoReservations } from '@/lib/checkout/made-to-order';
-import { getDefaultOpsInbox, sendGuardedTransactionalEmail } from '@/lib/notifications/mailer';
+import { getDb, schema } from '@/lib/db';
+import { renderComplianceAlertEmail } from '@/lib/email/templates';
+import { getEnv } from '@/lib/env';
+import { sendGuardedTransactionalEmail } from '@/lib/notifications/mailer';
+import { dispatchPendingOutboxEvents } from '@/lib/notifications/outbox-dispatcher';
 import {
   getPaymentSupportSettings,
   getPlatformComplianceSettingsUncached,
 } from '@/lib/settings/storefront-settings';
-import { putPrivateDocumentBuffer } from '@/lib/storage/r2';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 
 export const inngest = new Inngest({ id: 'first-rain-farms' });
@@ -131,6 +121,29 @@ export const releaseExpiredReservationsCron = inngest.createFunction(
           .update(schema.vendorOrders)
           .set({ paymentStatus: 'EXPIRED', fulfillmentStatus: 'CANCELLED' })
           .where(eq(schema.vendorOrders.orderId, orderId));
+
+        const submittedUtr =
+          (order.attributionJson as { manual_utr_submitted?: string } | null)
+            ?.manual_utr_submitted ?? null;
+        const isManualOrder =
+          order.paymentMethod === 'MANUAL_UPI' ||
+          order.paymentMethod === 'MANUAL_BANK' ||
+          Boolean(submittedUtr);
+
+        if (isManualOrder) {
+          await tx.insert(schema.domainOutboxEvents).values({
+            eventName: 'order/cancelled',
+            aggregateType: 'ORDER',
+            aggregateId: order.id,
+            payloadJson: {
+              order_id: order.id,
+              order_number: order.orderNumber,
+              reason: '24-hour UPI payment reservation window expired',
+              expired_automatically: true,
+              submitted_utr: submittedUtr,
+            },
+          });
+        }
 
         released += 1;
       });
@@ -391,205 +404,7 @@ export const fssaiComplianceMonitorCron = inngest.createFunction(
 export const dispatchOutboxCron = inngest.createFunction(
   { id: 'dispatch-domain-outbox', retries: 3, triggers: [{ cron: '*/2 * * * *' }] },
   async () => {
-    const db = getDb();
-    const pending = await db
-      .select()
-      .from(schema.domainOutboxEvents)
-      .where(
-        and(
-          eq(schema.domainOutboxEvents.status, 'PENDING'),
-          lte(schema.domainOutboxEvents.availableAt, new Date()),
-        ),
-      )
-      .orderBy(asc(schema.domainOutboxEvents.createdAt))
-      .limit(50);
-
-    if (pending.length === 0) return { dispatched: 0 };
-
-    let dispatched = 0;
-    const env = getEnv();
-    const appUrl = env.NEXT_PUBLIC_APP_URL.replace(/\/$/, '');
-    const opsInbox = getDefaultOpsInbox(env);
-    const [platformCompliance, paymentSupport] = await Promise.all([
-      getPlatformComplianceSettingsUncached(),
-      getPaymentSupportSettings(),
-    ]);
-
-    for (const ev of pending) {
-      try {
-        switch (ev.eventName) {
-          case 'order/paid': {
-            const [order] = await db
-              .select()
-              .from(schema.orders)
-              .where(eq(schema.orders.id, ev.aggregateId))
-              .limit(1);
-            if (!order) throw new Error(`ORDER_NOT_FOUND:${ev.aggregateId}`);
-
-            // Generate immutable statutory GST / LUT Export Invoice from order + order_items snapshots
-            const [invoiceRows, items] = await Promise.all([
-              db
-                .select()
-                .from(schema.invoicesAndCreditNotes)
-                .where(eq(schema.invoicesAndCreditNotes.orderId, order.id))
-                .limit(1),
-              db
-                .select()
-                .from(schema.orderItems)
-                .where(eq(schema.orderItems.orderId, order.id)),
-            ]);
-            const invoice = invoiceRows[0] ?? null;
-
-            if (invoice) {
-              const htmlDoc = renderStatutoryInvoiceHtml(
-                buildStatutoryInvoiceDataFromRecords({
-                  order,
-                  invoice,
-                  items,
-                  platformCompliance,
-                  paymentSupport,
-                }),
-              );
-
-              const htmlKey = invoice.pdfR2Key.replace(/\.pdf$/i, '.html');
-              await putPrivateDocumentBuffer({
-                r2Key: htmlKey,
-                contentType: 'text/html; charset=utf-8',
-                body: htmlDoc,
-              });
-            }
-
-            await sendGuardedTransactionalEmail({
-              to: order.customerEmail,
-              subject: `Order Confirmed (${order.orderNumber}) — First Rain Farms`,
-              html: renderOrderConfirmedEmail({
-                orderNumber: order.orderNumber,
-                customerName: order.customerName,
-                invoiceNumber: invoice?.documentNumber ?? null,
-                subtotalPaise: order.subtotalPaise,
-                discountPaise: order.discountPaise,
-                couponCode: order.couponCodeSnapshot,
-                shippingFeePaise: order.shippingFeePaise,
-                walletUsedPaise: order.walletUsedPaise,
-                grandTotalPaise: order.grandTotalPaise,
-                isExport: order.isExport,
-                items: items.map((i) => ({
-                  title: i.productTitleSnapshot,
-                  variant: i.variantLabelSnapshot,
-                  quantity: i.quantity,
-                  lineTotalPaise: i.lineTotalPaise,
-                })),
-                trackUrl: `${appUrl}/track-order?order=${encodeURIComponent(order.orderNumber)}`,
-                supportEmail: paymentSupport.support_email,
-              }),
-              templateKey: 'order_confirmed',
-              referenceType: 'ORDER',
-              referenceId: order.id,
-            });
-            break;
-          }
-
-          case 'order/refund_completed': {
-            const [order] = await db
-              .select()
-              .from(schema.orders)
-              .where(eq(schema.orders.id, ev.aggregateId))
-              .limit(1);
-            if (order) {
-              const payload = ev.payloadJson as { credit_note?: string; total_refund_paise?: number };
-              await sendGuardedTransactionalEmail({
-                to: order.customerEmail,
-                subject: `Refund Processed (${order.orderNumber}) — First Rain Farms`,
-                html: renderRefundProcessedEmail({
-                  orderNumber: order.orderNumber,
-                  customerName: order.customerName,
-                  refundAmountPaise: payload.total_refund_paise ?? 0,
-                  creditNoteNumber: payload.credit_note ?? null,
-                  trackUrl: `${appUrl}/track-order?order=${encodeURIComponent(order.orderNumber)}`,
-                  supportEmail: paymentSupport.support_email,
-                }),
-                templateKey: 'order_refund_completed',
-                referenceType: 'ORDER',
-                referenceId: order.id,
-              });
-            }
-            break;
-          }
-
-          case 'shipment/delivered': {
-            const [order] = await db
-              .select()
-              .from(schema.orders)
-              .where(eq(schema.orders.id, ev.aggregateId))
-              .limit(1);
-            if (order) {
-              await sendGuardedTransactionalEmail({
-                to: order.customerEmail,
-                subject: `Delivered (${order.orderNumber}) — First Rain Farms`,
-                html: renderOrderDeliveredEmail({
-                  orderNumber: order.orderNumber,
-                  customerName: order.customerName,
-                  trackUrl: `${appUrl}/track-order?order=${encodeURIComponent(order.orderNumber)}`,
-                  supportEmail: paymentSupport.support_email,
-                }),
-                templateKey: 'shipment_delivered',
-                referenceType: 'ORDER',
-                referenceId: order.id,
-              });
-            }
-            break;
-          }
-
-          case 'order/amount_mismatch_alert':
-          case 'order/late_payment_refund_required':
-          case 'order/refund_failed_alert': {
-            await sendGuardedTransactionalEmail({
-              to: opsInbox,
-              subject: `[URGENT PAYMENT EXCEPTION] ${ev.eventName} (${ev.aggregateId})`,
-              html: renderOpsAlertEmail({
-                eventName: ev.eventName,
-                aggregateId: ev.aggregateId,
-                payload: ev.payloadJson,
-              }),
-              templateKey: 'ops_payment_exception_alert',
-              referenceType: 'ORDER',
-              referenceId: ev.aggregateId,
-            });
-            break;
-          }
-
-          default: {
-            // NEVER silently mark unhandled outbox events as DISPATCHED
-            await db
-              .update(schema.domainOutboxEvents)
-              .set({
-                status: 'FAILED',
-                attempts: ev.attempts + 1,
-                lastError: `UNHANDLED_OUTBOX_EVENT:${ev.eventName}`,
-              })
-              .where(eq(schema.domainOutboxEvents.id, ev.id));
-            continue;
-          }
-        }
-
-        await db
-          .update(schema.domainOutboxEvents)
-          .set({ status: 'DISPATCHED', processedAt: new Date(), attempts: ev.attempts + 1 })
-          .where(eq(schema.domainOutboxEvents.id, ev.id));
-        dispatched += 1;
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : 'DISPATCH_ERROR';
-        await db
-          .update(schema.domainOutboxEvents)
-          .set({
-            status: ev.attempts + 1 >= 5 ? 'FAILED' : 'PENDING',
-            attempts: ev.attempts + 1,
-            lastError: msg,
-          })
-          .where(eq(schema.domainOutboxEvents.id, ev.id));
-      }
-    }
-
+    const { dispatched } = await dispatchPendingOutboxEvents({ limit: 50 });
     return { dispatched };
   },
 );

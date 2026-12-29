@@ -20,6 +20,7 @@ const READY_TO_SHIP_STATES = new Set([
   'BATCHED_FOR_EXPORT',
   'PACKING',
   'READY_TO_SHIP',
+  'PARTIALLY_SHIPPED',
 ]);
 
 const PAGE_SIZE = 25;

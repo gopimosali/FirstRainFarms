@@ -38,7 +38,7 @@ export default async function StaffLayout({ children }: { children: React.ReactN
       .where(eq(schema.products.approvalStatus, 'PENDING_REVIEW')),
     db
       .select({
-        cnt: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.paymentStatus} = 'PAID' AND ${schema.orders.fulfillmentStatus} IN ('UNFULFILLED','BATCHED_FOR_EXPORT','PACKING','READY_TO_SHIP') THEN 1 ELSE 0 END), 0)::int`,
+        cnt: sql<number>`COALESCE(SUM(CASE WHEN ${schema.orders.paymentStatus} IN ('PAID','PARTIALLY_REFUNDED') AND ${schema.orders.fulfillmentStatus} IN ('UNFULFILLED','BATCHED_FOR_EXPORT','PACKING','READY_TO_SHIP','PARTIALLY_SHIPPED') THEN 1 ELSE 0 END), 0)::int`,
       })
       .from(schema.orders),
     db

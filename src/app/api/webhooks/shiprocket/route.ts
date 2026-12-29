@@ -3,6 +3,7 @@ import { eq, sql } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { getDb, schema } from '@/lib/db';
 import { getEnv } from '@/lib/env';
+import { scheduleOutboxFlush } from '@/lib/notifications/outbox-dispatcher';
 
 export const dynamic = 'force-dynamic';
 
@@ -157,12 +158,22 @@ export async function POST(request: Request) {
           .set({ fulfillmentStatus: allDelivered ? 'DELIVERED' : 'PARTIALLY_SHIPPED' })
           .where(eq(schema.orders.id, shipment.orderId));
 
-        await tx.insert(schema.domainOutboxEvents).values({
-          eventName: 'shipment/delivered',
-          aggregateType: 'ORDER',
-          aggregateId: shipment.orderId,
-          payloadJson: { order_id: shipment.orderId, awb: payload.awb },
-        });
+        const [ev] = await tx
+          .insert(schema.domainOutboxEvents)
+          .values({
+            eventName: 'shipment/delivered',
+            aggregateType: 'ORDER',
+            aggregateId: shipment.orderId,
+            payloadJson: {
+              order_id: shipment.orderId,
+              shipment_id: shipment.id,
+              awb: payload.awb,
+              vendor_order_id: shipment.vendorOrderId ?? null,
+              all_delivered: allDelivered,
+            },
+          })
+          .returning({ id: schema.domainOutboxEvents.id });
+        return { ok: true, outboxEventId: ev?.id ?? null };
       }
     } else if (mappedStatus === 'RTO_DELIVERED') {
       // NEVER auto-restock RTO food packages (AGENTS.md Invariant #5)
@@ -180,6 +191,44 @@ export async function POST(request: Request) {
           .set({ fulfillmentStatus: 'RTO' })
           .where(eq(schema.orders.id, shipment.orderId));
       }
+
+      const [ev] = await tx
+        .insert(schema.domainOutboxEvents)
+        .values({
+          eventName: 'shipment/exception',
+          aggregateType: 'ORDER',
+          aggregateId: shipment.orderId,
+          payloadJson: {
+            order_id: shipment.orderId,
+            shipment_id: shipment.id,
+            status: mappedStatus,
+            awb: payload.awb,
+            courier_name: shipment.courierName ?? 'Shiprocket Courier',
+            location: payload.location ?? null,
+            is_international: shipment.isInternational,
+          },
+        })
+        .returning({ id: schema.domainOutboxEvents.id });
+      return { ok: true, outboxEventId: ev?.id ?? null };
+    } else if (mappedStatus === 'NDR' || mappedStatus === 'RTO_IN_TRANSIT') {
+      const [ev] = await tx
+        .insert(schema.domainOutboxEvents)
+        .values({
+          eventName: 'shipment/exception',
+          aggregateType: 'ORDER',
+          aggregateId: shipment.orderId,
+          payloadJson: {
+            order_id: shipment.orderId,
+            shipment_id: shipment.id,
+            status: mappedStatus,
+            awb: payload.awb,
+            courier_name: shipment.courierName ?? 'Shiprocket Courier',
+            location: payload.location ?? null,
+            is_international: shipment.isInternational,
+          },
+        })
+        .returning({ id: schema.domainOutboxEvents.id });
+      return { ok: true, outboxEventId: ev?.id ?? null };
     } else if (mappedStatus === 'IN_TRANSIT' || mappedStatus === 'OUT_FOR_DELIVERY') {
       const canAdvance = existingVendorOrders
         .filter((vo) => targetedIds.has(vo.id))
@@ -192,16 +241,49 @@ export async function POST(request: Request) {
           .where(vendorTargetWhere);
       }
 
+      const allShippedOrBeyond = existingVendorOrders.every(
+        (vo) =>
+          targetedIds.has(vo.id) ||
+          vo.fulfillmentStatus === 'SHIPPED' ||
+          vo.fulfillmentStatus === 'DELIVERED',
+      );
+
       if (!TERMINAL_FULFILLMENT.has(parentOrder.fulfillmentStatus) && parentOrder.fulfillmentStatus !== 'SHIPPED') {
         await tx
           .update(schema.orders)
-          .set({ fulfillmentStatus: 'SHIPPED' })
+          .set({ fulfillmentStatus: allShippedOrBeyond ? 'SHIPPED' : 'PARTIALLY_SHIPPED' })
           .where(eq(schema.orders.id, shipment.orderId));
+      }
+
+      if (canAdvance) {
+        const [ev] = await tx
+          .insert(schema.domainOutboxEvents)
+          .values({
+            eventName: 'shipment/dispatched',
+            aggregateType: 'ORDER',
+            aggregateId: shipment.orderId,
+            payloadJson: {
+              order_id: shipment.orderId,
+              shipment_id: shipment.id,
+              vendor_order_id: shipment.vendorOrderId ?? null,
+              is_partial: Boolean(shipment.vendorOrderId && existingVendorOrders.length > 1),
+              dispatch_type: 'SHIPROCKET',
+              courier_name: shipment.courierName ?? 'Shiprocket Courier',
+              awb_code: payload.awb,
+              tracking_url: shipment.trackingUrl ?? null,
+            },
+          })
+          .returning({ id: schema.domainOutboxEvents.id });
+        return { ok: true, outboxEventId: ev?.id ?? null };
       }
     }
 
     return { ok: true };
   });
+
+  if ('outboxEventId' in outcome && outcome.outboxEventId) {
+    scheduleOutboxFlush([outcome.outboxEventId]);
+  }
 
   return NextResponse.json({ ok: true, ...outcome });
 }

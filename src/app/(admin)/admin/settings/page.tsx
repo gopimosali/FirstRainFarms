@@ -1,4 +1,5 @@
 import {
+  Bell,
   CheckCircle2,
   Info,
   Megaphone,
@@ -7,13 +8,18 @@ import {
 import { AdminUpiSettingsForm } from '@/components/admin/AdminUpiSettingsForm';
 import { requirePermission } from '@/lib/auth/guards';
 import { isRazorpayConfigured } from '@/lib/checkout/engine';
+import { getEnv } from '@/lib/env';
+import { resolveEmailProvider } from '@/lib/notifications/mailer';
+import { getResolvedOrderManagerPreview } from '@/lib/notifications/outbox-dispatcher';
 import {
   getAnnouncementBarSettingsUncached,
+  getOrderNotificationSettingsUncached,
   getPaymentSupportSettingsUncached,
   getPlatformComplianceSettingsUncached,
 } from '@/lib/settings/storefront-settings';
 import {
   saveAnnouncementBarSettingsAction,
+  saveOrderNotificationSettingsAction,
   savePaymentSupportSettingsAction,
   savePlatformComplianceSettingsAction,
 } from '../actions';
@@ -26,12 +32,15 @@ export default async function AdminSettingsPage({
   searchParams: Promise<{ saved?: string; error?: string }>;
 }) {
   await requirePermission('settings:manage');
-  const [settings, announcementBar, compliance, params] = await Promise.all([
+  const [settings, announcementBar, compliance, orderNotifications, params] = await Promise.all([
     getPaymentSupportSettingsUncached(),
     getAnnouncementBarSettingsUncached(),
     getPlatformComplianceSettingsUncached(),
+    getOrderNotificationSettingsUncached(),
     searchParams,
   ]);
+  const managerPreview = await getResolvedOrderManagerPreview(orderNotifications);
+  const emailProvider = resolveEmailProvider(getEnv());
   const razorpayActive = isRazorpayConfigured();
   const shiprocketActive = Boolean(process.env.SHIPROCKET_EMAIL && process.env.SHIPROCKET_PASSWORD);
 
@@ -61,6 +70,12 @@ export default async function AdminSettingsPage({
         <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
           <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
           UPI payment &amp; support settings saved.
+        </div>
+      )}
+      {params.saved === 'notifications' && (
+        <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
+          Order &amp; team email notification preferences saved.
         </div>
       )}
       {params.error && (
@@ -282,6 +297,162 @@ export default async function AdminSettingsPage({
           </p>
         </div>
       </div>
+
+      {/* Order & Team Email Notifications */}
+      <form
+        action={saveOrderNotificationSettingsAction}
+        className="frf-paper-card space-y-5 rounded-2xl p-6"
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="flex items-center gap-2 font-heading text-lg font-bold text-frf-forest">
+              <Bell className="h-5 w-5 text-frf-terracotta" />
+              Order, Payment, Shipping &amp; Delivery Email Alerts
+            </h2>
+            <p className="mt-1 text-xs text-frf-forest/70">
+              Automatically notify customers, internal order managers (based on Admin RBAC
+              permissions), and village producers whenever an order is placed, paid, shipped,
+              delivered, or refunded.
+            </p>
+          </div>
+          <span
+            className={`rounded-full px-3 py-1 text-[11px] font-bold ${
+              emailProvider.provider
+                ? 'bg-frf-sage/15 text-frf-forest'
+                : 'bg-amber-100 text-amber-900'
+            }`}
+          >
+            {emailProvider.provider === 'microsoft'
+              ? 'Email Active: Microsoft Graph'
+              : emailProvider.provider === 'resend'
+                ? 'Email Active: Resend'
+                : 'Email Provider Not Configured'}
+          </span>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-frf-forest/15 bg-white p-3.5 text-xs">
+            <input
+              type="checkbox"
+              name="notify_order_managers"
+              defaultChecked={orderNotifications.notify_order_managers}
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-frf-forest/30 accent-frf-terracotta"
+            />
+            <span>
+              <strong className="block text-frf-forest">Auto-notify Order Managers</strong>
+              <span className="text-frf-forest/65">
+                Email active staff with payment, fulfillment, shipping, or refund permissions.
+              </span>
+            </span>
+          </label>
+
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-frf-forest/15 bg-white p-3.5 text-xs">
+            <input
+              type="checkbox"
+              name="notify_vendors"
+              defaultChecked={orderNotifications.notify_vendors}
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-frf-forest/30 accent-frf-terracotta"
+            />
+            <span>
+              <strong className="block text-frf-forest">Notify Village Producers</strong>
+              <span className="text-frf-forest/65">
+                Send vendor-scoped alerts with only their items when paid &amp; delivered.
+              </span>
+            </span>
+          </label>
+
+          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-frf-forest/15 bg-white p-3.5 text-xs">
+            <input
+              type="checkbox"
+              name="notify_customer_on_manual_order"
+              defaultChecked={orderNotifications.notify_customer_on_manual_order}
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-frf-forest/30 accent-frf-terracotta"
+            />
+            <span>
+              <strong className="block text-frf-forest">Customer UPI Placed Email</strong>
+              <span className="text-frf-forest/65">
+                Email buyers immediately with UPI details when a Manual UPI order is placed.
+              </span>
+            </span>
+          </label>
+        </div>
+
+        <div>
+          <label
+            htmlFor="settings-extra-manager-emails"
+            className="mb-1 block text-xs font-semibold text-frf-forest"
+          >
+            Additional Order Alert Emails (optional, comma-separated)
+          </label>
+          <input
+            id="settings-extra-manager-emails"
+            name="extra_manager_emails"
+            type="text"
+            defaultValue={orderNotifications.extra_manager_emails.join(', ')}
+            placeholder="orders@firstrainfarms.com, dispatch@firstrainfarms.com"
+            className="h-11 w-full rounded-xl border border-frf-forest/20 bg-white px-3 font-mono text-sm"
+          />
+          <p className="mt-1 text-[11px] text-frf-forest/65">
+            These addresses receive every order, payment, shipping, delivery, and refund update
+            alongside auto-discovered staff and <code className="rounded bg-frf-cream px-1">OPS_ALERT_EMAIL</code>.
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-frf-forest/12 bg-stone-50/70 p-4">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-frf-forest/70">
+            Live Resolved Manager Recipients
+          </p>
+          <dl className="mt-2.5 grid gap-2 text-xs sm:grid-cols-2">
+            <div>
+              <dt className="font-semibold text-frf-forest">New Orders &amp; Payment Confirmed</dt>
+              <dd className="mt-0.5 font-mono text-[11px] text-frf-forest/75">
+                {managerPreview.newOrderAndPayments.length > 0
+                  ? managerPreview.newOrderAndPayments.join(', ')
+                  : 'None configured'}
+              </dd>
+            </div>
+            <div>
+              <dt className="font-semibold text-frf-forest">UPI UTR Submitted (Verify Payment)</dt>
+              <dd className="mt-0.5 font-mono text-[11px] text-frf-forest/75">
+                {managerPreview.utrVerification.length > 0
+                  ? managerPreview.utrVerification.join(', ')
+                  : 'None configured'}
+              </dd>
+            </div>
+            <div>
+              <dt className="font-semibold text-frf-forest">Shipped &amp; Delivered Updates</dt>
+              <dd className="mt-0.5 font-mono text-[11px] text-frf-forest/75">
+                {managerPreview.shippingAndDelivery.length > 0
+                  ? managerPreview.shippingAndDelivery.join(', ')
+                  : 'None configured'}
+              </dd>
+            </div>
+            <div>
+              <dt className="font-semibold text-frf-forest">Refund Updates</dt>
+              <dd className="mt-0.5 font-mono text-[11px] text-frf-forest/75">
+                {managerPreview.refunds.length > 0
+                  ? managerPreview.refunds.join(', ')
+                  : 'None configured'}
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-frf-forest/10 pt-4">
+          <p className="inline-flex items-center gap-1.5 text-xs text-frf-forest/70">
+            <Info className="h-4 w-4 text-frf-sage" />
+            Emails flush immediately in the background and retry automatically via the 2-minute
+            Inngest outbox worker.
+          </p>
+          <button
+            type="submit"
+            className="inline-flex min-h-11 items-center gap-2 rounded-full bg-frf-forest px-6 text-sm font-semibold text-frf-cream hover:bg-frf-terracotta"
+          >
+            <CheckCircle2 className="h-4 w-4" />
+            Save Notification Settings
+          </button>
+        </div>
+      </form>
 
       {/* Configurable UPI ID, Support Details & Live Dynamic UPI QR Generator */}
       <AdminUpiSettingsForm

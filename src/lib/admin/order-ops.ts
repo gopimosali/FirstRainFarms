@@ -13,6 +13,7 @@ import {
 } from '@/lib/checkout/made-to-order-rules';
 import { schema } from '@/lib/db';
 import { getEnv } from '@/lib/env';
+import { scheduleOutboxFlush } from '@/lib/notifications/outbox-dispatcher';
 import { executeGuardedMutation } from '@/lib/server/action-wrapper';
 import { calculateInvoiceTaxTotals, resolveGstStateCode } from '@/lib/tax/gst';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
@@ -34,9 +35,18 @@ const cancelUnpaidOrderSchema = z.object({
   reason: z.string().trim().min(3).max(200).default('Payment not received'),
 });
 
+const optionalUuidSchema = z
+  .string()
+  .trim()
+  .uuid('Invalid vendor sub-order ID')
+  .optional()
+  .nullable()
+  .or(z.literal('').transform(() => null));
+
 const manualDispatchSchema = z
   .object({
     order_id: z.string().uuid(),
+    vendor_order_id: optionalUuidSchema,
     dispatch_type: z.enum(['LOCAL_RIDER', 'COURIER']).default('COURIER'),
     courier_name: z.string().trim().min(2, 'Enter rider or courier name').max(100),
     awb_code: z.string().trim().max(100).optional().or(z.literal('')),
@@ -46,6 +56,9 @@ const manualDispatchSchema = z
       .string()
       .trim()
       .url('Enter a valid https:// tracking URL')
+      .refine((v) => v.startsWith('https://') || v.startsWith('http://'), {
+        message: 'Tracking URL must start with https:// or http://',
+      })
       .optional()
       .or(z.literal('')),
     shipping_cost_paise: z.number().int().min(0).max(50_000_000).default(0),
@@ -62,8 +75,159 @@ const manualDispatchSchema = z
 
 const markDeliveredSchema = z.object({
   order_id: z.string().uuid(),
+  vendor_order_id: optionalUuidSchema,
   location: z.string().trim().max(150).optional(),
 });
+
+const ALREADY_DISPATCHED_OR_TERMINAL = new Set(['SHIPPED', 'DELIVERED', 'RTO', 'CANCELLED']);
+const ALREADY_DELIVERED_OR_TERMINAL = new Set(['DELIVERED', 'RTO', 'CANCELLED']);
+
+export interface MultiVendorDispatchPlan<
+  T extends { id: string; subOrderNumber: string; fulfillmentStatus: string; fulfillmentMode: string },
+> {
+  targetVos: T[];
+  shipmentVendorOrderId: string | null;
+  originType: 'HUB' | 'VENDOR';
+  nextParentFulfillmentStatus: 'SHIPPED' | 'PARTIALLY_SHIPPED';
+  isPartial: boolean;
+}
+
+/**
+ * Resolves which vendor_orders are shipped in a manual dispatch (either all remaining
+ * unshipped sub-orders consolidated at HUB, or a single specific sub-order).
+ */
+export function resolveMultiVendorDispatchPlan<
+  T extends { id: string; subOrderNumber: string; fulfillmentStatus: string; fulfillmentMode: string },
+>(vos: T[], requestedVendorOrderId?: string | null): MultiVendorDispatchPlan<T> {
+  if (vos.length === 0) {
+    throw new Error('VENDOR_ORDER_NOT_FOUND: No vendor sub-orders found for this order.');
+  }
+
+  let targetVos: T[];
+  if (requestedVendorOrderId) {
+    const matched = vos.find((vo) => vo.id === requestedVendorOrderId);
+    if (!matched) {
+      throw new Error('VENDOR_ORDER_NOT_FOUND: Selected vendor sub-order does not belong to this order.');
+    }
+    if (ALREADY_DISPATCHED_OR_TERMINAL.has(matched.fulfillmentStatus)) {
+      throw new Error(
+        `INVALID_FULFILLMENT_STATUS: Sub-order ${matched.subOrderNumber} is already ${matched.fulfillmentStatus}.`,
+      );
+    }
+    targetVos = [matched];
+  } else {
+    targetVos = vos.filter((vo) => !ALREADY_DISPATCHED_OR_TERMINAL.has(vo.fulfillmentStatus));
+    if (targetVos.length === 0) {
+      throw new Error(
+        'INVALID_FULFILLMENT_STATUS: All vendor sub-orders on this order have already been dispatched or closed.',
+      );
+    }
+  }
+
+  const targetIds = new Set(targetVos.map((v) => v.id));
+  const activeVos = vos.filter(
+    (vo) => vo.fulfillmentStatus !== 'CANCELLED' && vo.fulfillmentStatus !== 'RTO',
+  );
+  const allDispatchedOrDelivered = activeVos.every(
+    (vo) =>
+      targetIds.has(vo.id) ||
+      vo.fulfillmentStatus === 'SHIPPED' ||
+      vo.fulfillmentStatus === 'DELIVERED',
+  );
+
+  // Hub-consolidated multi-vendor shipments store vendorOrderId = null (representing all sub-orders in the box).
+  // Single-vendor orders or single-sub-order partial dispatches store that exact vendorOrderId.
+  const shipmentVendorOrderId = targetVos.length === 1 ? targetVos[0]!.id : null;
+  const originType: 'HUB' | 'VENDOR' =
+    requestedVendorOrderId && targetVos[0]?.fulfillmentMode === 'VENDOR_DIRECT'
+      ? 'VENDOR'
+      : 'HUB';
+  const isPartial = activeVos.length > 1 && targetVos.length < activeVos.length;
+
+  return {
+    targetVos,
+    shipmentVendorOrderId,
+    originType,
+    nextParentFulfillmentStatus: allDispatchedOrDelivered ? 'SHIPPED' : 'PARTIALLY_SHIPPED',
+    isPartial,
+  };
+}
+
+export interface MultiVendorDeliveryPlan<
+  T extends { id: string; subOrderNumber: string; fulfillmentStatus: string },
+> {
+  targetVos: T[];
+  allDelivered: boolean;
+  nextParentFulfillmentStatus: 'DELIVERED' | 'PARTIALLY_SHIPPED';
+  outboxVendorOrderId: string | null;
+}
+
+/**
+ * Resolves which vendor_orders are marked DELIVERED in a manual delivery action.
+ * Never silently marks unshipped sub-orders as DELIVERED on multi-vendor orders so an
+ * unshipped producer never enters the 48-hour payout settlement window prematurely.
+ */
+export function resolveMultiVendorDeliveryPlan<
+  T extends { id: string; subOrderNumber: string; fulfillmentStatus: string },
+>(vos: T[], requestedVendorOrderId?: string | null): MultiVendorDeliveryPlan<T> {
+  if (vos.length === 0) {
+    throw new Error('VENDOR_ORDER_NOT_FOUND: No vendor sub-orders found for this order.');
+  }
+
+  const isMultiVendor = vos.length > 1;
+  let targetVos: T[];
+  if (requestedVendorOrderId) {
+    const matched = vos.find((vo) => vo.id === requestedVendorOrderId);
+    if (!matched) {
+      throw new Error('VENDOR_ORDER_NOT_FOUND: Selected vendor sub-order does not belong to this order.');
+    }
+    if (ALREADY_DELIVERED_OR_TERMINAL.has(matched.fulfillmentStatus)) {
+      throw new Error(
+        `INVALID_FULFILLMENT_STATUS: Sub-order ${matched.subOrderNumber} is already ${matched.fulfillmentStatus}.`,
+      );
+    }
+    if (isMultiVendor && matched.fulfillmentStatus !== 'SHIPPED') {
+      throw new Error(
+        `INVALID_FULFILLMENT_STATUS: Dispatch sub-order ${matched.subOrderNumber} before marking it delivered.`,
+      );
+    }
+    targetVos = [matched];
+  } else {
+    const shippedVos = vos.filter((vo) => vo.fulfillmentStatus === 'SHIPPED');
+    if (shippedVos.length > 0) {
+      // Only mark already-shipped sub-orders delivered; never settle unshipped sub-orders.
+      targetVos = shippedVos;
+    } else if (!isMultiVendor) {
+      targetVos = vos.filter((vo) => !ALREADY_DELIVERED_OR_TERMINAL.has(vo.fulfillmentStatus));
+      if (targetVos.length === 0) {
+        throw new Error('ALREADY_DELIVERED: This order is already delivered.');
+      }
+    } else {
+      const remaining = vos.filter((vo) => !ALREADY_DELIVERED_OR_TERMINAL.has(vo.fulfillmentStatus));
+      if (remaining.length === 0) {
+        throw new Error('ALREADY_DELIVERED: All vendor sub-orders on this order are already delivered.');
+      }
+      throw new Error(
+        'INVALID_FULFILLMENT_STATUS: Dispatch at least one sub-order before marking it delivered.',
+      );
+    }
+  }
+
+  const targetIds = new Set(targetVos.map((v) => v.id));
+  const activeVos = vos.filter(
+    (vo) => vo.fulfillmentStatus !== 'CANCELLED' && vo.fulfillmentStatus !== 'RTO',
+  );
+  const allDelivered = activeVos.every(
+    (vo) => targetIds.has(vo.id) || vo.fulfillmentStatus === 'DELIVERED',
+  );
+
+  return {
+    targetVos,
+    allDelivered,
+    nextParentFulfillmentStatus: allDelivered ? 'DELIVERED' : 'PARTIALLY_SHIPPED',
+    outboxVendorOrderId: targetVos.length === 1 ? targetVos[0]!.id : null,
+  };
+}
 
 const recordAdminMtoHarvestSchema = z.object({
   order_id: z.string().uuid(),
@@ -282,7 +446,7 @@ export async function recordAdminMtoHarvestBatch(rawInput: unknown) {
  * - Issues a gap-free statutory TAX_INVOICE / EXPORT_INVOICE from fiscal_counters.
  */
 export async function confirmManualOrderPayment(rawInput: unknown) {
-  return executeGuardedMutation({
+  const result = await executeGuardedMutation({
     permission: 'payments:verify',
     schema: confirmManualPaymentSchema,
     rawInput,
@@ -525,19 +689,22 @@ export async function confirmManualOrderPayment(rawInput: unknown) {
         });
       }
 
-      await tx.insert(schema.domainOutboxEvents).values({
-        eventName: 'order/paid',
-        aggregateType: 'ORDER',
-        aggregateId: order.id,
-        payloadJson: {
-          order_id: order.id,
-          order_number: order.orderNumber,
-          document_number: documentNumber,
-          is_export: order.isExport,
-          payment_channel: input.payment_channel,
-          utr_reference: normalizedUtr,
-        },
-      });
+      const [outboxEvent] = await tx
+        .insert(schema.domainOutboxEvents)
+        .values({
+          eventName: 'order/paid',
+          aggregateType: 'ORDER',
+          aggregateId: order.id,
+          payloadJson: {
+            order_id: order.id,
+            order_number: order.orderNumber,
+            document_number: documentNumber,
+            is_export: order.isExport,
+            payment_channel: input.payment_channel,
+            utr_reference: normalizedUtr,
+          },
+        })
+        .returning({ id: schema.domainOutboxEvents.id });
 
       return {
         data: {
@@ -545,6 +712,7 @@ export async function confirmManualOrderPayment(rawInput: unknown) {
           order_number: order.orderNumber,
           document_number: documentNumber,
           payment_ref: paymentRef,
+          outbox_event_id: outboxEvent?.id ?? null,
         },
         audit: {
           action: 'MANUAL_PAYMENT_CONFIRMED',
@@ -563,13 +731,18 @@ export async function confirmManualOrderPayment(rawInput: unknown) {
       };
     },
   });
+
+  if (result.ok && result.data.outbox_event_id) {
+    scheduleOutboxFlush([result.data.outbox_event_id]);
+  }
+  return result;
 }
 
 /**
  * Cancels an unpaid PENDING order, releasing all HELD FEFO inventory reservations and reversing held wallet credits.
  */
 export async function cancelUnpaidOrder(rawInput: unknown) {
-  return executeGuardedMutation({
+  const result = await executeGuardedMutation({
     permission: 'payments:verify',
     schema: cancelUnpaidOrderSchema,
     rawInput,
@@ -668,8 +841,32 @@ export async function cancelUnpaidOrder(rawInput: unknown) {
         })
         .where(eq(schema.vendorOrders.orderId, order.id));
 
+      const submittedUtr =
+        (order.attributionJson as { manual_utr_submitted?: string } | null)
+          ?.manual_utr_submitted ?? null;
+
+      const [outboxEvent] = await tx
+        .insert(schema.domainOutboxEvents)
+        .values({
+          eventName: 'order/cancelled',
+          aggregateType: 'ORDER',
+          aggregateId: order.id,
+          payloadJson: {
+            order_id: order.id,
+            order_number: order.orderNumber,
+            reason: input.reason,
+            expired_automatically: false,
+            submitted_utr: submittedUtr,
+          },
+        })
+        .returning({ id: schema.domainOutboxEvents.id });
+
       return {
-        data: { order_id: order.id, order_number: order.orderNumber },
+        data: {
+          order_id: order.id,
+          order_number: order.orderNumber,
+          outbox_event_id: outboxEvent?.id ?? null,
+        },
         audit: {
           action: 'UNPAID_ORDER_CANCELLED',
           entityType: 'ORDER',
@@ -680,6 +877,11 @@ export async function cancelUnpaidOrder(rawInput: unknown) {
       };
     },
   });
+
+  if (result.ok && result.data.outbox_event_id) {
+    scheduleOutboxFlush([result.data.outbox_event_id]);
+  }
+  return result;
 }
 
 /**
@@ -687,7 +889,7 @@ export async function cancelUnpaidOrder(rawInput: unknown) {
  * into the real `shipments` + `shipment_events` tables so `/track` shows live AWB tracking immediately.
  */
 export async function dispatchOrderManually(rawInput: unknown) {
-  return executeGuardedMutation({
+  const result = await executeGuardedMutation({
     permission: 'orders:fulfill',
     schema: manualDispatchSchema,
     rawInput,
@@ -721,12 +923,16 @@ export async function dispatchOrderManually(rawInput: unknown) {
         tx.select().from(schema.vendorOrders).where(eq(schema.vendorOrders.orderId, order.id)),
       ]);
 
-      // Auto-record today's harvest batch for any Made-to-Order items not yet stamped,
-      // keeping full batch traceability without blocking same-day manual dispatch.
+      const dispatchPlan = resolveMultiVendorDispatchPlan(vos, input.vendor_order_id);
+      const targetVoIds = new Set(dispatchPlan.targetVos.map((vo) => vo.id));
+      const targetItems = items.filter((item) => targetVoIds.has(item.vendorOrderId));
+
+      // Auto-record today's harvest batch ONLY for Made-to-Order items in the dispatched scope,
+      // keeping full batch traceability without prematurely stamping unshipped vendor sub-orders.
       const autoRecordedBatches: Array<{ order_item_id: string; batch_code: string }> = [];
-      if (hasUnharvestedMadeToOrderItem(items)) {
+      if (hasUnharvestedMadeToOrderItem(targetItems)) {
         const todayIst = getTodayIstIso();
-        const unharvested = items.filter((item) => item.isMadeToOrder && !item.batchId);
+        const unharvested = targetItems.filter((item) => item.isMadeToOrder && !item.batchId);
 
         for (let idx = 0; idx < unharvested.length; idx++) {
           const item = unharvested[idx]!;
@@ -820,7 +1026,7 @@ export async function dispatchOrderManually(rawInput: unknown) {
         }
       }
 
-      const variantIds = Array.from(new Set(items.map((i) => i.variantId)));
+      const variantIds = Array.from(new Set(targetItems.map((i) => i.variantId)));
       const variants =
         variantIds.length > 0
           ? await tx
@@ -840,7 +1046,7 @@ export async function dispatchOrderManually(rawInput: unknown) {
       let maxL = 15;
       let maxW = 15;
       let totalH = 0;
-      for (const item of items) {
+      for (const item of targetItems) {
         const v = variantMap.get(item.variantId);
         deadWeightGrams += (v?.grossWeightGrams ?? 500) * item.quantity;
         maxL = Math.max(maxL, v?.lengthCm ?? 15);
@@ -853,10 +1059,16 @@ export async function dispatchOrderManually(rawInput: unknown) {
       const now = new Date();
       const isLocalRider = input.dispatch_type === 'LOCAL_RIDER';
       const orderSuffix = order.orderNumber.split('-').pop() ?? order.id.slice(0, 6).toUpperCase();
+      const subSuffix =
+        dispatchPlan.isPartial && dispatchPlan.targetVos.length === 1
+          ? `-${dispatchPlan.targetVos[0]!.subOrderNumber.split('-').pop() ?? 'V'}`
+          : dispatchPlan.isPartial && dispatchPlan.targetVos.length > 1
+            ? `-HUB-${dispatchPlan.targetVos.length}V`
+            : '';
       const resolvedAwb =
         input.awb_code && input.awb_code.trim().length >= 3
           ? input.awb_code.trim()
-          : `LOCAL-${orderSuffix}`;
+          : `LOCAL-${orderSuffix}${subSuffix}`;
       const cleanedRiderPhone = input.rider_phone?.trim() || '';
       const displayCourierName =
         isLocalRider && cleanedRiderPhone
@@ -869,10 +1081,10 @@ export async function dispatchOrderManually(rawInput: unknown) {
         .insert(schema.shipments)
         .values({
           orderId: order.id,
-          vendorOrderId: vos[0]?.id ?? null,
+          vendorOrderId: dispatchPlan.shipmentVendorOrderId,
           exportBatchId: order.exportBatchId,
           isInternational: order.isExport,
-          originType: 'HUB',
+          originType: dispatchPlan.originType,
           provider: shipmentProvider,
           awbCode: resolvedAwb,
           courierName: displayCourierName,
@@ -893,10 +1105,14 @@ export async function dispatchOrderManually(rawInput: unknown) {
         status: initialShipmentStatus,
         location: isLocalRider
           ? input.delivery_note?.trim() || 'Assigned to local farm rider'
-          : 'First Rain Farms Dispatch Hub',
+          : dispatchPlan.originType === 'VENDOR'
+            ? 'Dispatched directly by village producer'
+            : 'First Rain Farms Dispatch Hub',
         rawPayload: {
           source: isLocalRider ? 'LOCAL_RIDER_DISPATCH' : 'MANUAL_ADMIN_DISPATCH',
           dispatch_type: input.dispatch_type,
+          vendor_order_id: dispatchPlan.shipmentVendorOrderId,
+          is_partial: dispatchPlan.isPartial,
           courier_name: displayCourierName,
           rider_phone: cleanedRiderPhone || null,
           delivery_note: input.delivery_note?.trim() || null,
@@ -906,23 +1122,57 @@ export async function dispatchOrderManually(rawInput: unknown) {
       });
 
       await tx
-        .update(schema.orders)
-        .set({ fulfillmentStatus: 'SHIPPED' })
-        .where(eq(schema.orders.id, order.id));
-
-      await tx
         .update(schema.vendorOrders)
         .set({ fulfillmentStatus: 'SHIPPED' })
-        .where(eq(schema.vendorOrders.orderId, order.id));
+        .where(
+          and(
+            eq(schema.vendorOrders.orderId, order.id),
+            inArray(
+              schema.vendorOrders.id,
+              dispatchPlan.targetVos.map((vo) => vo.id),
+            ),
+          ),
+        );
+
+      await tx
+        .update(schema.orders)
+        .set({ fulfillmentStatus: dispatchPlan.nextParentFulfillmentStatus })
+        .where(eq(schema.orders.id, order.id));
+
+      const [outboxEvent] = await tx
+        .insert(schema.domainOutboxEvents)
+        .values({
+          eventName: 'shipment/dispatched',
+          aggregateType: 'ORDER',
+          aggregateId: order.id,
+          payloadJson: {
+            order_id: order.id,
+            order_number: order.orderNumber,
+            shipment_id: shipment!.id,
+            vendor_order_id: dispatchPlan.shipmentVendorOrderId,
+            vendor_order_ids: dispatchPlan.targetVos.map((vo) => vo.id),
+            is_partial: dispatchPlan.isPartial,
+            dispatch_type: input.dispatch_type,
+            courier_name: displayCourierName,
+            awb_code: resolvedAwb,
+            tracking_url: input.tracking_url || null,
+            delivery_note: input.delivery_note?.trim() || null,
+          },
+        })
+        .returning({ id: schema.domainOutboxEvents.id });
 
       return {
         data: {
           order_id: order.id,
           order_number: order.orderNumber,
           shipment_id: shipment!.id,
+          vendor_order_id: dispatchPlan.shipmentVendorOrderId,
+          is_partial: dispatchPlan.isPartial,
+          fulfillment_status: dispatchPlan.nextParentFulfillmentStatus,
           dispatch_type: input.dispatch_type,
           courier_name: displayCourierName,
           awb_code: resolvedAwb,
+          outbox_event_id: outboxEvent?.id ?? null,
         },
         audit: {
           action: isLocalRider ? 'ORDER_DISPATCHED_LOCAL_RIDER' : 'ORDER_DISPATCHED_MANUAL',
@@ -930,8 +1180,10 @@ export async function dispatchOrderManually(rawInput: unknown) {
           entityId: order.id,
           before: { fulfillment_status: order.fulfillmentStatus },
           after: {
-            fulfillment_status: 'SHIPPED',
+            fulfillment_status: dispatchPlan.nextParentFulfillmentStatus,
             shipment_id: shipment!.id,
+            vendor_order_ids: dispatchPlan.targetVos.map((vo) => vo.id),
+            is_partial: dispatchPlan.isPartial,
             provider: shipmentProvider,
             courier_name: displayCourierName,
             awb_code: resolvedAwb,
@@ -945,6 +1197,11 @@ export async function dispatchOrderManually(rawInput: unknown) {
       };
     },
   });
+
+  if (result.ok && result.data.outbox_event_id) {
+    scheduleOutboxFlush([result.data.outbox_event_id]);
+  }
+  return result;
 }
 
 /**
@@ -952,7 +1209,7 @@ export async function dispatchOrderManually(rawInput: unknown) {
  * for domestic orders (export orders settle on HUB_QC_PASSED).
  */
 export async function markOrderDelivered(rawInput: unknown) {
-  return executeGuardedMutation({
+  const result = await executeGuardedMutation({
     permission: 'orders:fulfill',
     schema: markDeliveredSchema,
     rawInput,
@@ -982,32 +1239,60 @@ export async function markOrderDelivered(rawInput: unknown) {
       const now = new Date();
       const settlementEligibleAt = new Date(now.getTime() + 48 * 60 * 60 * 1000);
 
-      const [latestShipment] = await tx
-        .select()
-        .from(schema.shipments)
-        .where(eq(schema.shipments.orderId, order.id))
-        .orderBy(desc(schema.shipments.createdAt))
-        .limit(1);
+      const [vos, orderShipments] = await Promise.all([
+        tx.select().from(schema.vendorOrders).where(eq(schema.vendorOrders.orderId, order.id)),
+        tx
+          .select()
+          .from(schema.shipments)
+          .where(eq(schema.shipments.orderId, order.id))
+          .orderBy(desc(schema.shipments.createdAt)),
+      ]);
 
-      if (latestShipment) {
+      const deliveryPlan = resolveMultiVendorDeliveryPlan(vos, input.vendor_order_id);
+      const targetVoIds = new Set(deliveryPlan.targetVos.map((vo) => vo.id));
+
+      // Update matching shipment(s): if scoped to one sub-order, match its shipment first;
+      // otherwise mark all open shipments on the order delivered.
+      const shipmentsToDeliver = input.vendor_order_id
+        ? (() => {
+            const direct = orderShipments.find(
+              (s) => s.vendorOrderId === input.vendor_order_id && s.status !== 'DELIVERED',
+            );
+            if (direct) return [direct];
+            if (deliveryPlan.allDelivered) {
+              const hub = orderShipments.find(
+                (s) => s.vendorOrderId === null && s.status !== 'DELIVERED',
+              );
+              return hub ? [hub] : [];
+            }
+            return [];
+          })()
+        : orderShipments.filter(
+            (s) =>
+              s.status !== 'DELIVERED' &&
+              s.status !== 'CANCELLED' &&
+              (s.vendorOrderId === null || targetVoIds.has(s.vendorOrderId)),
+          );
+
+      for (const ship of shipmentsToDeliver) {
         await tx
           .update(schema.shipments)
           .set({ status: 'DELIVERED' })
-          .where(eq(schema.shipments.id, latestShipment.id));
+          .where(eq(schema.shipments.id, ship.id));
 
         await tx.insert(schema.shipmentEvents).values({
-          shipmentId: latestShipment.id,
+          shipmentId: ship.id,
           status: 'DELIVERED',
           location: input.location ?? 'Delivered to customer',
-          rawPayload: { source: 'MANUAL_ADMIN_DELIVERED' },
+          rawPayload: {
+            source: 'MANUAL_ADMIN_DELIVERED',
+            vendor_order_id: input.vendor_order_id ?? null,
+          },
           occurredAt: now,
         });
       }
 
-      await tx
-        .update(schema.orders)
-        .set({ fulfillmentStatus: 'DELIVERED' })
-        .where(eq(schema.orders.id, order.id));
+      const primaryShipment = shipmentsToDeliver[0] ?? orderShipments[0] ?? null;
 
       await tx
         .update(schema.vendorOrders)
@@ -1016,33 +1301,69 @@ export async function markOrderDelivered(rawInput: unknown) {
           deliveredAt: now,
           ...(order.isExport ? {} : { settlementEligibleAt }),
         })
-        .where(eq(schema.vendorOrders.orderId, order.id));
+        .where(
+          and(
+            eq(schema.vendorOrders.orderId, order.id),
+            inArray(
+              schema.vendorOrders.id,
+              deliveryPlan.targetVos.map((vo) => vo.id),
+            ),
+          ),
+        );
 
-      await tx.insert(schema.domainOutboxEvents).values({
-        eventName: 'shipment/delivered',
-        aggregateType: 'ORDER',
-        aggregateId: order.id,
-        payloadJson: {
-          order_id: order.id,
-          order_number: order.orderNumber,
-          delivered_at: now.toISOString(),
-        },
-      });
+      await tx
+        .update(schema.orders)
+        .set({ fulfillmentStatus: deliveryPlan.nextParentFulfillmentStatus })
+        .where(eq(schema.orders.id, order.id));
+
+      const [outboxEvent] = await tx
+        .insert(schema.domainOutboxEvents)
+        .values({
+          eventName: 'shipment/delivered',
+          aggregateType: 'ORDER',
+          aggregateId: order.id,
+          payloadJson: {
+            order_id: order.id,
+            order_number: order.orderNumber,
+            shipment_id: primaryShipment?.id ?? null,
+            awb: primaryShipment?.awbCode ?? null,
+            vendor_order_id: deliveryPlan.outboxVendorOrderId,
+            vendor_order_ids: deliveryPlan.targetVos.map((vo) => vo.id),
+            all_delivered: deliveryPlan.allDelivered,
+            delivered_at: now.toISOString(),
+          },
+        })
+        .returning({ id: schema.domainOutboxEvents.id });
 
       return {
-        data: { order_id: order.id, order_number: order.orderNumber, delivered_at: now.toISOString() },
+        data: {
+          order_id: order.id,
+          order_number: order.orderNumber,
+          fulfillment_status: deliveryPlan.nextParentFulfillmentStatus,
+          all_delivered: deliveryPlan.allDelivered,
+          vendor_order_id: deliveryPlan.outboxVendorOrderId,
+          delivered_at: now.toISOString(),
+          outbox_event_id: outboxEvent?.id ?? null,
+        },
         audit: {
           action: 'ORDER_DELIVERED_MANUAL',
           entityType: 'ORDER',
           entityId: order.id,
           before: { fulfillment_status: order.fulfillmentStatus },
           after: {
-            fulfillment_status: 'DELIVERED',
+            fulfillment_status: deliveryPlan.nextParentFulfillmentStatus,
+            all_delivered: deliveryPlan.allDelivered,
+            vendor_order_ids: deliveryPlan.targetVos.map((vo) => vo.id),
             delivered_at: now.toISOString(),
-            shipment_id: latestShipment?.id ?? null,
+            shipment_id: primaryShipment?.id ?? null,
           },
         },
       };
     },
   });
+
+  if (result.ok && result.data.outbox_event_id) {
+    scheduleOutboxFlush([result.data.outbox_event_id]);
+  }
+  return result;
 }

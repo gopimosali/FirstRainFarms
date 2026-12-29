@@ -10,6 +10,9 @@ import { executeGuardedMutation } from '@/lib/server/action-wrapper';
 import {
   ANNOUNCEMENT_BAR_SETTINGS_KEY,
   announcementBarSettingsSchema,
+  ORDER_NOTIFICATION_SETTINGS_KEY,
+  orderNotificationSettingsSchema,
+  parseEmailListInput,
   PAYMENT_SUPPORT_SETTINGS_KEY,
   paymentSupportSettingsSchema,
   PLATFORM_COMPLIANCE_SETTINGS_KEY,
@@ -302,6 +305,62 @@ export async function savePlatformComplianceSettingsAction(formData: FormData) {
     revalidatePath('/', 'layout');
     revalidatePath('/admin/settings');
     redirect('/admin/settings?saved=compliance');
+  }
+  redirect(`/admin/settings?error=${encodeURIComponent(result.error)}`);
+}
+
+export async function saveOrderNotificationSettingsAction(formData: FormData) {
+  const rawExtra = String(formData.get('extra_manager_emails') ?? '');
+  const result = await executeGuardedMutation({
+    permission: 'settings:manage',
+    schema: orderNotificationSettingsSchema,
+    rawInput: {
+      notify_order_managers: formData.get('notify_order_managers') === 'on',
+      notify_vendors: formData.get('notify_vendors') === 'on',
+      notify_customer_on_manual_order: formData.get('notify_customer_on_manual_order') === 'on',
+      extra_manager_emails: parseEmailListInput(rawExtra),
+    },
+    handler: async ({ tx, input, session }) => {
+      const [existing] = await tx
+        .select({ valueJson: schema.storefrontSettings.valueJson })
+        .from(schema.storefrontSettings)
+        .where(eq(schema.storefrontSettings.key, ORDER_NOTIFICATION_SETTINGS_KEY))
+        .limit(1);
+
+      await tx
+        .insert(schema.storefrontSettings)
+        .values({
+          key: ORDER_NOTIFICATION_SETTINGS_KEY,
+          valueJson: input as unknown as Record<string, unknown>,
+          updatedBy: session.user.id,
+          updatedAt: new Date(),
+        })
+        .onConflictDoUpdate({
+          target: schema.storefrontSettings.key,
+          set: {
+            valueJson: input as unknown as Record<string, unknown>,
+            updatedBy: session.user.id,
+            updatedAt: new Date(),
+          },
+        });
+
+      return {
+        data: { key: ORDER_NOTIFICATION_SETTINGS_KEY },
+        audit: {
+          action: 'ORDER_NOTIFICATION_SETTINGS_UPDATED',
+          entityType: 'STOREFRONT_SETTINGS',
+          entityId: session.user.id,
+          before: existing?.valueJson ?? null,
+          after: input as unknown as Record<string, unknown>,
+        },
+      };
+    },
+  });
+
+  if (result.ok) {
+    revalidateTag('storefront-settings', 'max');
+    revalidatePath('/admin/settings');
+    redirect('/admin/settings?saved=notifications');
   }
   redirect(`/admin/settings?error=${encodeURIComponent(result.error)}`);
 }

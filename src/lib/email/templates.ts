@@ -199,19 +199,63 @@ export function renderRefundProcessedEmail(data: {
   });
 }
 
-export function renderOrderDeliveredEmail(data: {
+function sanitizeHttpUrl(raw: string | null | undefined): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export interface OrderDeliveredEmailData {
   orderNumber: string;
   customerName: string;
   trackUrl: string;
   supportEmail?: string;
-}): string {
+  isPartialDelivery?: boolean;
+  deliveredItems?: Array<{
+    title: string;
+    variant: string;
+    quantity: number;
+  }>;
+}
+
+export function renderOrderDeliveredEmail(data: OrderDeliveredEmailData): string {
+  const isPartial = Boolean(data.isPartialDelivery);
+  const itemsTable =
+    data.deliveredItems && data.deliveredItems.length > 0
+      ? renderMailTable({
+          columns: [
+            { label: 'Delivered Harvest Item', align: 'left' },
+            { label: 'Qty', align: 'right', width: '56px' },
+          ],
+          rows: data.deliveredItems.map((item) => ({
+            cells: [
+              `<strong style="color:${FRF_MAIL_COLORS.forest};">${escapeHtml(item.title)}</strong><br /><span style="font-size:12px;color:${FRF_MAIL_COLORS.mutedText};">${escapeHtml(item.variant)}</span>`,
+              String(item.quantity),
+            ],
+          })),
+        })
+      : '';
+
   const bodyHtml = [
     renderMailHeading(`Namaste ${data.customerName},`, {
-      subtitle: 'Your village harvest has arrived.',
+      subtitle: isPartial
+        ? 'Part of your village harvest order has arrived.'
+        : 'Your village harvest has arrived.',
     }),
     renderMailParagraph(
-      `Your First Rain Farms order <strong>${escapeHtml(data.orderNumber)}</strong> has been delivered. We hope these authentic, thoughtfully sourced foods bring warmth and traditional village goodness to your kitchen.`,
+      isPartial
+        ? `A shipment from your First Rain Farms order <strong>${escapeHtml(data.orderNumber)}</strong> has been delivered. Remaining items from other village partners will arrive in their own fresh parcel.`
+        : `Your First Rain Farms order <strong>${escapeHtml(data.orderNumber)}</strong> has been delivered. We hope these authentic, thoughtfully sourced foods bring warmth and traditional village goodness to your kitchen.`,
     ),
+    itemsTable,
     renderMailPanel(
       `<strong>Batch Traceability Tip:</strong> Scan the QR code on your jar or pack to view the village origin, harvest date, and batch details for your order.`,
       { tone: 'forest' },
@@ -229,9 +273,11 @@ export function renderOrderDeliveredEmail(data: {
     : undefined;
 
   return renderEmailLayout({
-    title: `Delivered (${data.orderNumber}) — First Rain Farms`,
-    preheader: `Your First Rain Farms order ${data.orderNumber} has been delivered.`,
-    headerTag: 'Order Delivered',
+    title: `${isPartial ? 'Part of Your Order Delivered' : 'Delivered'} (${data.orderNumber}) — First Rain Farms`,
+    preheader: isPartial
+      ? `A shipment from your First Rain Farms order ${data.orderNumber} has been delivered.`
+      : `Your First Rain Farms order ${data.orderNumber} has been delivered.`,
+    headerTag: isPartial ? 'Partial Delivery' : 'Order Delivered',
     bodyHtml,
     subcopyHtml,
   });
@@ -388,6 +434,597 @@ export function renderEmailOtpEmail(data: EmailOtpEmailData): string {
     title: `${cleanCode} is your First Rain Farms verification code`,
     preheader: `Your First Rain Farms verification code is ${cleanCode} (valid for ${expiresInMinutes} minutes).`,
     headerTag: 'Sign-In Code',
+    bodyHtml,
+    subcopyHtml,
+  });
+}
+
+export interface OrderPlacedAwaitingPaymentEmailData {
+  orderNumber: string;
+  customerName: string;
+  amountDuePaise: number;
+  grandTotalPaise: number;
+  upiId: string;
+  upiPayeeName: string;
+  paymentNote?: string;
+  items: Array<{
+    title: string;
+    variant: string;
+    quantity: number;
+    lineTotalPaise: number;
+  }>;
+  orderUrl: string;
+  trackUrl?: string;
+  supportEmail?: string;
+}
+
+export function renderOrderPlacedAwaitingPaymentEmail(
+  data: OrderPlacedAwaitingPaymentEmailData,
+): string {
+  const metaRows: Array<{ label: string; valueHtml: string }> = [
+    {
+      label: 'Order Number',
+      valueHtml: `<strong style="font-family:${FRF_MAIL_FONTS.mono};">${escapeHtml(data.orderNumber)}</strong>`,
+    },
+    {
+      label: 'Amount to Pay',
+      valueHtml: `<strong>${formatInrFromPaise(data.amountDuePaise)}</strong>`,
+    },
+    {
+      label: 'UPI ID',
+      valueHtml: `<strong style="font-family:${FRF_MAIL_FONTS.mono};">${escapeHtml(data.upiId)}</strong> (${escapeHtml(data.upiPayeeName)})`,
+    },
+    {
+      label: 'Stock Hold',
+      valueHtml: 'Reserved for 24 hours while we verify your UPI payment',
+    },
+  ];
+
+  const itemsTable =
+    data.items.length > 0
+      ? renderMailTable({
+          columns: [
+            { label: 'Item', align: 'left' },
+            { label: 'Qty', align: 'right', width: '52px' },
+            { label: 'Amount', align: 'right', width: '100px' },
+          ],
+          rows: [
+            ...data.items.map((item) => ({
+              cells: [
+                `<strong style="color:${FRF_MAIL_COLORS.forest};">${escapeHtml(item.title)}</strong><br /><span style="font-size:12px;color:${FRF_MAIL_COLORS.mutedText};">${escapeHtml(item.variant)}</span>`,
+                String(item.quantity),
+                `<strong>${formatInrFromPaise(item.lineTotalPaise)}</strong>`,
+              ],
+            })),
+            {
+              cells: [
+                `<strong style="color:${FRF_MAIL_COLORS.forest};">Order Total</strong>`,
+                '',
+                `<strong style="font-size:15px;color:${FRF_MAIL_COLORS.forest};">${formatInrFromPaise(data.grandTotalPaise)}</strong>`,
+              ],
+            },
+          ],
+        })
+      : '';
+
+  const bodyHtml = [
+    renderMailHeading(`Namaste ${data.customerName},`, {
+      subtitle: 'We have received your order and reserved your fresh farm batch.',
+    }),
+    renderMailParagraph(
+      `Your order <strong>${escapeHtml(data.orderNumber)}</strong> is reserved for 24 hours. Complete your UPI payment using the details below and submit your 12-digit UTR reference on the order page so our team can confirm and pack your harvest.`,
+    ),
+    renderMailPanel(renderMailKeyValueList(metaRows), { tone: 'terracotta' }),
+    ...(data.paymentNote
+      ? [
+          renderMailParagraph(
+            `<span style="font-size:13px;color:${FRF_MAIL_COLORS.mutedText};">${escapeHtml(data.paymentNote)}</span>`,
+            { marginTopPx: 8, marginBottomPx: 8 },
+          ),
+        ]
+      : []),
+    itemsTable,
+    renderMailButton({
+      label: 'Complete UPI Payment & Submit UTR',
+      href: data.orderUrl,
+      variant: 'primary',
+    }),
+    renderMailSignoff('With gratitude,', 'The First Rain Farms Team'),
+  ].join('\n');
+
+  const subcopyHtml = [
+    `Order page (same browser or signed in): <a href="${escapeHtml(data.orderUrl)}" style="color:${FRF_MAIL_COLORS.terracotta};word-break:break-all;">${escapeHtml(data.orderUrl)}</a>`,
+    data.trackUrl
+      ? `<br />Opening on another device? Check status anytime with your order number &amp; phone at <a href="${escapeHtml(data.trackUrl)}" style="color:${FRF_MAIL_COLORS.terracotta};word-break:break-all;">${escapeHtml(data.trackUrl)}</a>.`
+      : '',
+    data.supportEmail
+      ? `<br />Need help completing payment? Write to <a href="mailto:${escapeHtml(data.supportEmail)}" style="color:${FRF_MAIL_COLORS.terracotta};">${escapeHtml(data.supportEmail)}</a>.`
+      : '',
+  ].join('');
+
+  return renderEmailLayout({
+    title: `Order Received — Awaiting UPI Payment (${data.orderNumber}) — First Rain Farms`,
+    preheader: `Order ${data.orderNumber} (${formatInrFromPaise(data.amountDuePaise)}) is reserved for 24h. Pay via UPI to confirm.`,
+    headerTag: 'Awaiting Payment',
+    bodyHtml,
+    subcopyHtml,
+  });
+}
+
+export interface OrderShippedEmailData {
+  orderNumber: string;
+  customerName: string;
+  courierName: string;
+  awbCode: string;
+  trackingUrl?: string | null;
+  dispatchType?: 'COURIER' | 'LOCAL_RIDER' | 'SHIPROCKET';
+  deliveryNote?: string | null;
+  isPartialShipment?: boolean;
+  items: Array<{
+    title: string;
+    variant: string;
+    quantity: number;
+  }>;
+  trackUrl: string;
+  supportEmail?: string;
+}
+
+export function renderOrderShippedEmail(data: OrderShippedEmailData): string {
+  const isLocalRider = data.dispatchType === 'LOCAL_RIDER';
+  const isPartial = Boolean(data.isPartialShipment);
+  const metaRows: Array<{ label: string; valueHtml: string }> = [
+    {
+      label: 'Order Number',
+      valueHtml: `<strong style="font-family:${FRF_MAIL_FONTS.mono};">${escapeHtml(data.orderNumber)}</strong>`,
+    },
+    {
+      label: isLocalRider ? 'Delivery Partner' : 'Courier',
+      valueHtml: `<strong>${escapeHtml(data.courierName)}</strong>`,
+    },
+    {
+      label: isLocalRider ? 'Dispatch Ref' : 'Tracking / AWB',
+      valueHtml: `<strong style="font-family:${FRF_MAIL_FONTS.mono};">${escapeHtml(data.awbCode)}</strong>`,
+    },
+    ...(data.deliveryNote
+      ? [{ label: 'Delivery Note', valueHtml: escapeHtml(data.deliveryNote) }]
+      : []),
+  ];
+
+  const itemsTable =
+    data.items.length > 0
+      ? renderMailTable({
+          columns: [
+            { label: 'Packed Harvest Item', align: 'left' },
+            { label: 'Qty', align: 'right', width: '56px' },
+          ],
+          rows: data.items.map((item) => ({
+            cells: [
+              `<strong style="color:${FRF_MAIL_COLORS.forest};">${escapeHtml(item.title)}</strong><br /><span style="font-size:12px;color:${FRF_MAIL_COLORS.mutedText};">${escapeHtml(item.variant)}</span>`,
+              String(item.quantity),
+            ],
+          })),
+        })
+      : '';
+
+  const safeTrackingUrl = sanitizeHttpUrl(data.trackingUrl);
+  const primaryHref = safeTrackingUrl ?? data.trackUrl;
+  const primaryLabel = safeTrackingUrl ? 'Track Courier Live' : 'Track Your Order';
+
+  const bodyHtml = [
+    renderMailHeading(`Namaste ${data.customerName},`, {
+      subtitle: isLocalRider
+        ? 'Your fresh village harvest is out for local delivery.'
+        : isPartial
+          ? 'Part of your First Rain Farms order has been dispatched.'
+          : 'Your First Rain Farms order has been dispatched.',
+    }),
+    renderMailParagraph(
+      isLocalRider
+        ? `Your order <strong>${escapeHtml(data.orderNumber)}</strong> has left our farm hub with our local delivery rider and is on its way to you.`
+        : isPartial
+          ? `Items from your order <strong>${escapeHtml(data.orderNumber)}</strong> have been packed and handed over to <strong>${escapeHtml(data.courierName)}</strong>. Any remaining items from other village partners will ship separately.`
+          : `Your order <strong>${escapeHtml(data.orderNumber)}</strong> has been packed with care and handed over to <strong>${escapeHtml(data.courierName)}</strong>.`,
+    ),
+    renderMailPanel(renderMailKeyValueList(metaRows), { tone: 'forest' }),
+    itemsTable,
+    renderMailButton({
+      label: primaryLabel,
+      href: primaryHref,
+      variant: 'primary',
+    }),
+    renderMailSignoff('From village farms to your kitchen,', 'The First Rain Farms Team'),
+  ].join('\n');
+
+  const subcopyHtml = [
+    `View full order status and QR batch traceability anytime: <a href="${escapeHtml(data.trackUrl)}" style="color:${FRF_MAIL_COLORS.terracotta};word-break:break-all;">${escapeHtml(data.trackUrl)}</a>`,
+    data.supportEmail
+      ? `<br />Questions about delivery? Reach us at <a href="mailto:${escapeHtml(data.supportEmail)}" style="color:${FRF_MAIL_COLORS.terracotta};">${escapeHtml(data.supportEmail)}</a>.`
+      : '',
+  ].join('');
+
+  return renderEmailLayout({
+    title: `Order Shipped (${data.orderNumber}) — First Rain Farms`,
+    preheader: `Your order ${data.orderNumber} has shipped via ${data.courierName} (${data.awbCode}).`,
+    headerTag: isLocalRider ? 'Out for Delivery' : 'Order Shipped',
+    bodyHtml,
+    subcopyHtml,
+  });
+}
+
+export type OrderManagerEventStage =
+  | 'NEW_ORDER_PENDING_UPI'
+  | 'MANUAL_UTR_SUBMITTED'
+  | 'PAYMENT_CONFIRMED'
+  | 'VENDOR_READY_TO_SHIP'
+  | 'ORDER_SHIPPED'
+  | 'ORDER_DELIVERED'
+  | 'SHIPMENT_EXCEPTION'
+  | 'ORDER_CANCELLED'
+  | 'ORDER_REFUNDED';
+
+export interface OrderManagerUpdateEmailData {
+  stage: OrderManagerEventStage;
+  orderNumber: string;
+  customerName: string;
+  customerPhone: string;
+  customerEmail?: string | null;
+  destinationSummary: string;
+  grandTotalPaise: number;
+  amountDuePaise?: number;
+  paymentStatus: string;
+  fulfillmentStatus: string;
+  paymentMethod?: string | null;
+  paymentRef?: string | null;
+  invoiceNumber?: string | null;
+  creditNoteNumber?: string | null;
+  refundAmountPaise?: number;
+  courierName?: string | null;
+  awbCode?: string | null;
+  trackingUrl?: string | null;
+  alertNote?: string | null;
+  isExport?: boolean;
+  hasMadeToOrder?: boolean;
+  vendorSummary?: string | null;
+  items: Array<{
+    title: string;
+    variant: string;
+    quantity: number;
+    lineTotalPaise: number;
+    vendorName?: string;
+    batchCode?: string | null;
+  }>;
+  adminOrderUrl: string;
+}
+
+const MANAGER_STAGE_COPY: Record<
+  OrderManagerEventStage,
+  { tag: string; heading: string; subtitle: string; tone: 'forest' | 'terracotta'; cta: string }
+> = {
+  NEW_ORDER_PENDING_UPI: {
+    tag: 'New Order · UPI Pending',
+    heading: 'New Order Received (Awaiting UPI)',
+    subtitle: 'Stock is reserved for 24h. Watch for UPI payment / UTR submission.',
+    tone: 'terracotta',
+    cta: 'Open Order in Admin',
+  },
+  MANUAL_UTR_SUBMITTED: {
+    tag: 'Action Required · Verify UTR',
+    heading: 'Customer Submitted UPI UTR Reference',
+    subtitle: 'Verify the UTR against your bank/UPI statement and confirm payment in Admin.',
+    tone: 'terracotta',
+    cta: 'Verify Payment in Admin',
+  },
+  PAYMENT_CONFIRMED: {
+    tag: 'Order Paid · Ready to Pack',
+    heading: 'Payment Confirmed — Prepare for Dispatch',
+    subtitle: 'Order is PAID and invoice has been issued. Proceed with packing & dispatch.',
+    tone: 'forest',
+    cta: 'Pack & Dispatch Order',
+  },
+  VENDOR_READY_TO_SHIP: {
+    tag: 'Vendor Packed · Ready for Pickup',
+    heading: 'Village Producer Marked Batch Ready to Ship',
+    subtitle: 'Coordinate hub pickup or courier dispatch and record AWB in Admin.',
+    tone: 'forest',
+    cta: 'Dispatch Order in Admin',
+  },
+  ORDER_SHIPPED: {
+    tag: 'Order Shipped',
+    heading: 'Order Dispatched to Customer',
+    subtitle: 'Shipment tracking is live on the storefront tracker.',
+    tone: 'forest',
+    cta: 'View Shipment in Admin',
+  },
+  ORDER_DELIVERED: {
+    tag: 'Order Delivered',
+    heading: 'Order Marked Delivered',
+    subtitle: 'Delivery confirmed. Domestic vendor settlement clock (48h) is now active.',
+    tone: 'forest',
+    cta: 'View Order in Admin',
+  },
+  SHIPMENT_EXCEPTION: {
+    tag: 'Action Required · NDR / RTO',
+    heading: 'Delivery Exception (NDR / RTO) Reported',
+    subtitle: 'Contact the customer or courier urgently to rescue perishable food parcels.',
+    tone: 'terracotta',
+    cta: 'Inspect Shipment in Admin',
+  },
+  ORDER_CANCELLED: {
+    tag: 'Order Cancelled / Expired',
+    heading: 'Unpaid Order Cancelled & Stock Released',
+    subtitle: 'Held inventory batches and any held wallet credits have been restored.',
+    tone: 'terracotta',
+    cta: 'View Order in Admin',
+  },
+  ORDER_REFUNDED: {
+    tag: 'Refund Processed',
+    heading: 'Order Refund Completed',
+    subtitle: 'Refund and GST Credit Note have been recorded.',
+    tone: 'terracotta',
+    cta: 'View Order in Admin',
+  },
+};
+
+export function renderOrderManagerUpdateEmail(data: OrderManagerUpdateEmailData): string {
+  const copy = MANAGER_STAGE_COPY[data.stage];
+
+  const metaRows: Array<{ label: string; valueHtml: string }> = [
+    {
+      label: 'Order Number',
+      valueHtml: `<strong style="font-family:${FRF_MAIL_FONTS.mono};">${escapeHtml(data.orderNumber)}</strong>${data.isExport ? ' · <span style="color:#A65A38;font-weight:700;">EXPORT</span>' : ''}`,
+    },
+    {
+      label: 'Customer',
+      valueHtml: `<strong>${escapeHtml(data.customerName)}</strong> · <span style="font-family:${FRF_MAIL_FONTS.mono};">${escapeHtml(data.customerPhone)}</span>${data.customerEmail ? `<br /><span style="font-size:12px;color:${FRF_MAIL_COLORS.mutedText};">${escapeHtml(data.customerEmail)}</span>` : ''}`,
+    },
+    {
+      label: 'Destination',
+      valueHtml: escapeHtml(data.destinationSummary),
+    },
+    {
+      label: 'Order Total',
+      valueHtml: `<strong>${formatInrFromPaise(data.grandTotalPaise)}</strong>${data.amountDuePaise && data.amountDuePaise > 0 && data.paymentStatus === 'PENDING' ? ` (Due: <strong>${formatInrFromPaise(data.amountDuePaise)}</strong>)` : ''}`,
+    },
+    {
+      label: 'Status',
+      valueHtml: `Payment: <strong>${escapeHtml(data.paymentStatus)}</strong> · Fulfillment: <strong>${escapeHtml(data.fulfillmentStatus)}</strong>`,
+    },
+    ...(data.paymentMethod || data.paymentRef
+      ? [
+          {
+            label: 'Payment Ref',
+            valueHtml: `${data.paymentMethod ? `<strong>${escapeHtml(data.paymentMethod)}</strong>` : ''}${data.paymentMethod && data.paymentRef ? ' · ' : ''}${data.paymentRef ? `<span style="font-family:${FRF_MAIL_FONTS.mono};">${escapeHtml(data.paymentRef)}</span>` : ''}`,
+          },
+        ]
+      : []),
+    ...(data.invoiceNumber
+      ? [
+          {
+            label: 'Invoice #',
+            valueHtml: `<span style="font-family:${FRF_MAIL_FONTS.mono};font-weight:600;">${escapeHtml(data.invoiceNumber)}</span>`,
+          },
+        ]
+      : []),
+    ...(data.refundAmountPaise && data.refundAmountPaise > 0
+      ? [
+          {
+            label: 'Refunded',
+            valueHtml: `<strong>${formatInrFromPaise(data.refundAmountPaise)}</strong>${data.creditNoteNumber ? ` · Credit Note <span style="font-family:${FRF_MAIL_FONTS.mono};">${escapeHtml(data.creditNoteNumber)}</span>` : ''}`,
+          },
+        ]
+      : []),
+    ...(data.courierName || data.awbCode
+      ? [
+          {
+            label: 'Shipment',
+            valueHtml: `${data.courierName ? `<strong>${escapeHtml(data.courierName)}</strong>` : ''}${data.courierName && data.awbCode ? ' · ' : ''}${data.awbCode ? `<span style="font-family:${FRF_MAIL_FONTS.mono};">${escapeHtml(data.awbCode)}</span>` : ''}`,
+          },
+        ]
+      : []),
+    ...(data.vendorSummary
+      ? [{ label: 'Village Producer(s)', valueHtml: escapeHtml(data.vendorSummary) }]
+      : []),
+  ];
+
+  const itemsTable =
+    data.items.length > 0
+      ? renderMailTable({
+          columns: [
+            { label: 'Item & Producer', align: 'left' },
+            { label: 'Qty', align: 'right', width: '48px' },
+            { label: 'Line Total', align: 'right', width: '96px' },
+          ],
+          rows: data.items.map((item) => ({
+            cells: [
+              `<strong style="color:${FRF_MAIL_COLORS.forest};">${escapeHtml(item.title)}</strong> <span style="font-size:12px;color:${FRF_MAIL_COLORS.mutedText};">(${escapeHtml(item.variant)})</span>${item.vendorName || item.batchCode ? `<br /><span style="font-size:11px;color:${FRF_MAIL_COLORS.mutedText};">${[item.vendorName, item.batchCode ? `Batch ${item.batchCode}` : ''].filter((v): v is string => Boolean(v)).map(escapeHtml).join(' · ')}</span>` : ''}`,
+              String(item.quantity),
+              `<strong>${formatInrFromPaise(item.lineTotalPaise)}</strong>`,
+            ],
+          })),
+        })
+      : '';
+
+  const alertNoteBlock = data.alertNote
+    ? renderMailPanel(
+        `<strong>Important Note:</strong> ${escapeHtml(data.alertNote)}`,
+        { tone: 'terracotta', marginPx: '14px 0 0 0' },
+      )
+    : '';
+
+  const mtoNotice = data.hasMadeToOrder
+    ? renderMailPanel(
+        `<strong>Made-to-Order Fresh Harvest:</strong> This order contains fresh made-to-order items. Record or confirm the harvest batch before dispatch.`,
+        { tone: 'terracotta', marginPx: '14px 0 0 0' },
+      )
+    : '';
+
+  const bodyHtml = [
+    renderMailHeading(copy.heading, { subtitle: copy.subtitle }),
+    renderMailPanel(renderMailKeyValueList(metaRows), { tone: copy.tone }),
+    alertNoteBlock,
+    mtoNotice,
+    itemsTable,
+    renderMailButton({
+      label: copy.cta,
+      href: data.adminOrderUrl,
+      variant: 'primary',
+    }),
+  ].join('\n');
+
+  return renderEmailLayout({
+    title: `[${copy.tag}] ${data.orderNumber} — First Rain Farms`,
+    preheader: `${copy.heading}: ${data.orderNumber} (${data.customerName} · ${formatInrFromPaise(data.grandTotalPaise)})`,
+    headerTag: copy.tag,
+    bodyHtml,
+    subcopyHtml:
+      'Sent automatically to First Rain Farms order management team based on Admin RBAC permissions & Store Settings.',
+  });
+}
+
+export interface VendorOrderAlertEmailData {
+  stage: 'PAID_READY_TO_PREPARE' | 'DELIVERED';
+  vendorBusinessName: string;
+  subOrderNumber: string;
+  orderNumber: string;
+  fulfillmentMode: string;
+  isExport: boolean;
+  items: Array<{
+    title: string;
+    variant: string;
+    quantity: number;
+    batchCode?: string | null;
+    isMadeToOrder?: boolean;
+    dispatchBy?: string | null;
+  }>;
+  vendorOrderUrl: string;
+  supportEmail?: string;
+}
+
+export function renderVendorOrderAlertEmail(data: VendorOrderAlertEmailData): string {
+  const isDelivered = data.stage === 'DELIVERED';
+  const metaRows: Array<{ label: string; valueHtml: string }> = [
+    {
+      label: 'Producer',
+      valueHtml: `<strong>${escapeHtml(data.vendorBusinessName)}</strong>`,
+    },
+    {
+      label: 'Sub-Order #',
+      valueHtml: `<strong style="font-family:${FRF_MAIL_FONTS.mono};">${escapeHtml(data.subOrderNumber)}</strong>`,
+    },
+    {
+      label: 'Fulfillment Mode',
+      valueHtml: escapeHtml(data.fulfillmentMode.replace(/_/g, ' ')) + (data.isExport ? ' (Weekly Export Hub)' : ''),
+    },
+  ];
+
+  const itemsTable =
+    data.items.length > 0
+      ? renderMailTable({
+          columns: [
+            { label: 'Your Farm Product', align: 'left' },
+            { label: 'Qty', align: 'right', width: '56px' },
+          ],
+          rows: data.items.map((item) => ({
+            cells: [
+              `<strong style="color:${FRF_MAIL_COLORS.forest};">${escapeHtml(item.title)}</strong> <span style="font-size:12px;color:${FRF_MAIL_COLORS.mutedText};">(${escapeHtml(item.variant)})</span>${item.batchCode ? `<br /><span style="font-size:11px;color:${FRF_MAIL_COLORS.mutedText};">Batch: ${escapeHtml(item.batchCode)}</span>` : item.isMadeToOrder ? `<br /><span style="font-size:11px;color:${FRF_MAIL_COLORS.terracotta};">Fresh Made-to-Order${item.dispatchBy ? ` · Dispatch by ${escapeHtml(item.dispatchBy)}` : ''}</span>` : ''}`,
+              String(item.quantity),
+            ],
+          })),
+        })
+      : '';
+
+  const bodyHtml = [
+    renderMailHeading(
+      isDelivered
+        ? `Harvest Order Delivered (${data.subOrderNumber})`
+        : `New Paid Harvest Order (${data.subOrderNumber})`,
+      {
+        subtitle: isDelivered
+          ? 'Your customer received their harvest order.'
+          : 'A customer has paid for your village products — please prepare the batch.',
+      },
+    ),
+    renderMailParagraph(
+      isDelivered
+        ? `Sub-order <strong>${escapeHtml(data.subOrderNumber)}</strong> has been delivered. ${data.isExport ? 'Export orders settle upon Hub QC confirmation.' : 'Your payout ledger credit becomes eligible 48 hours after delivery.'}`
+        : `Payment is confirmed for sub-order <strong>${escapeHtml(data.subOrderNumber)}</strong>. Please open your Vendor Portal to record any fresh harvest batch and mark the order ready for pickup or hub consolidation.`,
+    ),
+    renderMailPanel(renderMailKeyValueList(metaRows), { tone: 'forest' }),
+    itemsTable,
+    renderMailButton({
+      label: 'Open in Vendor Portal',
+      href: data.vendorOrderUrl,
+      variant: 'primary',
+    }),
+    renderMailSignoff('Warm regards,', 'First Rain Farms Partner Support'),
+  ].join('\n');
+
+  const subcopyHtml = data.supportEmail
+    ? `Questions about packing or pickup? Contact us at <a href="mailto:${escapeHtml(data.supportEmail)}" style="color:${FRF_MAIL_COLORS.terracotta};">${escapeHtml(data.supportEmail)}</a>.`
+    : 'First Rain Farms Vendor Portal notification.';
+
+  return renderEmailLayout({
+    title: `${isDelivered ? 'Order Delivered' : 'New Paid Order'} (${data.subOrderNumber}) — First Rain Farms`,
+    preheader: `${data.vendorBusinessName}: ${isDelivered ? 'Delivered' : 'New paid order'} ${data.subOrderNumber}.`,
+    headerTag: isDelivered ? 'Vendor · Delivered' : 'Vendor · New Order',
+    bodyHtml,
+    subcopyHtml,
+  });
+}
+
+export interface OrderCancelledEmailData {
+  orderNumber: string;
+  customerName: string;
+  reason: string;
+  walletReversedPaise?: number;
+  shopUrl: string;
+  supportEmail?: string;
+}
+
+export function renderOrderCancelledEmail(data: OrderCancelledEmailData): string {
+  const metaRows: Array<{ label: string; valueHtml: string }> = [
+    {
+      label: 'Order Number',
+      valueHtml: `<strong style="font-family:${FRF_MAIL_FONTS.mono};">${escapeHtml(data.orderNumber)}</strong>`,
+    },
+    {
+      label: 'Reason',
+      valueHtml: escapeHtml(data.reason),
+    },
+    ...(data.walletReversedPaise && data.walletReversedPaise > 0
+      ? [
+          {
+            label: 'Wallet Credit Restored',
+            valueHtml: `<strong>${formatInrFromPaise(data.walletReversedPaise)}</strong> (available immediately)`,
+          },
+        ]
+      : []),
+  ];
+
+  const bodyHtml = [
+    renderMailHeading(`Namaste ${data.customerName},`, {
+      subtitle: 'Your unpaid order reservation has been cancelled.',
+    }),
+    renderMailParagraph(
+      `Your order <strong>${escapeHtml(data.orderNumber)}</strong> has been cancelled and the reserved harvest stock has been released. If you already transferred payment via UPI, please reply to this email with your 12-digit UTR reference and our team will assist you right away.`,
+    ),
+    renderMailPanel(renderMailKeyValueList(metaRows), { tone: 'terracotta' }),
+    renderMailButton({
+      label: 'Return to First Rain Farms',
+      href: data.shopUrl,
+      variant: 'primary',
+    }),
+    renderMailSignoff('Warm regards,', 'The First Rain Farms Team'),
+  ].join('\n');
+
+  const subcopyHtml = data.supportEmail
+    ? `Already paid for this order? Send your UTR to <a href="mailto:${escapeHtml(data.supportEmail)}" style="color:${FRF_MAIL_COLORS.terracotta};">${escapeHtml(data.supportEmail)}</a> so we can confirm or refund immediately.`
+    : undefined;
+
+  return renderEmailLayout({
+    title: `Order Cancelled (${data.orderNumber}) — First Rain Farms`,
+    preheader: `Your First Rain Farms order ${data.orderNumber} was cancelled (${data.reason}).`,
+    headerTag: 'Order Cancelled',
     bodyHtml,
     subcopyHtml,
   });

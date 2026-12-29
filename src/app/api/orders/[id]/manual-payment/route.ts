@@ -1,10 +1,11 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { getFreshSessionWithPermissions, verifyGuestCookieValue } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
 import { getGuestCookieSecrets } from '@/lib/env';
+import { scheduleOutboxFlush } from '@/lib/notifications/outbox-dispatcher';
 import { checkSlidingLimit } from '@/lib/security/rate-limit';
 
 export const dynamic = 'force-dynamic';
@@ -94,25 +95,73 @@ export async function POST(
     );
   }
 
-  const existingAttr = (order.attributionJson ?? {}) as Record<string, unknown>;
-  const updatedAttr = {
-    ...existingAttr,
-    manual_utr_submitted: parsed.data.utr_reference.toUpperCase(),
-    manual_payment_channel: parsed.data.payment_channel,
-    manual_utr_submitted_at: new Date().toISOString(),
-  };
+  const normalizedUtr = parsed.data.utr_reference.toUpperCase();
 
-  await db
-    .update(schema.orders)
-    .set({
-      paymentMethod: parsed.data.payment_channel,
-      attributionJson: updatedAttr as typeof schema.orders.$inferInsert.attributionJson,
-    })
-    .where(eq(schema.orders.id, order.id));
+  const txOutcome = await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT id FROM public.orders WHERE id = ${order.id} FOR UPDATE`);
+    const [lockedOrder] = await tx
+      .select()
+      .from(schema.orders)
+      .where(eq(schema.orders.id, order.id))
+      .limit(1);
+
+    if (!lockedOrder || lockedOrder.fulfillmentStatus === 'CANCELLED') {
+      return { error: 'This order has been cancelled and can no longer accept payment.', status: 422 as const };
+    }
+    if (lockedOrder.paymentStatus !== 'PENDING') {
+      return { error: `Order is already in status ${lockedOrder.paymentStatus}.`, status: 422 as const };
+    }
+
+    const existingAttr = (lockedOrder.attributionJson ?? {}) as Record<string, unknown>;
+    if (existingAttr.manual_utr_submitted === normalizedUtr) {
+      return { ok: true as const, deduplicated: true, outboxEventId: null };
+    }
+
+    const updatedAttr = {
+      ...existingAttr,
+      manual_utr_submitted: normalizedUtr,
+      manual_payment_channel: parsed.data.payment_channel,
+      manual_utr_submitted_at: new Date().toISOString(),
+    };
+
+    await tx
+      .update(schema.orders)
+      .set({
+        paymentMethod: parsed.data.payment_channel,
+        attributionJson: updatedAttr as typeof schema.orders.$inferInsert.attributionJson,
+      })
+      .where(eq(schema.orders.id, lockedOrder.id));
+
+    const [ev] = await tx
+      .insert(schema.domainOutboxEvents)
+      .values({
+        eventName: 'order/manual_utr_submitted',
+        aggregateType: 'ORDER',
+        aggregateId: lockedOrder.id,
+        payloadJson: {
+          order_id: lockedOrder.id,
+          order_number: lockedOrder.orderNumber,
+          utr_reference: normalizedUtr,
+          payment_channel: parsed.data.payment_channel,
+        },
+      })
+      .returning({ id: schema.domainOutboxEvents.id });
+
+    return { ok: true as const, deduplicated: false, outboxEventId: ev?.id ?? null };
+  });
+
+  if ('error' in txOutcome) {
+    return NextResponse.json({ error: txOutcome.error }, { status: txOutcome.status });
+  }
+
+  if (txOutcome.outboxEventId) {
+    scheduleOutboxFlush([txOutcome.outboxEventId]);
+  }
 
   return NextResponse.json({
     ok: true,
-    utr_submitted: parsed.data.utr_reference.toUpperCase(),
+    utr_submitted: normalizedUtr,
     payment_channel: parsed.data.payment_channel,
+    deduplicated: txOutcome.deduplicated,
   });
 }

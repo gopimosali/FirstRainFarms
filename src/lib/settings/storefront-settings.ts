@@ -11,13 +11,17 @@ import {
   ANNOUNCEMENT_BAR_SETTINGS_KEY,
   announcementBarSettingsSchema,
   DEFAULT_ANNOUNCEMENT_BAR_SETTINGS,
+  DEFAULT_ORDER_NOTIFICATION_SETTINGS,
   DEFAULT_PAYMENT_SUPPORT_SETTINGS,
   DEFAULT_PLATFORM_COMPLIANCE_SETTINGS,
+  ORDER_NOTIFICATION_SETTINGS_KEY,
+  orderNotificationSettingsSchema,
   PAYMENT_SUPPORT_SETTINGS_KEY,
   paymentSupportSettingsSchema,
   PLATFORM_COMPLIANCE_SETTINGS_KEY,
   platformComplianceSettingsSchema,
   type AnnouncementBarSettings,
+  type OrderNotificationSettings,
   type PaymentSupportSettings,
   type PlatformComplianceSettings,
 } from './payment-links';
@@ -29,10 +33,14 @@ export {
   buildWhatsAppLink,
   canOrderAcceptManualPayment,
   DEFAULT_ANNOUNCEMENT_BAR_SETTINGS,
+  DEFAULT_ORDER_NOTIFICATION_SETTINGS,
   DEFAULT_PAYMENT_SUPPORT_SETTINGS,
   DEFAULT_PLATFORM_COMPLIANCE_SETTINGS,
   isPlaceholderUpiId,
   MAX_UPI_AMOUNT_PAISE,
+  ORDER_NOTIFICATION_SETTINGS_KEY,
+  orderNotificationSettingsSchema,
+  parseEmailListInput,
   parseRupeesToPaise,
   PAYMENT_SUPPORT_SETTINGS_KEY,
   paymentSupportSettingsSchema,
@@ -40,6 +48,7 @@ export {
   platformComplianceSettingsSchema,
   UPI_ID_REGEX,
   type AnnouncementBarSettings,
+  type OrderNotificationSettings,
   type PaymentSupportSettings,
   type PlatformComplianceSettings,
 } from './payment-links';
@@ -157,5 +166,34 @@ export async function getDomesticShippingRulesUncached(): Promise<DomesticShippi
 export const getDomesticShippingRules = unstable_cache(
   async () => getDomesticShippingRulesUncached(),
   ['storefront-domestic-shipping-rules'],
+  { tags: ['storefront-settings'], revalidate: 300 },
+);
+
+export async function getOrderNotificationSettingsUncached(): Promise<OrderNotificationSettings> {
+  if (!process.env.DATABASE_URL) {
+    return DEFAULT_ORDER_NOTIFICATION_SETTINGS;
+  }
+  try {
+    const db = getDb();
+    const [row] = await db
+      .select({ valueJson: schema.storefrontSettings.valueJson })
+      .from(schema.storefrontSettings)
+      .where(eq(schema.storefrontSettings.key, ORDER_NOTIFICATION_SETTINGS_KEY))
+      .limit(1);
+
+    if (!row?.valueJson) return DEFAULT_ORDER_NOTIFICATION_SETTINGS;
+    const parsed = orderNotificationSettingsSchema.safeParse({
+      ...DEFAULT_ORDER_NOTIFICATION_SETTINGS,
+      ...row.valueJson,
+    });
+    return parsed.success ? parsed.data : DEFAULT_ORDER_NOTIFICATION_SETTINGS;
+  } catch {
+    return DEFAULT_ORDER_NOTIFICATION_SETTINGS;
+  }
+}
+
+export const getOrderNotificationSettings = unstable_cache(
+  async () => getOrderNotificationSettingsUncached(),
+  ['storefront-order-notifications'],
   { tags: ['storefront-settings'], revalidate: 300 },
 );

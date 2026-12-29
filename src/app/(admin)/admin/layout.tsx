@@ -39,7 +39,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     pending_reviews: number;
   }>(sql`
     SELECT
-      (SELECT COALESCE(SUM(CASE WHEN payment_status = 'PENDING' OR (payment_status = 'PAID' AND fulfillment_status IN ('UNFULFILLED','BATCHED_FOR_EXPORT','PACKING','READY_TO_SHIP')) THEN 1 ELSE 0 END), 0)::int FROM public.orders) AS pending_orders,
+      (SELECT COALESCE(SUM(CASE WHEN payment_status = 'PENDING' OR (payment_status IN ('PAID','PARTIALLY_REFUNDED') AND fulfillment_status IN ('UNFULFILLED','BATCHED_FOR_EXPORT','PACKING','READY_TO_SHIP','PARTIALLY_SHIPPED')) THEN 1 ELSE 0 END), 0)::int FROM public.orders) AS pending_orders,
       (SELECT COALESCE(SUM(CASE WHEN approval_status = 'PENDING_REVIEW' THEN 1 ELSE 0 END), 0)::int FROM public.products) AS pending_approvals,
       (SELECT count(*)::int FROM public.claims WHERE status = 'REQUESTED') AS open_claims,
       (SELECT count(*)::int FROM public.product_reviews WHERE status = 'PENDING') AS pending_reviews

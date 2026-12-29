@@ -9,6 +9,7 @@ import {
 import { nextStatutoryDocumentNumber } from '@/lib/checkout/engine';
 import { getDb, schema } from '@/lib/db';
 import { getEnv } from '@/lib/env';
+import { scheduleOutboxFlush } from '@/lib/notifications/outbox-dispatcher';
 import { calculateInvoiceTaxTotals, resolveGstStateCode } from '@/lib/tax/gst';
 
 export const dynamic = 'force-dynamic';
@@ -126,17 +127,20 @@ export async function POST(request: Request) {
             razorpayPaymentId: payment.id,
           })
           .where(eq(schema.orders.id, order.id));
-        await tx.insert(schema.domainOutboxEvents).values({
-          eventName: 'order/amount_mismatch_alert',
-          aggregateType: 'ORDER',
-          aggregateId: order.id,
-          payloadJson: {
-            expected_paise: order.amountDuePaise,
-            received_paise: payment.amount,
-            razorpay_payment_id: payment.id,
-          },
-        });
-        return { ok: true };
+        const [ev] = await tx
+          .insert(schema.domainOutboxEvents)
+          .values({
+            eventName: 'order/amount_mismatch_alert',
+            aggregateType: 'ORDER',
+            aggregateId: order.id,
+            payloadJson: {
+              expected_paise: order.amountDuePaise,
+              received_paise: payment.amount,
+              razorpay_payment_id: payment.id,
+            },
+          })
+          .returning({ id: schema.domainOutboxEvents.id });
+        return { ok: true, outboxEventId: ev?.id ?? null };
       }
 
       const items = await tx
@@ -208,21 +212,24 @@ export async function POST(request: Request) {
               paymentMethod: payment.method ?? null,
             })
             .where(eq(schema.orders.id, order.id));
-          await tx.insert(schema.domainOutboxEvents).values({
-            eventName: 'order/late_payment_refund_required',
-            aggregateType: 'ORDER',
-            aggregateId: order.id,
-            payloadJson: {
-              order_id: order.id,
-              razorpay_payment_id: payment.id,
-              reason: !stockAvailable
-                ? 'INSUFFICIENT_STOCK'
-                : !mtoCapacityAvailable
-                  ? 'MTO_CAPACITY_UNAVAILABLE'
-                  : 'INSUFFICIENT_WALLET_BALANCE',
-            },
-          });
-          return { ok: true };
+          const [ev] = await tx
+            .insert(schema.domainOutboxEvents)
+            .values({
+              eventName: 'order/late_payment_refund_required',
+              aggregateType: 'ORDER',
+              aggregateId: order.id,
+              payloadJson: {
+                order_id: order.id,
+                razorpay_payment_id: payment.id,
+                reason: !stockAvailable
+                  ? 'INSUFFICIENT_STOCK'
+                  : !mtoCapacityAvailable
+                    ? 'MTO_CAPACITY_UNAVAILABLE'
+                    : 'INSUFFICIENT_WALLET_BALANCE',
+              },
+            })
+            .returning({ id: schema.domainOutboxEvents.id });
+          return { ok: true, outboxEventId: ev?.id ?? null };
         }
 
         // PHASE C: Both all-or-nothing stock AND wallet funding verified — apply every deduction atomically
@@ -362,19 +369,22 @@ export async function POST(request: Request) {
         });
       }
 
-      await tx.insert(schema.domainOutboxEvents).values({
-        eventName: 'order/paid',
-        aggregateType: 'ORDER',
-        aggregateId: order.id,
-        payloadJson: {
-          order_id: order.id,
-          order_number: order.orderNumber,
-          document_number: documentNumber,
-          is_export: order.isExport,
-        },
-      });
+      const [ev] = await tx
+        .insert(schema.domainOutboxEvents)
+        .values({
+          eventName: 'order/paid',
+          aggregateType: 'ORDER',
+          aggregateId: order.id,
+          payloadJson: {
+            order_id: order.id,
+            order_number: order.orderNumber,
+            document_number: documentNumber,
+            is_export: order.isExport,
+          },
+        })
+        .returning({ id: schema.domainOutboxEvents.id });
 
-      return { ok: true };
+      return { ok: true, outboxEventId: ev?.id ?? null };
     }
 
     // 2. payment.dispute.created / won / lost -> freeze or release vendor payout holds
@@ -473,6 +483,24 @@ export async function POST(request: Request) {
             .set({ hasActiveDispute: false })
             .where(eq(schema.orders.id, order.id));
         }
+
+        const [ev] = await tx
+          .insert(schema.domainOutboxEvents)
+          .values({
+            eventName: 'order/payment_dispute_alert',
+            aggregateType: 'ORDER',
+            aggregateId: order.id,
+            payloadJson: {
+              order_id: order.id,
+              order_number: order.orderNumber,
+              event_type: eventType,
+              dispute_id: dispute.id ?? null,
+              razorpay_payment_id: dispute.payment_id,
+              amount_paise: dispute.amount ?? order.grandTotalPaise,
+            },
+          })
+          .returning({ id: schema.domainOutboxEvents.id });
+        return { ok: true, outboxEventId: ev?.id ?? null };
       }
       return { ok: true };
     }
@@ -524,16 +552,20 @@ export async function POST(request: Request) {
                 .where(eq(schema.orders.id, order.id));
             }
 
-            await tx.insert(schema.domainOutboxEvents).values({
-              eventName: 'order/refund_failed_alert',
-              aggregateType: 'ORDER',
-              aggregateId: row.orderId,
-              payloadJson: {
-                refund_id: row.id,
-                razorpay_refund_id: refund.id,
-                razorpay_amount_paise: row.razorpayAmountPaise,
-              },
-            });
+            const [ev] = await tx
+              .insert(schema.domainOutboxEvents)
+              .values({
+                eventName: 'order/refund_failed_alert',
+                aggregateType: 'ORDER',
+                aggregateId: row.orderId,
+                payloadJson: {
+                  refund_id: row.id,
+                  razorpay_refund_id: refund.id,
+                  razorpay_amount_paise: row.razorpayAmountPaise,
+                },
+              })
+              .returning({ id: schema.domainOutboxEvents.id });
+            return { ok: true, outboxEventId: ev?.id ?? null };
           }
         }
       }
@@ -542,6 +574,10 @@ export async function POST(request: Request) {
 
     return { ok: true };
   });
+
+  if ('outboxEventId' in outcome && outcome.outboxEventId) {
+    scheduleOutboxFlush([outcome.outboxEventId]);
+  }
 
   return NextResponse.json({ ok: true, ...outcome });
 }
