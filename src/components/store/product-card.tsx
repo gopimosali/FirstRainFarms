@@ -113,7 +113,7 @@ export function ProductCard({
             {activeBatch && (
               <Link
                 href={`/batch/${activeBatch.batchCode}`}
-                className="inline-flex items-center gap-1 font-mono text-[10px] font-semibold text-frf-sage hover:text-frf-terracotta"
+                className="-my-1.5 inline-flex min-h-9 items-center gap-1 py-1 font-mono text-[10px] font-semibold text-frf-sage hover:text-frf-terracotta"
               >
                 <QrCode className="h-3 w-3" />
                 {activeBatch.batchCode}
@@ -138,7 +138,7 @@ export function ProductCard({
                     key={v.id}
                     type="button"
                     onClick={() => setSelectedVariantId(v.id)}
-                    className={`min-h-7 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
+                    className={`min-h-10 min-w-11 rounded-lg border px-3 text-[11px] font-semibold transition-colors ${
                       active
                         ? 'border-frf-forest bg-frf-forest text-white'
                         : 'border-frf-forest/15 bg-frf-ivory/70 text-frf-forest hover:border-frf-terracotta'
@@ -296,12 +296,12 @@ export function ProductCard({
 
         {activeBatch && (
           <div className="mt-2.5 flex items-center gap-1.5 text-[11px] text-frf-sage">
-            <span className="h-1.5 w-1.5 rounded-full bg-frf-sage" />
+            <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-frf-sage" />
             <span className="font-medium">Fresh Batch</span>
             <span className="text-frf-forest/30">·</span>
             <Link
               href={`/batch/${activeBatch.batchCode}`}
-              className="inline-flex items-center gap-0.5 font-mono text-[10px] font-semibold text-frf-forest/70 hover:text-frf-terracotta"
+              className="-my-1.5 inline-flex min-h-9 items-center gap-1 py-1 font-mono text-[10px] font-semibold text-frf-forest/70 hover:text-frf-terracotta"
             >
               <QrCode className="h-3 w-3" />
               {activeBatch.batchCode}
@@ -318,7 +318,7 @@ export function ProductCard({
                   key={v.id}
                   type="button"
                   onClick={() => setSelectedVariantId(v.id)}
-                  className={`min-h-8 rounded-lg border px-2.5 text-[11px] font-semibold transition-colors ${
+                  className={`min-h-10 min-w-11 rounded-lg border px-3 text-[11px] font-semibold transition-colors ${
                     active
                       ? 'border-frf-forest bg-frf-forest text-white'
                       : 'border-frf-forest/15 bg-frf-ivory/70 text-frf-forest hover:border-frf-terracotta'

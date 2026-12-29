@@ -337,14 +337,14 @@ export function PdpInteractive({ product }: { product: StorefrontProduct }) {
       {/* Active Harvest Batch Traceability Card */}
       {activeBatch && (
         <div className="rounded-2xl border border-frf-sage/35 bg-frf-cream-dark/50 p-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-frf-forest">
-              <QrCode className="h-4 w-4 text-frf-terracotta" />
+              <QrCode className="h-4 w-4 shrink-0 text-frf-terracotta" />
               Active FEFO Harvest Batch
             </span>
             <Link
               href={`/batch/${activeBatch.batchCode}`}
-              className="text-xs font-semibold text-frf-terracotta underline hover:text-frf-forest"
+              className="inline-flex min-h-9 shrink-0 items-center whitespace-nowrap text-xs font-semibold text-frf-terracotta underline hover:text-frf-forest"
             >
               Inspect QR Batch →
             </Link>

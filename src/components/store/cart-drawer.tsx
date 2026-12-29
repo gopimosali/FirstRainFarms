@@ -177,20 +177,20 @@ export function CartDrawer() {
                             disabled={is_syncing}
                             aria-label={`Remove ${item.title}`}
                             onClick={() => void setItemQtyOnServer(item.variant_id, 0)}
-                            className="p-1 text-frf-forest/40 hover:text-frf-terracotta"
+                            className="-mr-2 -mt-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-frf-forest/45 transition-colors hover:bg-frf-forest/5 hover:text-frf-terracotta"
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
+                            <Trash2 className="h-4 w-4" />
                           </button>
                         </div>
 
-                        <div className="mt-2 flex items-center justify-between">
+                        <div className="mt-2 flex items-center justify-between gap-2">
                           <div className="inline-flex items-center rounded-full border border-frf-forest/20 bg-white">
                             <button
                               type="button"
                               disabled={is_syncing}
                               aria-label="Decrease quantity"
                               onClick={() => void setItemQtyOnServer(item.variant_id, item.quantity - 1)}
-                              className="inline-flex h-8 w-8 items-center justify-center text-frf-forest hover:text-frf-terracotta"
+                              className="inline-flex h-11 w-11 items-center justify-center text-frf-forest hover:text-frf-terracotta"
                             >
                               <Minus className="h-3.5 w-3.5" />
                             </button>
@@ -202,7 +202,7 @@ export function CartDrawer() {
                               disabled={is_syncing || atStockCap}
                               aria-label="Increase quantity"
                               onClick={() => void setItemQtyOnServer(item.variant_id, item.quantity + 1)}
-                              className="inline-flex h-8 w-8 items-center justify-center text-frf-forest hover:text-frf-terracotta disabled:opacity-35"
+                              className="inline-flex h-11 w-11 items-center justify-center text-frf-forest hover:text-frf-terracotta disabled:opacity-35"
                             >
                               <Plus className="h-3.5 w-3.5" />
                             </button>
@@ -242,7 +242,7 @@ export function CartDrawer() {
                     onClick={() =>
                       void addItemToServer({ variant_id: primaryUpsell.variant_id, quantity: 1 })
                     }
-                    className="rounded-full bg-frf-terracotta px-3.5 py-1.5 text-xs font-semibold text-frf-cream hover:bg-frf-forest disabled:opacity-50"
+                    className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-frf-terracotta px-4 text-xs font-semibold text-frf-cream hover:bg-frf-forest disabled:opacity-50"
                   >
                     + Add
                   </button>

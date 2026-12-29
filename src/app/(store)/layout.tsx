@@ -194,7 +194,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
                 </p>
                 <Link
                   href="/brand#qr-codes"
-                  className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-frf-terracotta hover:underline"
+                  className="-my-1 mt-0.5 inline-flex min-h-10 items-center gap-1 text-xs font-semibold text-frf-terracotta hover:underline"
                 >
                   Print QR Kit
                   <ArrowRight className="h-3 w-3" />

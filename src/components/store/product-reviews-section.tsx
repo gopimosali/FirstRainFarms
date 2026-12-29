@@ -475,7 +475,7 @@ export function ProductReviewsSection({
               </p>
             </div>
 
-            <div className="min-w-0 flex-1 space-y-2 border-l border-frf-forest/10 pl-4">
+            <div className="min-w-0 flex-1 space-y-1 border-l border-frf-forest/10 pl-4">
               {summary.histogram.map((bucket) => {
                 const isSelected = starFilter === bucket.star;
                 return (
@@ -487,7 +487,7 @@ export function ProductReviewsSection({
                       setStarFilter(isSelected ? null : bucket.star);
                       setPage(1);
                     }}
-                    className={`group flex min-h-7 w-full items-center gap-2 rounded-lg px-1.5 text-left text-xs transition-colors ${
+                    className={`group flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-left text-xs transition-colors ${
                       isSelected
                         ? 'bg-frf-cream font-bold text-frf-forest ring-1 ring-frf-terracotta/40'
                         : 'hover:bg-frf-cream/60'

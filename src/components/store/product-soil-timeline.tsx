@@ -320,14 +320,14 @@ export function ProductSoilTimeline({ product }: { product: StorefrontProduct })
           {primaryBatchCode && (
             <Link
               href={`/batch/${encodeURIComponent(primaryBatchCode)}`}
-              className="rounded-full border border-frf-forest/20 bg-white px-3.5 py-1.5 font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
+              className="inline-flex min-h-10 items-center rounded-full border border-frf-forest/20 bg-white px-4 font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
             >
               Inspect Batch {primaryBatchCode}
             </Link>
           )}
           <Link
             href="/our-villages"
-            className="font-semibold text-frf-terracotta underline-offset-4 hover:underline"
+            className="inline-flex min-h-10 items-center font-semibold text-frf-terracotta underline-offset-4 hover:underline"
           >
             Our Village Story →
           </Link>

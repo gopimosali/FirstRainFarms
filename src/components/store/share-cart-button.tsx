@@ -160,9 +160,9 @@ export function ShareCartButton({
             type="button"
             aria-label="Close share link popover"
             onClick={() => setShareState(null)}
-            className="inline-flex h-6 w-6 items-center justify-center rounded-full text-frf-forest/55 hover:bg-frf-cream hover:text-frf-forest"
+            className="-mr-1.5 -mt-1.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-frf-forest/55 hover:bg-frf-cream hover:text-frf-forest"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4" />
           </button>
         )}
       </div>
@@ -171,7 +171,7 @@ export function ShareCartButton({
         <button
           type="button"
           onClick={() => void handleCopyAgain()}
-          className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-frf-cream px-3 text-[11px] font-semibold text-frf-forest hover:bg-frf-cream-dark"
+          className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-frf-cream px-3 text-[11px] font-semibold text-frf-forest hover:bg-frf-cream-dark"
         >
           {copied ? (
             <>
@@ -190,7 +190,7 @@ export function ShareCartButton({
             href={whatsappHref}
             target="_blank"
             rel="noreferrer noopener"
-            className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-frf-forest px-3 text-[11px] font-semibold text-frf-cream hover:bg-frf-terracotta"
+            className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-full bg-frf-forest px-3 text-[11px] font-semibold text-frf-cream hover:bg-frf-terracotta"
           >
             <MessageCircle className="h-3.5 w-3.5" />
             <span>WhatsApp</span>

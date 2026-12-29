@@ -147,7 +147,7 @@ export function BrandQrKit({ items }: { items: BrandQrItem[] }) {
           <button
             type="button"
             onClick={() => setSurface('cream')}
-            className={`rounded-lg px-3 py-1.5 transition-colors ${
+            className={`inline-flex min-h-10 items-center rounded-lg px-3.5 transition-colors ${
               surface === 'cream'
                 ? 'bg-frf-forest text-frf-cream shadow-2xs'
                 : 'text-frf-forest/75 hover:text-frf-forest'
@@ -158,7 +158,7 @@ export function BrandQrKit({ items }: { items: BrandQrItem[] }) {
           <button
             type="button"
             onClick={() => setSurface('white')}
-            className={`rounded-lg px-3 py-1.5 transition-colors ${
+            className={`inline-flex min-h-10 items-center rounded-lg px-3.5 transition-colors ${
               surface === 'white'
                 ? 'bg-frf-forest text-frf-cream shadow-2xs'
                 : 'text-frf-forest/75 hover:text-frf-forest'
@@ -238,13 +238,13 @@ export function BrandQrKit({ items }: { items: BrandQrItem[] }) {
                       value={item.url}
                       label="Copy URL"
                       copiedLabel="URL Copied"
-                      className="min-h-8 px-2.5 py-1 text-[11px]"
+                      className="min-h-10 px-3 text-[11px]"
                     />
                     <a
                       href={item.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-frf-forest/70 hover:text-frf-terracotta"
+                      className="inline-flex min-h-10 items-center gap-1 px-2 text-[11px] font-semibold text-frf-forest/70 hover:text-frf-terracotta"
                     >
                       Test Link
                       <ExternalLink className="h-3 w-3" />

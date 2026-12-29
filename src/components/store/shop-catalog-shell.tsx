@@ -391,7 +391,7 @@ export function ShopCatalogShell({
       <div className="no-scrollbar -mx-4 mt-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
         <Link
           href="/shop"
-          className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+          className={`inline-flex min-h-10 shrink-0 items-center rounded-full border px-4 text-xs font-semibold transition-colors ${
             activeTopLevelSlug === 'all'
               ? 'border-frf-forest bg-frf-forest text-white shadow-2xs'
               : 'border-frf-forest/15 bg-white text-frf-forest/85 hover:border-frf-terracotta hover:text-frf-terracotta'
@@ -407,7 +407,7 @@ export function ShopCatalogShell({
             <Link
               key={c.slug}
               href={`/collections/${c.slug}`}
-              className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+              className={`inline-flex min-h-10 shrink-0 items-center rounded-full border px-4 text-xs font-semibold transition-colors ${
                 active
                   ? 'border-frf-forest bg-frf-forest text-white shadow-2xs'
                   : 'border-frf-forest/15 bg-white text-frf-forest/85 hover:border-frf-terracotta hover:text-frf-terracotta'
@@ -419,7 +419,7 @@ export function ShopCatalogShell({
         })}
         <Link
           href="/gifting"
-          className="shrink-0 rounded-full border border-frf-forest/15 bg-white px-3.5 py-1.5 text-xs font-semibold text-frf-forest/85 transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
+          className="inline-flex min-h-10 shrink-0 items-center rounded-full border border-frf-forest/15 bg-white px-4 text-xs font-semibold text-frf-forest/85 transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
         >
           Combos &amp; Gifting
         </Link>
@@ -433,7 +433,7 @@ export function ShopCatalogShell({
         >
           <Link
             href={`/collections/${activeParentCategory.slug}`}
-            className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
+            className={`inline-flex min-h-9 shrink-0 items-center rounded-full border px-3.5 text-[11px] font-semibold transition-colors ${
               activeCategorySlug === activeParentCategory.slug
                 ? 'border-frf-terracotta bg-frf-terracotta text-white'
                 : 'border-frf-forest/12 bg-frf-cream/65 text-frf-forest/80 hover:border-frf-terracotta hover:text-frf-terracotta'
@@ -448,7 +448,7 @@ export function ShopCatalogShell({
               <Link
                 key={sub.slug}
                 href={`/collections/${sub.slug}`}
-                className={`shrink-0 rounded-full border px-3 py-1 text-[11px] font-semibold transition-colors ${
+                className={`inline-flex min-h-9 shrink-0 items-center rounded-full border px-3.5 text-[11px] font-semibold transition-colors ${
                   active
                     ? 'border-frf-terracotta bg-frf-terracotta text-white'
                     : 'border-frf-forest/12 bg-frf-cream/65 text-frf-forest/80 hover:border-frf-terracotta hover:text-frf-terracotta'

@@ -718,7 +718,7 @@ export default function CheckoutPage() {
                   destination_country_code,
                 )
               }
-              placeholder="Email for GST invoice & tracking (optional)"
+              placeholder="Email for invoice & tracking (optional)"
               className="h-11 w-full rounded-xl border border-frf-forest/20 bg-white px-3.5 text-sm text-frf-forest focus:border-frf-terracotta focus:outline-none"
             />
 

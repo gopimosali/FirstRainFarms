@@ -170,7 +170,7 @@ export function FarmProcessGuide({ liveBatches }: { liveBatches: LiveBatchRow[] 
                 <Link
                   key={b.batchCode}
                   href={`/batch/${b.batchCode}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-frf-forest/15 bg-white px-2.5 py-1 text-[11px] font-medium text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-frf-forest/15 bg-white px-3 text-[11px] font-medium text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
                 >
                   <span className="font-mono font-bold text-frf-terracotta">{b.batchCode}</span>
                   <span className="hidden text-frf-forest/65 sm:inline">
@@ -316,12 +316,12 @@ export function FarmProcessGuide({ liveBatches }: { liveBatches: LiveBatchRow[] 
               {BUYER_FAQS.map((item, idx) => {
                 const isOpen = openFaq === idx;
                 return (
-                  <div key={item.q} className="py-3.5 first:pt-0 last:pb-0">
+                  <div key={item.q}>
                     <button
                       type="button"
                       aria-expanded={isOpen}
                       onClick={() => setOpenFaq(isOpen ? -1 : idx)}
-                      className="flex w-full items-center justify-between gap-4 text-left text-sm font-bold text-frf-forest hover:text-frf-terracotta"
+                      className="flex min-h-11 w-full items-center justify-between gap-4 py-3.5 text-left text-sm font-bold text-frf-forest hover:text-frf-terracotta"
                     >
                       <span>{item.q}</span>
                       <ChevronDown
@@ -331,7 +331,7 @@ export function FarmProcessGuide({ liveBatches }: { liveBatches: LiveBatchRow[] 
                       />
                     </button>
                     {isOpen && (
-                      <p className="mt-2 pr-6 text-xs leading-relaxed text-frf-forest/75">
+                      <p className="pb-3.5 pr-6 text-xs leading-relaxed text-frf-forest/75">
                         {item.a}
                       </p>
                     )}

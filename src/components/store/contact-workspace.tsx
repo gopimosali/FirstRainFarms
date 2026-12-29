@@ -570,7 +570,7 @@ export function ContactWorkspace({ whatsappNumber, supportEmail }: ContactWorksp
               type="button"
               onClick={() => handleCopy(supportEmail, 'email')}
               aria-label="Copy support email"
-              className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-frf-ivory px-2.5 py-1 text-[11px] font-semibold text-frf-forest transition hover:border-frf-terracotta"
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-stone-200 bg-frf-ivory px-3.5 text-xs font-semibold text-frf-forest transition hover:border-frf-terracotta"
             >
               {copiedField === 'email' ? (
                 <>
