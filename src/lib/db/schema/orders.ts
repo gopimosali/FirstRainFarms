@@ -35,6 +35,8 @@ export interface AttributionJson {
   utm_campaign?: string;
   utm_content?: string;
   creator_code?: string;
+  guest_account_requested?: boolean;
+  guest_address_label?: string;
 }
 
 export const carts = pgTable(

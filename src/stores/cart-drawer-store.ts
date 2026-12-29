@@ -45,7 +45,7 @@ interface CartDrawerState {
   setUpsells: (upsells: CartUpsellItem[]) => void;
   setSyncing: (syncing: boolean) => void;
   setGiftMode: (isGift: boolean, message?: string) => void;
-  hydrateFromServer: () => Promise<void>;
+  hydrateFromServer: (options?: { force?: boolean }) => Promise<void>;
   addItemToServer: (input: { variant_id?: string; sku?: string; quantity?: number }) => Promise<void>;
   setItemQtyOnServer: (variantId: string, quantity: number) => Promise<void>;
   clearCartOnServer: () => Promise<void>;
@@ -76,11 +76,11 @@ export const useCartDrawerStore = create<CartDrawerState>((set, get) => ({
       gift_message_draft: gift_message_draft ?? state.gift_message_draft,
     })),
 
-  hydrateFromServer: async () => {
-    if (get().is_syncing) return;
+  hydrateFromServer: async (options) => {
+    if (get().is_syncing && !options?.force) return;
     set({ is_syncing: true });
     try {
-      const res = await fetch('/api/cart', { credentials: 'include' });
+      const res = await fetch('/api/cart', { credentials: 'include', cache: 'no-store' });
       if (res.ok) {
         const data = (await res.json()) as {
           items?: CartDrawerItem[];

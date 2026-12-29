@@ -2,8 +2,21 @@
 
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, Gift, Globe, Lock, ShieldCheck } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowRight,
+  Check,
+  Gift,
+  Globe,
+  Lock,
+  MapPin,
+  Plus,
+  ShieldCheck,
+  UserCheck,
+} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ShareCartButton } from '@/components/store/share-cart-button';
+import type { SavedAddressDto } from '@/lib/account/addresses';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
 import { useCheckoutStore } from '@/stores/checkout-store';
@@ -15,14 +28,48 @@ declare global {
   }
 }
 
+interface AccountAddressesPayload {
+  ok: boolean;
+  profile: {
+    name: string;
+    email: string | null;
+    phone_e164: string | null;
+  };
+  addresses: SavedAddressDto[];
+  last_order_shipping: {
+    recipient_name: string;
+    phone_e164: string;
+    destination_country_code: string;
+    line1: string;
+    line2: string | null;
+    city: string;
+    state: string;
+    pincode: string;
+  } | null;
+}
+
 export default function CheckoutPage() {
   const router = useRouter();
-  const { items, has_hydrated, hydrateFromServer, gift_mode_draft, gift_message_draft, clearCartOnServer } =
+  const { items, hydrateFromServer, gift_mode_draft, gift_message_draft, clearCartOnServer } =
     useCartDrawerStore();
   const { destination_country_code, delivery_pincode, setDeliveryLocation } =
     useDeliveryContextStore();
   const { idempotency_key, resetCheckout } = useCheckoutStore();
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Account auto-populate & saved address state
+  const [authLoaded, setAuthLoaded] = useState(false);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddressDto[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
+  const [saveAddressChecked, setSaveAddressChecked] = useState(false);
+  // Guest checkout: shown after checking mobile/email when no existing account is found (checked by default)
+  const [createAccountChecked, setCreateAccountChecked] = useState(true);
+  const [accountCheckStatus, setAccountCheckStatus] = useState<'idle' | 'exists' | 'not_found'>('idle');
+  const lastCheckedContactRef = useRef<string | null>(null);
+  const accountCheckSeqRef = useRef(0);
+  const accountCheckAbortRef = useRef<AbortController | null>(null);
+  const contactSectionRef = useRef<HTMLDivElement | null>(null);
 
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
@@ -45,6 +92,9 @@ export default function CheckoutPage() {
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const lastAutoFilledPinRef = useRef<string | null>(null);
+  const hasHydratedAccountRef = useRef(false);
+  const userTouchedFormRef = useRef(false);
+  const initialCountryRef = useRef(destination_country_code);
 
   const isExport = destination_country_code !== 'IN';
   const pincode = pincodeDraft ?? (!isExport ? (delivery_pincode ?? '') : '');
@@ -58,9 +108,127 @@ export default function CheckoutPage() {
     [items],
   );
 
+  const applySavedAddressToForm = useCallback(
+    (addr: SavedAddressDto) => {
+      setSelectedAddressId(addr.id);
+      setCustomerName(addr.recipient_name);
+      setCustomerPhone(addr.phone_e164);
+      setLine1(addr.line1);
+      setLine2(
+        [addr.line2, addr.landmark]
+          .map((v) => v?.trim())
+          .filter(Boolean)
+          .join(', '),
+      );
+      setCity(addr.city);
+      setStateName(addr.state);
+      setPincodeDraft(addr.pincode);
+      setSaveAddressChecked(false);
+
+      // Prevent the shipping quote auto-fill from clobbering the user's saved city/state
+      if (/^\d{6}$/.test(addr.pincode.trim())) {
+        lastAutoFilledPinRef.current = addr.pincode.trim();
+        if (destination_country_code === 'IN') {
+          setDeliveryLocation({
+            destination_country_code: 'IN',
+            delivery_pincode: addr.pincode.trim(),
+          });
+        }
+      }
+    },
+    [destination_country_code, setDeliveryLocation],
+  );
+
+  // Always refresh live cart from server on mount so post-login redirects trigger guest->user cart merge
   useEffect(() => {
-    if (!has_hydrated) void hydrateFromServer();
-  }, [has_hydrated, hydrateFromServer]);
+    void hydrateFromServer({ force: true });
+  }, [hydrateFromServer]);
+
+  // Auto-populate customer profile details & saved addresses for logged-in users
+  useEffect(() => {
+    if (hasHydratedAccountRef.current) return;
+
+    const ctrl = new AbortController();
+    const initialCountry = initialCountryRef.current;
+
+    fetch('/api/account/addresses', {
+      credentials: 'include',
+      cache: 'no-store',
+      signal: ctrl.signal,
+    })
+      .then(async (res) => {
+        if (!res.ok) return null;
+        return (await res.json()) as AccountAddressesPayload;
+      })
+      .then((data) => {
+        if (ctrl.signal.aborted) return;
+        hasHydratedAccountRef.current = true;
+        setAuthLoaded(true);
+        if (!data?.ok) {
+          setIsAuthenticated(false);
+          return;
+        }
+        setIsAuthenticated(true);
+        setSavedAddresses(data.addresses);
+
+        // Never overwrite fields if the shopper already started typing
+        if (userTouchedFormRef.current) return;
+
+        if (data.profile.email) {
+          setCustomerEmail((prev) => prev || data.profile.email || '');
+        }
+
+        const preferredSaved =
+          initialCountry === 'IN'
+            ? (data.addresses.find((a) => /^\d{6}$/.test(a.pincode.trim())) ?? null)
+            : (data.addresses.find(
+                (a) => !a.phone_e164.startsWith('+91') || !/^\d{6}$/.test(a.pincode.trim()),
+              ) ?? null);
+
+        if (preferredSaved) {
+          applySavedAddressToForm(preferredSaved);
+          return;
+        }
+
+        // Fallback to profile contact fields + last order shipping (if same country)
+        if (data.profile.name) {
+          setCustomerName((prev) => prev || data.profile.name);
+        }
+        if (data.profile.phone_e164) {
+          setCustomerPhone((prev) => prev || data.profile.phone_e164 || '');
+        }
+
+        const last = data.last_order_shipping;
+        if (last && last.destination_country_code === initialCountry) {
+          if (last.recipient_name) setCustomerName((prev) => prev || last.recipient_name);
+          if (last.phone_e164) setCustomerPhone((prev) => prev || last.phone_e164);
+          setLine1((prev) => prev || last.line1);
+          setLine2((prev) => prev || last.line2 || '');
+          if (last.city) setCity((prev) => prev || last.city);
+          if (last.state) setStateName((prev) => (prev === 'Telangana' || !prev ? last.state : prev));
+          if (last.pincode) {
+            setPincodeDraft((prev) => prev ?? last.pincode);
+            if (/^\d{6}$/.test(last.pincode.trim())) {
+              lastAutoFilledPinRef.current = last.pincode.trim();
+            }
+          }
+        }
+
+        // First-time address saver: default checkbox ON so logged-in users save effortlessly
+        if (data.addresses.length === 0) {
+          setSaveAddressChecked(true);
+        }
+      })
+      .catch(() => {
+        if (ctrl.signal.aborted) return;
+        hasHydratedAccountRef.current = true;
+        setAuthLoaded(true);
+      });
+
+    return () => {
+      ctrl.abort();
+    };
+  }, [applySavedAddressToForm]);
 
   useEffect(() => {
     if (items.length === 0 || domesticPinIncomplete) return;
@@ -125,6 +293,145 @@ export default function CheckoutPage() {
     subtotalPaise,
   ]);
 
+  const selectedAddress = useMemo(
+    () => savedAddresses.find((a) => a.id === selectedAddressId) ?? null,
+    [savedAddresses, selectedAddressId],
+  );
+
+  const isEditingSelectedAddress = useMemo(() => {
+    if (!selectedAddress) return false;
+    const savedLine2 = [selectedAddress.line2, selectedAddress.landmark]
+      .map((v) => v?.trim())
+      .filter(Boolean)
+      .join(', ');
+    return (
+      customerName.trim() !== selectedAddress.recipient_name.trim() ||
+      customerPhone.trim() !== selectedAddress.phone_e164.trim() ||
+      line1.trim() !== selectedAddress.line1.trim() ||
+      line2.trim() !== savedLine2 ||
+      city.trim() !== selectedAddress.city.trim() ||
+      stateName.trim() !== selectedAddress.state.trim() ||
+      pincode.trim() !== selectedAddress.pincode.trim()
+    );
+  }, [selectedAddress, customerName, customerPhone, line1, line2, city, stateName, pincode]);
+
+  async function persistCurrentAddress(): Promise<SavedAddressDto | null> {
+    if (!isAuthenticated) return null;
+    if (
+      customerName.trim().length < 2 ||
+      customerPhone.trim().length < 8 ||
+      line1.trim().length < 3 ||
+      city.trim().length < 2 ||
+      stateName.trim().length < 2 ||
+      pincode.trim().length < 3
+    ) {
+      return null;
+    }
+
+    try {
+      const res = await fetch('/api/account/addresses', {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          label: selectedAddress?.label ?? 'Home',
+          recipient_name: customerName.trim(),
+          phone: customerPhone.trim(),
+          line1: line1.trim(),
+          line2: line2.trim() || null,
+          city: city.trim(),
+          state: stateName.trim(),
+          pincode: pincode.trim(),
+          is_default: savedAddresses.length === 0,
+          upsert_matching: true,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        address?: SavedAddressDto;
+      };
+      if (!res.ok || !data.ok || !data.address) return null;
+      const saved = data.address;
+      setSavedAddresses((prev) => [saved, ...prev.filter((a) => a.id !== saved.id)]);
+      setSelectedAddressId(saved.id);
+      return saved;
+    } catch {
+      return null;
+    }
+  }
+
+  function handleUseDifferentAddress() {
+    userTouchedFormRef.current = true;
+    setSelectedAddressId(null);
+    setLine1('');
+    setLine2('');
+    setCity('');
+    setStateName(isExport ? '' : 'Telangana');
+    setPincodeDraft('');
+    lastAutoFilledPinRef.current = null;
+    setSaveAddressChecked(false);
+  }
+
+  const checkGuestContactExists = useCallback(
+    async (nextPhone: string, nextEmail: string, countryCode: string) => {
+      if (!authLoaded || isAuthenticated) return;
+      const cleanPhone = nextPhone.trim();
+      const cleanEmail = nextEmail.trim().toLowerCase();
+      const digits = cleanPhone.replace(/[^\d]/g, '');
+      const hasCheckablePhone =
+        countryCode === 'IN'
+          ? (digits.length === 10 && /^[6-9]/.test(digits)) ||
+            (digits.length === 12 && digits.startsWith('91') && /^[6-9]/.test(digits.slice(2)))
+          : digits.length >= 8 && digits.length <= 15;
+      const hasCheckableEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail);
+      if (!hasCheckablePhone && !hasCheckableEmail) {
+        accountCheckAbortRef.current?.abort();
+        setAccountCheckStatus('idle');
+        lastCheckedContactRef.current = null;
+        return;
+      }
+
+      const key = `${countryCode}|${hasCheckablePhone ? cleanPhone : ''}|${hasCheckableEmail ? cleanEmail : ''}`;
+      if (lastCheckedContactRef.current === key) return;
+      lastCheckedContactRef.current = key;
+
+      accountCheckAbortRef.current?.abort();
+      const ctrl = new AbortController();
+      accountCheckAbortRef.current = ctrl;
+      const seq = ++accountCheckSeqRef.current;
+
+      try {
+        const res = await fetch('/api/checkout/check-account', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            phone: hasCheckablePhone ? cleanPhone : null,
+            email: hasCheckableEmail ? cleanEmail : null,
+            destination_country_code: countryCode,
+          }),
+          signal: ctrl.signal,
+        });
+        if (!res.ok || ctrl.signal.aborted || seq !== accountCheckSeqRef.current) return;
+        const data = (await res.json().catch(() => ({}))) as { requires_login?: boolean };
+        if (ctrl.signal.aborted || seq !== accountCheckSeqRef.current) return;
+        setAccountCheckStatus(data.requires_login ? 'exists' : 'not_found');
+      } catch {
+        // Non-blocking: create-order still enforces the hard server gate
+      }
+    },
+    [authLoaded, isAuthenticated],
+  );
+
+  // Debounced live contact check so guests see existing-account or create-account promptly without needing blur
+  useEffect(() => {
+    if (!authLoaded || isAuthenticated) return;
+    const timer = setTimeout(() => {
+      void checkGuestContactExists(customerPhone, customerEmail, destination_country_code);
+    }, 450);
+    return () => clearTimeout(timer);
+  }, [authLoaded, isAuthenticated, customerPhone, customerEmail, destination_country_code, checkGuestContactExists]);
+
   async function loadRazorpayScript(): Promise<boolean> {
     if (window.Razorpay) return true;
     return new Promise((resolve) => {
@@ -165,6 +472,8 @@ export default function CheckoutPage() {
           coupon_code: couponCode.trim() || null,
           is_gift: gift_mode_draft,
           gift_message: gift_mode_draft ? gift_message_draft : null,
+          create_account:
+            !isAuthenticated && accountCheckStatus === 'not_found' && createAccountChecked,
           items: items.map((i) => ({ variant_id: i.variant_id, quantity: i.quantity })),
         }),
       });
@@ -178,16 +487,28 @@ export default function CheckoutPage() {
         currency?: string;
         razorpay_order_id?: string | null;
         razorpay_key_id?: string | null;
+        code?: string;
         error?: string;
       };
 
       if (!res.ok || !data.order_id) {
+        if (data.code === 'EXISTING_ACCOUNT_LOGIN_REQUIRED') {
+          setAccountCheckStatus('exists');
+          setError(null);
+          contactSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
         // Refresh idempotency key on closed/server failures so retries don't collide with a FAILED order
         if (res.status === 409 || res.status >= 500) {
           resetCheckout();
         }
         setError(data.error ?? 'Unable to create order. Please review your details.');
         return;
+      }
+
+      // Persist address for logged-in user if opted in (non-blocking — never interrupts order flow)
+      if (isAuthenticated && saveAddressChecked) {
+        await persistCurrentAddress();
       }
 
       // 100% wallet paid OR Manual UPI mode -> redirect straight to order payment/confirmation page
@@ -266,16 +587,34 @@ export default function CheckoutPage() {
     ? (activeQuote!.free_shipping_threshold_paise ?? null)
     : null;
   const quotePendingOrBlocked = !hasVerifiedQuote;
+  const showSaveAddressPanel =
+    isAuthenticated && (!selectedAddressId || isEditingSelectedAddress);
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
-      <div className="mb-6">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-frf-terracotta">
-          Prepaid-Only Secure Checkout
-        </p>
-        <h1 className="mt-1 font-heading text-3xl font-bold text-frf-forest">
-          Complete Your Village Order
-        </h1>
+      <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-frf-terracotta">
+            Prepaid-Only Secure Checkout
+          </p>
+          <h1 className="mt-1 font-heading text-3xl font-bold text-frf-forest">
+            Complete Your Village Order
+          </h1>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {authLoaded && !isAuthenticated && (
+            <Link
+              href="/login?next=/checkout"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-frf-forest/20 bg-white px-3.5 text-xs font-semibold text-frf-forest transition hover:border-frf-terracotta hover:text-frf-terracotta sm:px-4"
+            >
+              <UserCheck className="h-3.5 w-3.5 text-frf-terracotta" />
+              <span>
+                Sign in to auto-fill<span className="hidden sm:inline"> saved details</span>
+              </span>
+            </Link>
+          )}
+          <ShareCartButton variant="pill" />
+        </div>
       </div>
 
       <form onSubmit={handleSubmit} className="grid gap-8 lg:grid-cols-12">
@@ -288,7 +627,7 @@ export default function CheckoutPage() {
           )}
 
           {/* Destination & Contact */}
-          <div className="frf-paper-card space-y-4 rounded-3xl p-5 sm:p-6">
+          <div ref={contactSectionRef} className="frf-paper-card space-y-4 rounded-3xl p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="font-heading text-lg font-bold text-frf-forest">
                 1. Contact &amp; Destination
@@ -297,9 +636,13 @@ export default function CheckoutPage() {
                 aria-label="Shipping country"
                 value={destination_country_code}
                 onChange={(e) => {
+                  userTouchedFormRef.current = true;
                   const nextCountry = e.target.value;
                   const validIndianPin = /^\d{6}$/.test(pincode.trim()) ? pincode.trim() : null;
+                  setSelectedAddressId(null);
                   setPincodeDraft(nextCountry === 'IN' ? null : '');
+                  setAccountCheckStatus('idle');
+                  lastCheckedContactRef.current = null;
                   setDeliveryLocation({
                     destination_country_code: nextCountry,
                     delivery_pincode: nextCountry === 'IN' ? validIndianPin : null,
@@ -328,7 +671,10 @@ export default function CheckoutPage() {
                 required
                 autoComplete="name"
                 value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
+                onChange={(e) => {
+                  userTouchedFormRef.current = true;
+                  setCustomerName(e.target.value);
+                }}
                 placeholder="Full name"
                 className="h-11 rounded-xl border border-frf-forest/20 bg-white px-3.5 text-sm text-frf-forest focus:border-frf-terracotta focus:outline-none"
               />
@@ -338,7 +684,19 @@ export default function CheckoutPage() {
                 inputMode="tel"
                 autoComplete="tel"
                 value={customerPhone}
-                onChange={(e) => setCustomerPhone(e.target.value)}
+                onChange={(e) => {
+                  userTouchedFormRef.current = true;
+                  setCustomerPhone(e.target.value);
+                  setAccountCheckStatus('idle');
+                  lastCheckedContactRef.current = null;
+                }}
+                onBlur={() =>
+                  void checkGuestContactExists(
+                    customerPhone,
+                    customerEmail,
+                    destination_country_code,
+                  )
+                }
                 placeholder={isExport ? '+1 555 123 4567' : '10-digit Indian mobile'}
                 className="h-11 rounded-xl border border-frf-forest/20 bg-white px-3.5 text-sm text-frf-forest focus:border-frf-terracotta focus:outline-none"
               />
@@ -347,27 +705,169 @@ export default function CheckoutPage() {
               type="email"
               autoComplete="email"
               value={customerEmail}
-              onChange={(e) => setCustomerEmail(e.target.value)}
+              onChange={(e) => {
+                userTouchedFormRef.current = true;
+                setCustomerEmail(e.target.value);
+                setAccountCheckStatus('idle');
+                lastCheckedContactRef.current = null;
+              }}
+              onBlur={() =>
+                void checkGuestContactExists(
+                  customerPhone,
+                  customerEmail,
+                  destination_country_code,
+                )
+              }
               placeholder="Email for GST invoice & tracking (optional)"
               className="h-11 w-full rounded-xl border border-frf-forest/20 bg-white px-3.5 text-sm text-frf-forest focus:border-frf-terracotta focus:outline-none"
             />
+
+            {!isAuthenticated && accountCheckStatus === 'exists' && (
+              <div
+                role="alert"
+                className="rounded-2xl border border-frf-terracotta/35 bg-[#FDF6F1] p-4 text-xs text-frf-forest"
+              >
+                <p className="font-heading text-sm font-bold text-frf-forest">
+                  Account already exists — please sign in first
+                </p>
+                <p className="mt-1 leading-relaxed text-frf-forest/80">
+                  We found an existing First Rain Farms account for this mobile number or email.
+                  Sign in to continue — your current cart is saved and your details will auto-fill.
+                </p>
+                <Link
+                  href="/login?next=/checkout"
+                  className="mt-3 inline-flex min-h-11 items-center gap-1.5 rounded-full bg-frf-forest px-5 text-xs font-semibold text-frf-cream transition hover:bg-frf-terracotta"
+                >
+                  <span>Sign In &amp; Continue Checkout</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Link>
+              </div>
+            )}
+
+            {!isAuthenticated && accountCheckStatus === 'not_found' && (
+              <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-frf-forest/15 bg-frf-cream/55 px-4 py-3 text-xs text-frf-forest">
+                <input
+                  type="checkbox"
+                  checked={createAccountChecked}
+                  onChange={(e) => setCreateAccountChecked(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 shrink-0 rounded border-frf-forest/30 accent-frf-forest"
+                />
+                <span>
+                  <strong className="font-semibold text-frf-forest">
+                    Create an account &amp; save this address
+                  </strong>
+                  <span className="mt-0.5 block text-[11px] text-frf-forest/70">
+                    No password needed — sign in anytime with OTP or Google.
+                  </span>
+                </span>
+              </label>
+            )}
           </div>
 
           {/* Shipping Address */}
           <div className="frf-paper-card space-y-4 rounded-3xl p-5 sm:p-6">
-            <h2 className="font-heading text-lg font-bold text-frf-forest">2. Delivery Address</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="font-heading text-lg font-bold text-frf-forest">2. Delivery Address</h2>
+              {isAuthenticated && (
+                <Link
+                  href="/account/profile#saved-addresses"
+                  className="text-xs font-semibold text-frf-terracotta hover:underline"
+                >
+                  Manage saved addresses
+                </Link>
+              )}
+            </div>
+
+            {/* Saved Address Picker for Logged-In Users */}
+            {isAuthenticated && savedAddresses.length > 0 && (
+              <div className="space-y-2.5">
+                <p className="text-xs font-semibold text-frf-forest/75">
+                  Choose a saved address or enter a new one:
+                </p>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {savedAddresses.map((addr) => {
+                    const isSelected = selectedAddressId === addr.id;
+                    return (
+                      <button
+                        key={addr.id}
+                        type="button"
+                        onClick={() => {
+                          userTouchedFormRef.current = true;
+                          applySavedAddressToForm(addr);
+                        }}
+                        className={`flex min-h-14 flex-col justify-between rounded-2xl border p-3.5 text-left transition ${
+                          isSelected
+                            ? 'border-frf-forest bg-frf-forest/[0.04] ring-1 ring-frf-forest'
+                            : 'border-frf-forest/15 bg-white hover:border-frf-terracotta/50'
+                        }`}
+                      >
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-frf-cream px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-frf-forest">
+                              <MapPin className="h-3 w-3 text-frf-terracotta" />
+                              {addr.label}
+                            </span>
+                            {addr.is_default && (
+                              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
+                                Default
+                              </span>
+                            )}
+                          </div>
+                          {isSelected && (
+                            <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-frf-forest text-frf-cream">
+                              <Check className="h-3 w-3" />
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-2 text-xs font-bold text-frf-forest">
+                          {addr.recipient_name} ·{' '}
+                          <span className="font-mono font-medium text-frf-forest/75">
+                            {addr.phone_e164}
+                          </span>
+                        </p>
+                        <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-frf-forest/75">
+                          {addr.line1}
+                          {addr.line2 ? `, ${addr.line2}` : ''}, {addr.city}, {addr.state} –{' '}
+                          <span className="font-mono font-semibold">{addr.pincode}</span>
+                        </p>
+                      </button>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    onClick={handleUseDifferentAddress}
+                    className={`flex min-h-14 items-center justify-center gap-2 rounded-2xl border border-dashed p-3.5 text-xs font-semibold transition ${
+                      selectedAddressId === null
+                        ? 'border-frf-terracotta bg-frf-terracotta/5 text-frf-terracotta'
+                        : 'border-frf-forest/25 bg-white text-frf-forest/75 hover:border-frf-terracotta hover:text-frf-terracotta'
+                    }`}
+                  >
+                    <Plus className="h-4 w-4" />
+                    Use a different address
+                  </button>
+                </div>
+              </div>
+            )}
+
             <input
               required
               autoComplete="address-line1"
               value={line1}
-              onChange={(e) => setLine1(e.target.value)}
+              onChange={(e) => {
+                userTouchedFormRef.current = true;
+                setLine1(e.target.value);
+              }}
               placeholder="House / Flat, Street, Locality"
               className="h-11 w-full rounded-xl border border-frf-forest/20 bg-white px-3.5 text-sm text-frf-forest focus:border-frf-terracotta focus:outline-none"
             />
             <input
               autoComplete="address-line2"
               value={line2}
-              onChange={(e) => setLine2(e.target.value)}
+              onChange={(e) => {
+                userTouchedFormRef.current = true;
+                setLine2(e.target.value);
+              }}
               placeholder="Apartment, landmark (optional)"
               className="h-11 w-full rounded-xl border border-frf-forest/20 bg-white px-3.5 text-sm text-frf-forest focus:border-frf-terracotta focus:outline-none"
             />
@@ -376,27 +876,50 @@ export default function CheckoutPage() {
                 required
                 inputMode={isExport ? 'text' : 'numeric'}
                 autoComplete="postal-code"
-                maxLength={isExport ? 12 : 6}
+                maxLength={isExport ? 10 : 6}
                 value={pincode}
-                onChange={(e) => setPincodeDraft(e.target.value)}
+                onChange={(e) => {
+                  userTouchedFormRef.current = true;
+                  setPincodeDraft(e.target.value);
+                }}
                 placeholder={isExport ? 'ZIP / Postal code' : '6-digit PIN'}
                 className="h-11 rounded-xl border border-frf-forest/20 bg-white px-3.5 text-sm text-frf-forest focus:border-frf-terracotta focus:outline-none"
               />
               <input
                 required
                 value={city}
-                onChange={(e) => setCity(e.target.value)}
+                onChange={(e) => {
+                  userTouchedFormRef.current = true;
+                  setCity(e.target.value);
+                }}
                 placeholder="City"
                 className="h-11 rounded-xl border border-frf-forest/20 bg-white px-3.5 text-sm text-frf-forest focus:border-frf-terracotta focus:outline-none"
               />
               <input
                 required
                 value={stateName}
-                onChange={(e) => setStateName(e.target.value)}
+                onChange={(e) => {
+                  userTouchedFormRef.current = true;
+                  setStateName(e.target.value);
+                }}
                 placeholder="State / Province"
                 className="h-11 rounded-xl border border-frf-forest/20 bg-white px-3.5 text-sm text-frf-forest focus:border-frf-terracotta focus:outline-none"
               />
             </div>
+
+            {/* Logged-In Save Address Checkbox (Delivery Section — Logged-In Users Only) */}
+            {showSaveAddressPanel && (
+              <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-frf-forest/12 bg-frf-cream/45 px-4 py-3 text-xs font-semibold text-frf-forest">
+                <input
+                  type="checkbox"
+                  checked={saveAddressChecked}
+                  onChange={(e) => setSaveAddressChecked(e.target.checked)}
+                  className="h-4 w-4 shrink-0 rounded border-frf-forest/30 accent-frf-forest"
+                />
+                <span>Save address</span>
+              </label>
+            )}
+
             {activeQuote?.error && (
               <p className="text-xs font-medium text-frf-terracotta">{activeQuote.error}</p>
             )}
@@ -504,12 +1027,29 @@ export default function CheckoutPage() {
 
             <button
               type="submit"
-              disabled={isSubmitting || quotePendingOrBlocked}
+              disabled={
+                isSubmitting ||
+                quotePendingOrBlocked ||
+                (!isAuthenticated && accountCheckStatus === 'exists')
+              }
               className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-frf-forest px-6 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/35"
             >
               <Lock className="h-4 w-4" />
-              {isSubmitting ? 'Reserving Fresh Batches…' : 'Place Prepaid Order (UPI)'}
+              {isSubmitting
+                ? 'Reserving Fresh Batches…'
+                : !isAuthenticated && accountCheckStatus === 'exists'
+                  ? 'Please Sign In First'
+                  : 'Place Prepaid Order (UPI)'}
             </button>
+
+            {!isAuthenticated && accountCheckStatus === 'exists' && (
+              <p className="mt-2.5 text-center text-xs font-medium text-frf-terracotta">
+                Account found for this mobile/email.{' '}
+                <Link href="/login?next=/checkout" className="font-bold underline">
+                  Sign in to continue
+                </Link>
+              </p>
+            )}
 
             <p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-frf-forest/65">
               <ShieldCheck className="h-3.5 w-3.5 text-frf-sage" />

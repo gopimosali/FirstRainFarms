@@ -1,5 +1,6 @@
 import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { findExistingAccountByContact } from '@/lib/account/existing-account';
 import { normalizeShippingPhoneE164 } from '@/lib/auth/email-guard';
 import { getDb, schema } from '@/lib/db';
 import { isProductOrderableBySeason } from '@/lib/catalog/seasonal';
@@ -46,6 +47,8 @@ export const createOrderInputSchema = z.object({
   use_wallet_paise: z.number().int().min(0).default(0),
   is_gift: z.boolean().default(false),
   gift_message: z.string().trim().max(300).optional().nullable(),
+  create_account: z.boolean().optional().default(false),
+  save_address_label: z.string().trim().min(1).max(40).optional().nullable(),
   items: z
     .array(
       z.object({
@@ -269,6 +272,18 @@ export async function createPrepaidOrder(
   const todayIst = getTodayIstIso();
   const isExport = input.destination_country_code !== 'IN';
   const phoneE164 = normalizeShippingPhoneE164(input.customer_phone, input.destination_country_code);
+
+  // Require login first if a guest enters a mobile number or email that already has an account
+  if (!authenticatedUserId) {
+    const existingAccount = await findExistingAccountByContact({
+      phone: phoneE164,
+      email: input.customer_email,
+      destinationCountryCode: input.destination_country_code,
+    });
+    if (existingAccount.exists) {
+      throw new Error('EXISTING_ACCOUNT_LOGIN_REQUIRED');
+    }
+  }
 
   // 1. Idempotency check (with lazy Razorpay order backfill outside tx)
   const [existingOrder] = await db
@@ -905,9 +920,18 @@ export async function createPrepaidOrder(
         fulfillmentStatus:
           isZeroDueWalletOrder && isExport ? 'BATCHED_FOR_EXPORT' : 'UNFULFILLED',
         paidAt: isZeroDueWalletOrder ? new Date() : null,
-        attributionJson: domesticShippingMeta
-          ? (domesticShippingMeta as unknown as typeof schema.orders.$inferInsert.attributionJson)
-          : undefined,
+        attributionJson: (() => {
+          const attr: Record<string, unknown> = {
+            ...(domesticShippingMeta ?? {}),
+          };
+          if (!authenticatedUserId && input.create_account) {
+            attr.guest_account_requested = true;
+            attr.guest_address_label = input.save_address_label?.trim() || 'Home';
+          }
+          return Object.keys(attr).length > 0
+            ? (attr as unknown as typeof schema.orders.$inferInsert.attributionJson)
+            : undefined;
+        })(),
       })
       .returning();
 

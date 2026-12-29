@@ -4,6 +4,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { Gift, Minus, Plus, ShieldCheck, ShoppingBag, Trash2, X } from 'lucide-react';
 import { useEffect } from 'react';
+import { ShareCartButton } from '@/components/store/share-cart-button';
 import { getCopy } from '@/lib/i18n/translations';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
@@ -300,6 +301,12 @@ export function CartDrawer() {
           >
             {copy.cart.checkoutCta}
           </Link>
+
+          {items.length > 0 && (
+            <div className="mt-2.5">
+              <ShareCartButton compact />
+            </div>
+          )}
 
           <p className="mt-2 flex items-center justify-center gap-1.5 text-[11px] text-frf-forest/65">
             <ShieldCheck className="h-3.5 w-3.5 text-frf-sage" />

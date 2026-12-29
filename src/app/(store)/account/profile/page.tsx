@@ -1,8 +1,9 @@
-import { eq } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AccountProfileWorkspace } from '@/components/store/account-profile-workspace';
+import { serializeSavedAddress } from '@/lib/account/addresses';
 import { getFreshSessionWithPermissions } from '@/lib/auth/guards';
 import { getDb, schema } from '@/lib/db';
 import { getPaymentSupportSettings } from '@/lib/settings/storefront-settings';
@@ -14,7 +15,7 @@ export default async function AccountProfilePage() {
   if (!session) redirect('/login?next=/account/profile');
 
   const db = getDb();
-  const [[userRow], supportSettings] = await Promise.all([
+  const [[userRow], addressRows, supportSettings] = await Promise.all([
     db
       .select({
         name: schema.users.name,
@@ -29,6 +30,11 @@ export default async function AccountProfilePage() {
       .from(schema.users)
       .where(eq(schema.users.id, session.user.id))
       .limit(1),
+    db
+      .select()
+      .from(schema.customerAddresses)
+      .where(eq(schema.customerAddresses.userId, session.user.id))
+      .orderBy(desc(schema.customerAddresses.isDefault), desc(schema.customerAddresses.updatedAt)),
     getPaymentSupportSettings(),
   ]);
 
@@ -69,6 +75,7 @@ export default async function AccountProfilePage() {
           createdAtIso: userRow.createdAt.toISOString(),
           canCloseAccount,
           supportEmail: supportSettings.support_email,
+          savedAddresses: addressRows.map(serializeSavedAddress),
         }}
       />
     </div>

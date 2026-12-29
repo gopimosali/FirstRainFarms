@@ -48,6 +48,8 @@ interface OrderStatusPayload {
   shipping_carrier_label?: string | null;
   shipping_distance_km?: number | null;
   manual_utr_submitted: string | null;
+  guest_account_requested?: boolean;
+  is_signed_in_owner?: boolean;
   manual_payment_info: {
     upi_id: string;
     upi_payee_name: string;
@@ -861,6 +863,26 @@ export default function OrderSuccessPage() {
                     </span>
                   </div>
                 </div>
+
+                {/* Guest Account Activation Card (when shopper opted in at checkout) */}
+                {order.guest_account_requested && !order.is_signed_in_owner && !isClosedUnpaid && (
+                  <div className="mt-5 rounded-2xl border border-frf-terracotta/25 bg-frf-cream/65 p-4">
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-frf-terracotta">
+                      Account Ready — No Password Needed
+                    </p>
+                    <p className="mt-1 text-xs leading-relaxed text-frf-forest/80">
+                      Verify once via Mobile OTP, Email OTP, or Google to automatically link this
+                      order and save your delivery address for faster future checkouts.
+                    </p>
+                    <Link
+                      href="/login?next=/account"
+                      className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-full bg-frf-forest px-4 text-xs font-semibold text-frf-cream transition hover:bg-frf-terracotta"
+                    >
+                      Verify &amp; Open My Account
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
+                )}
 
                 {/* Quick Utility Links */}
                 {!isClosedUnpaid && !isRefunded && (

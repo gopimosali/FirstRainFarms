@@ -12,6 +12,8 @@ import {
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
 import { LogoutButton } from '@/components/auth/LogoutButton';
+import { SavedAddressesManager } from '@/components/store/saved-addresses-manager';
+import type { SavedAddressDto } from '@/lib/account/addresses';
 
 export interface AccountProfileInitialData {
   name: string;
@@ -23,6 +25,7 @@ export interface AccountProfileInitialData {
   createdAtIso: string;
   canCloseAccount: boolean;
   supportEmail: string;
+  savedAddresses: SavedAddressDto[];
 }
 
 export function AccountProfileWorkspace({ initial }: { initial: AccountProfileInitialData }) {
@@ -260,6 +263,13 @@ export function AccountProfileWorkspace({ initial }: { initial: AccountProfileIn
           </div>
         </form>
       </section>
+
+      {/* Saved Delivery Addresses */}
+      <SavedAddressesManager
+        initialAddresses={initial.savedAddresses}
+        defaultRecipientName={name}
+        defaultPhone={phone}
+      />
 
       {/* Session / Log Out */}
       <section className="frf-paper-card flex flex-wrap items-center justify-between gap-4 rounded-3xl p-6">

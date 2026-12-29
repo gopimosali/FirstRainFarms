@@ -2,6 +2,7 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { emailOTP, phoneNumber } from 'better-auth/plugins';
 import { and, eq, gt, isNull, sql } from 'drizzle-orm';
+import { linkGuestOrdersAndAddressesForUser } from '@/lib/account/guest-order-link';
 import { getDb, schema } from '@/lib/db';
 import { renderEmailOtpEmail } from '@/lib/email/templates';
 import { getEnv, isProdRuntime } from '@/lib/env';
@@ -145,22 +146,28 @@ function createAuth() {
             return { data: session };
           },
           after: async (session, ctx) => {
-            // Auto-claim any open Staff/Vendor invitation ONLY on verified Google OAuth sign-in
-            if (!isGoogleOAuthCallbackContext(ctx)) {
-              return;
+            // 1. Auto-claim any open Staff/Vendor invitation ONLY on verified Google OAuth sign-in
+            if (isGoogleOAuthCallbackContext(ctx)) {
+              try {
+                const ipAddress =
+                  session.ipAddress ??
+                  ctx?.headers?.get('x-forwarded-for')?.split(',')[0]?.trim() ??
+                  ctx?.headers?.get('x-real-ip') ??
+                  null;
+                await acceptPendingInvitationForUser({
+                  userId: session.userId,
+                  ipAddress,
+                });
+              } catch (err) {
+                console.error('[auth] failed to auto-accept invitation on Google sign-in:', err);
+              }
             }
+
+            // 2. Auto-link prior guest orders & opted-in checkout addresses for verified phone/email
             try {
-              const ipAddress =
-                session.ipAddress ??
-                ctx?.headers?.get('x-forwarded-for')?.split(',')[0]?.trim() ??
-                ctx?.headers?.get('x-real-ip') ??
-                null;
-              await acceptPendingInvitationForUser({
-                userId: session.userId,
-                ipAddress,
-              });
+              await linkGuestOrdersAndAddressesForUser(session.userId);
             } catch (err) {
-              console.error('[auth] failed to auto-accept invitation on Google sign-in:', err);
+              console.error('[auth] failed to link guest orders on sign-in:', err);
             }
           },
         },

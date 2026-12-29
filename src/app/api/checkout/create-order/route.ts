@@ -59,6 +59,17 @@ export async function POST(request: Request) {
     return res;
   } catch (err) {
     const message = err instanceof Error ? err.message : 'CHECKOUT_FAILED';
+    if (message === 'EXISTING_ACCOUNT_LOGIN_REQUIRED') {
+      return NextResponse.json(
+        {
+          error:
+            'An account already exists with this mobile number or email. Please sign in first to continue — your cart is saved.',
+          code: 'EXISTING_ACCOUNT_LOGIN_REQUIRED',
+          login_url: '/login?next=/checkout',
+        },
+        { status: 409 },
+      );
+    }
     const status = message.startsWith('ORDER_IDEMPOTENCY_CLOSED')
       ? 409
       : message.startsWith('OUT_OF_STOCK') ||
