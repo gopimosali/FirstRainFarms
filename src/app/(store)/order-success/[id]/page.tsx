@@ -1,6 +1,5 @@
 'use client';
 
-import Image from 'next/image';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import {
@@ -262,74 +261,61 @@ export default function OrderSuccessPage() {
 
   const heroMeta = isCancelled
     ? {
-        eyebrow: 'Order Cancelled',
-        title: 'This order has been cancelled',
-        subtitle:
-          'No payment is required. Any reserved village stock or First Rain Wallet credit has been released.',
+        title: 'Order Cancelled',
+        subtitle: 'No payment is needed — any wallet credit used has been restored.',
         bgClass: 'bg-[#3B1F1E] text-frf-cream',
         badgeClass: 'bg-rose-500/20 text-rose-100 border-rose-300/30',
         badgeText: 'Cancelled',
       }
     : isExpired
       ? {
-          eyebrow: 'Payment Window Closed',
-          title: 'This order reservation expired',
-          subtitle:
-            'The 24-hour stock hold ended before payment was received. Place a fresh order anytime to reserve the latest batch.',
+          title: 'Order Expired',
+          subtitle: 'This order closed before payment was completed.',
           bgClass: 'bg-[#3B1F1E] text-frf-cream',
           badgeClass: 'bg-rose-500/20 text-rose-100 border-rose-300/30',
           badgeText: 'Expired',
         }
       : isFailed
         ? {
-            eyebrow: 'Payment Incomplete',
-            title: 'Payment could not be completed',
-            subtitle:
-              'Your items were released back to farm inventory. No amount was deducted on our end.',
+            title: 'Payment Not Completed',
+            subtitle: 'Items were released back to inventory — no amount was deducted on our end.',
             bgClass: 'bg-[#3B1F1E] text-frf-cream',
             badgeClass: 'bg-rose-500/20 text-rose-100 border-rose-300/30',
             badgeText: 'Failed',
           }
         : isRefunded
           ? {
-              eyebrow: 'Refund Complete',
-              title: 'This order has been refunded',
-              subtitle:
-                'Your refund and statutory credit note have been processed. Reach out anytime if you need help.',
+              title: 'Order Refunded',
+              subtitle: 'Your refund and GST credit note have been processed.',
               bgClass: 'bg-frf-forest-deep text-frf-cream',
               badgeClass: 'bg-frf-ochre/25 text-frf-cream border-frf-ochre/40',
               badgeText: 'Refunded',
             }
           : isRto
             ? {
-                eyebrow: 'Shipment Returned',
-                title: 'This delivery was returned to our hub',
-                subtitle:
-                  'Please reach out to our team on WhatsApp or email so we can help with your order or refund.',
+                title: 'Shipment Returned',
+                subtitle: 'Returned to our hub — contact us on WhatsApp or email for help.',
                 bgClass: 'bg-[#3B1F1E] text-frf-cream',
                 badgeClass: 'bg-amber-400/20 text-amber-100 border-amber-300/30',
                 badgeText: 'Returned (RTO)',
               }
             : isPaid && isDelivered
               ? {
-                  eyebrow: 'Harvest Delivered',
-                  title: 'Your village order has been delivered',
-                  subtitle:
-                    'Thank you for supporting village farmers. We hope your family enjoys this harvest — you can rate your items below anytime.',
+                  title: 'Order Delivered',
+                  subtitle: 'We hope you enjoy this village harvest — rate your items below anytime.',
                   bgClass: 'bg-frf-forest text-frf-cream',
                   badgeClass: 'bg-emerald-400/20 text-emerald-100 border-emerald-300/30',
                   badgeText: 'Delivered',
                 }
               : isPaid && isShipped
                 ? {
-                    eyebrow: 'On The Way',
                     title:
                       order.fulfillment_status === 'PARTIALLY_SHIPPED'
-                        ? 'Part of your village order has been dispatched'
-                        : 'Your village order has been dispatched',
+                        ? 'Partially Dispatched'
+                        : 'Order Dispatched',
                     subtitle: order.is_export
-                      ? `On its way via our consolidated air shipment to ${order.destination_country_code}.`
-                      : 'Your fresh harvest is on its way from our village producers. Track live dispatch updates below.',
+                      ? `On its way via Friday air dispatch to ${order.destination_country_code}.`
+                      : 'Your fresh harvest is on its way from our village producers.',
                     bgClass: 'bg-frf-forest text-frf-cream',
                     badgeClass: 'bg-emerald-400/20 text-emerald-100 border-emerald-300/30',
                     badgeText:
@@ -339,32 +325,27 @@ export default function OrderSuccessPage() {
                   }
                 : isPaid
                   ? {
-                      eyebrow: 'Harvest Reserved',
-                      title: 'Thank you — your village order is confirmed',
+                      title: 'Order Confirmed',
                       subtitle: order.is_export
-                        ? `Scheduled for Friday's consolidated air dispatch to ${order.destination_country_code}.`
+                        ? `Scheduled for Friday air dispatch to ${order.destination_country_code}.`
                         : mtoItem
-                          ? `Freshly picked to order — planned dispatch by ${mtoItem.made_to_order_dispatch_by ?? 'your scheduled harvest date'}.`
-                          : 'Our village producers are preparing your fresh batch with full QR traceability.',
+                          ? `Freshly picked to order — dispatch by ${mtoItem.made_to_order_dispatch_by ?? 'your harvest date'}.`
+                          : 'Our village producers are preparing your fresh batch.',
                       bgClass: 'bg-frf-forest text-frf-cream',
                       badgeClass: 'bg-emerald-400/20 text-emerald-100 border-emerald-300/30',
                       badgeText: 'Paid & Confirmed',
                     }
             : showManualPaymentBox
               ? {
-                  eyebrow: 'Step 1 of 2 · Fresh Stock Reserved for 24h',
-                  title: 'Complete your UPI payment to confirm',
-                  subtitle:
-                    'Scan the dynamic QR below with any UPI app — your exact amount and order reference are already pre-filled.',
+                  title: 'Complete UPI Payment',
+                  subtitle: `Pay ${formatInrFromPaise(order.amount_due_paise)} below using any UPI app to confirm your order.`,
                   bgClass: 'bg-frf-forest text-frf-cream',
                   badgeClass: 'bg-frf-ochre/25 text-frf-cream border-frf-ochre/45',
-                  badgeText: 'Awaiting UPI Payment',
+                  badgeText: 'Awaiting Payment',
                 }
               : {
-                  eyebrow: 'Confirming Payment',
-                  title: 'Checking your payment status…',
-                  subtitle:
-                    'Waiting for verified confirmation from our payment gateway. This page updates automatically.',
+                  title: 'Checking Payment Status…',
+                  subtitle: 'Waiting for verified confirmation. This page updates automatically.',
                   bgClass: 'bg-frf-forest text-frf-cream',
                   badgeClass: 'bg-frf-ochre/25 text-frf-cream border-frf-ochre/45',
                   badgeText: 'Processing',
@@ -372,73 +353,48 @@ export default function OrderSuccessPage() {
 
   return (
     <div className="bg-frf-ivory pb-16">
-      {/* Editorial Status Hero Band */}
+      {/* Compact Status Header */}
       <section className={`border-b border-frf-forest/15 ${heroMeta.bgClass}`}>
-        <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex items-start gap-4">
-              <div className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-full border border-frf-cream/20 bg-frf-cream/10 sm:flex">
-                {isPaid && !isRto ? (
-                  <CheckCircle2 className="h-6 w-6 text-emerald-300" />
-                ) : isClosedUnpaid || isRto ? (
-                  <XCircle className="h-6 w-6 text-rose-300" />
-                ) : (
-                  <Image
-                    src="/brand/logos/logo-circular-icon.webp"
-                    alt="First Rain Farms"
-                    width={40}
-                    height={40}
-                    className="h-9 w-9 rounded-full object-contain"
-                  />
-                )}
-              </div>
+        <div className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-6 lg:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${heroMeta.badgeClass}`}
+            >
+              {isPaid && !isRto ? (
+                <CheckCircle2 className="h-3.5 w-3.5" />
+              ) : isClosedUnpaid || isRto ? (
+                <XCircle className="h-3.5 w-3.5" />
+              ) : (
+                <Clock className="h-3.5 w-3.5" />
+              )}
+              {heroMeta.badgeText}
+            </span>
 
-              <div className="min-w-0">
-                <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-frf-ochre">
-                  {heroMeta.eyebrow}
-                </p>
-                <h1 className="mt-1.5 font-heading text-2xl font-bold leading-snug text-frf-cream sm:text-3xl">
-                  {heroMeta.title}
-                </h1>
-                <p className="mt-2 max-w-xl text-sm leading-relaxed text-frf-cream/80">
-                  {heroMeta.subtitle}
-                </p>
-              </div>
-            </div>
-
-            {/* Order # Pill + Status Badge */}
-            <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-end">
-              <span
-                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${heroMeta.badgeClass}`}
-              >
-                {isPaid && !isRto ? (
-                  <CheckCircle2 className="h-3.5 w-3.5" />
-                ) : isClosedUnpaid || isRto ? (
-                  <XCircle className="h-3.5 w-3.5" />
-                ) : (
-                  <Clock className="h-3.5 w-3.5" />
-                )}
-                {heroMeta.badgeText}
-              </span>
-              <button
-                type="button"
-                onClick={() => handleCopyOrderNumber(order.order_number)}
-                className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-frf-cream/20 bg-white/10 px-3 font-mono text-xs font-semibold text-frf-cream transition-colors hover:bg-white/20"
-              >
-                {order.order_number}
-                {copiedOrderNo ? (
-                  <Check className="h-3.5 w-3.5 text-emerald-300" />
-                ) : (
-                  <Copy className="h-3.5 w-3.5 opacity-75" />
-                )}
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => handleCopyOrderNumber(order.order_number)}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-frf-cream/20 bg-white/10 px-3 font-mono text-xs font-semibold text-frf-cream transition-colors hover:bg-white/20"
+            >
+              {order.order_number}
+              {copiedOrderNo ? (
+                <Check className="h-3.5 w-3.5 text-emerald-300" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 opacity-75" />
+              )}
+            </button>
           </div>
+
+          <h1 className="mt-2.5 font-heading text-xl font-bold leading-snug text-frf-cream sm:text-2xl">
+            {heroMeta.title}
+          </h1>
+          <p className="mt-1 text-xs leading-relaxed text-frf-cream/80 sm:text-sm">
+            {heroMeta.subtitle}
+          </p>
         </div>
       </section>
 
       {/* Main 2-Column Content */}
-      <div className="mx-auto max-w-5xl px-4 pt-7 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-5xl px-4 pt-5 sm:px-6 sm:pt-7 lg:px-8">
         <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
           {/* LEFT COLUMN (7 cols): Primary Action / Payment / Journey */}
           <div className="space-y-6 lg:col-span-7">
@@ -454,13 +410,12 @@ export default function OrderSuccessPage() {
                   <p className="text-sm leading-relaxed text-frf-forest/85">
                     {isCancelled
                       ? 'This order was cancelled and will not be packed or dispatched. Please do not transfer any UPI payment for this order number.'
-                      : 'The reservation window for this order closed before payment was verified. Please do not transfer funds against this expired order.'}
+                      : 'This order expired before payment was completed. Please do not transfer funds against this expired order.'}
                   </p>
                   <p className="text-xs leading-relaxed text-frf-forest/70">
-                    Any reserved village stock and First Rain Wallet credit held for this order have
-                    been automatically restored. If you already transferred money by mistake, write
-                    to our farm desk with your order number and 12-digit UPI UTR so we can help
-                    right away.
+                    Any First Rain Wallet credit applied to this order has been automatically
+                    restored. If you already transferred money by mistake, write to our farm desk
+                    with your order number and 12-digit UPI UTR so we can help right away.
                   </p>
                   <div className="flex flex-wrap gap-3 pt-2">
                     <Link
@@ -516,33 +471,23 @@ export default function OrderSuccessPage() {
             {/* CASE 3: Active Manual UPI Payment — Clean 2-Step Guided Flow */}
             {showManualPaymentBox && info && (
               <>
-                {/* Step 1: Scan & Pay */}
+                {/* Step 1: Pay via UPI */}
                 <section className="frf-paper-card overflow-hidden rounded-3xl">
-                  <div className="flex flex-wrap items-center justify-between gap-3 border-b border-frf-forest/10 bg-frf-cream/70 px-5 py-4 sm:px-6">
+                  <div className="flex items-center justify-between gap-3 border-b border-frf-forest/10 bg-frf-cream/70 px-5 py-3.5 sm:px-6">
                     <div className="flex items-center gap-2.5">
-                      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-frf-forest font-mono text-xs font-bold text-frf-cream">
+                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-frf-forest font-mono text-xs font-bold text-frf-cream">
                         1
                       </span>
-                      <div>
-                        <h2 className="font-heading text-base font-bold text-frf-forest">
-                          Scan &amp; Pay via UPI
-                        </h2>
-                        <p className="text-[11px] text-frf-forest/65">
-                          Exact payable amount pre-filled
-                        </p>
-                      </div>
+                      <h2 className="font-heading text-base font-bold text-frf-forest">
+                        Pay via UPI
+                      </h2>
                     </div>
-                    <div className="text-right">
-                      <p className="text-[10px] font-bold uppercase tracking-wider text-frf-terracotta">
-                        Amount Due
-                      </p>
-                      <p className="font-heading text-xl font-bold tabular-nums text-frf-forest">
-                        {formatInrFromPaise(order.amount_due_paise)}
-                      </p>
-                    </div>
+                    <p className="font-heading text-lg font-bold tabular-nums text-frf-forest">
+                      {formatInrFromPaise(order.amount_due_paise)}
+                    </p>
                   </div>
 
-                  <div className="p-5 sm:p-6">
+                  <div className="p-4 sm:p-6">
                     <UpiQrCard
                       upiId={info.upi_id}
                       payeeName={info.upi_payee_name}

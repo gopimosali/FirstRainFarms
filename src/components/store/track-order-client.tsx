@@ -504,7 +504,7 @@ export function TrackOrderClient() {
               <div className="flex gap-2 text-[11px] font-bold">
                 <span className={`rounded-md px-2.5 py-1 ${paymentBadgeClass}`}>
                   {tracked.reservation_expired && !hasSubmittedUtr && isPendingManualOrder
-                    ? 'RESERVATION EXPIRED'
+                    ? 'PAYMENT EXPIRED'
                     : tracked.payment_status}
                 </span>
                 <span className={`rounded-md px-2.5 py-1 ${fulfillmentBadgeClass}`}>
@@ -600,7 +600,7 @@ export function TrackOrderClient() {
                   {reservationDeadlineLabel && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-amber-100/80 px-2.5 py-1 text-[11px] font-semibold text-amber-900">
                       <Clock className="h-3.5 w-3.5" />
-                      Held until {reservationDeadlineLabel}
+                      Pay by {reservationDeadlineLabel}
                     </span>
                   )}
                 </div>
@@ -640,9 +640,8 @@ export function TrackOrderClient() {
             {isPendingManualOrder && !hasSubmittedUtr && tracked.reservation_expired && (
               <div className="mt-5 space-y-3 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-4 text-xs text-amber-950">
                 <p>
-                  <strong>The 24-hour UPI reservation for this order has expired.</strong> Please do
-                  not send a new payment for this order — place a fresh order from our shop so we
-                  can reserve fresh harvest stock for you.
+                  <strong>The payment window for this order has expired.</strong> Please do not send
+                  a new payment for this order — place a fresh order from our shop anytime.
                 </p>
                 <div className="flex flex-wrap items-center gap-2.5">
                   <Link

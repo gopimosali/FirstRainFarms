@@ -99,7 +99,7 @@ export function AdminUpiSettingsForm({
                   </span>
                 </span>
                 <span className="mt-1 block leading-relaxed text-frf-forest/70">
-                  Customers share/scan the dynamic QR in GPay, PhonePe, or Paytm and confirm with
+                  Customers tap GPay, PhonePe, Paytm, BHIM, or scan the dynamic QR and confirm with
                   UTR or WhatsApp screenshot.
                 </span>
               </span>

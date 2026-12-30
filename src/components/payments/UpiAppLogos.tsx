@@ -18,7 +18,7 @@ export function UpiAppLogos({ compact = false, upiUri, onSelectApp }: UpiAppLogo
   const links = upiUri ? buildUpiAppLinksFromUri(upiUri) : null;
 
   const pillClass = links
-    ? 'inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-frf-forest/18 bg-white px-3 shadow-2xs transition hover:border-frf-terracotta hover:bg-frf-cream/45 active:scale-[0.98]'
+    ? 'inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-frf-forest/18 bg-white px-4 shadow-2xs transition hover:border-frf-terracotta hover:bg-frf-cream/45 active:scale-[0.98] sm:w-auto'
     : compact
       ? 'inline-flex h-7 items-center gap-1.5 rounded-lg border border-frf-forest/12 bg-white px-2.5 shadow-2xs'
       : 'inline-flex h-8 items-center gap-1.5 rounded-lg border border-frf-forest/12 bg-white px-3 shadow-2xs';
@@ -105,32 +105,20 @@ export function UpiAppLogos({ compact = false, upiUri, onSelectApp }: UpiAppLogo
         </>
       ),
     },
-    {
-      id: 'upi' as const,
-      name: 'Any UPI App',
-      title: 'Pay with any installed UPI app',
-      content: (
-        <>
-          <svg viewBox="0 0 24 24" className="h-4 w-4 shrink-0" aria-hidden="true">
-            <polygon points="4,4 13,12 4,20 8.5,20 17.5,12 8.5,4" fill="#097939" />
-            <polygon points="10,4 19,12 10,20 14.5,20 23.5,12 14.5,4" fill="#F37021" />
-          </svg>
-          <span className="text-[11px] font-bold italic tracking-tight text-frf-forest">
-            Any UPI App
-          </span>
-        </>
-      ),
-    },
   ];
 
   return (
     <div
       aria-label={
         links
-          ? 'Open installed UPI app: Google Pay, PhonePe, Paytm, BHIM, or any UPI app'
-          : 'Accepted UPI apps: Google Pay, PhonePe, Paytm, BHIM, and any UPI app'
+          ? 'Open installed UPI app: Google Pay, PhonePe, Paytm, or BHIM'
+          : 'Accepted UPI apps: Google Pay, PhonePe, Paytm, and BHIM'
       }
-      className="flex flex-wrap items-center justify-center gap-2"
+      className={
+        links
+          ? 'grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:items-center sm:justify-center sm:gap-3'
+          : 'flex flex-wrap items-center justify-center gap-2.5'
+      }
     >
       {apps.map((app) =>
         links ? (

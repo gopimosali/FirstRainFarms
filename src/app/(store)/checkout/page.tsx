@@ -1060,7 +1060,7 @@ export default function CheckoutPage() {
                       )}
                     </div>
                     <p className="mt-1.5 text-[11px] leading-relaxed text-frf-forest/70">
-                      Share QR directly to GPay / PhonePe / Paytm or pay via UPI ID.
+                      Tap GPay, PhonePe, Paytm, BHIM, or scan the UPI QR.
                     </p>
                   </button>
                 )}
@@ -1161,7 +1161,7 @@ export default function CheckoutPage() {
             >
               <Lock className="h-4 w-4" />
               {isSubmitting
-                ? 'Reserving Fresh Batches…'
+                ? 'Placing Your Order…'
                 : !isAuthenticated && accountCheckStatus === 'exists'
                   ? 'Please Sign In First'
                   : selectedPaymentMethod === 'RAZORPAY'
@@ -1182,7 +1182,7 @@ export default function CheckoutPage() {
               <ShieldCheck className="h-3.5 w-3.5 text-frf-sage" />
               {selectedPaymentMethod === 'RAZORPAY'
                 ? 'Razorpay UPI · Cards · Netbanking · Seller of Record: First Rain Farms'
-                : 'Shareable UPI QR · Any UPI App · Seller of Record: First Rain Farms'}
+                : 'GPay · PhonePe · Paytm · BHIM · Seller of Record: First Rain Farms'}
             </p>
           </div>
         </div>
