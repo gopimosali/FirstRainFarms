@@ -1,21 +1,45 @@
 'use client';
 
-import { buildUpiAppLinksFromUri } from '@/lib/settings/payment-links';
+import { useSyncExternalStore } from 'react';
+import {
+  buildUpiAppLinksFromUri,
+  type UpiDeepLinkPlatform,
+} from '@/lib/settings/payment-links';
+
+const noopSubscribe = () => () => undefined;
+
+function getClientUpiPlatform(): UpiDeepLinkPlatform {
+  return typeof navigator !== 'undefined' && /android/i.test(navigator.userAgent)
+    ? 'android'
+    : 'ios';
+}
+
+function getServerUpiPlatform(): UpiDeepLinkPlatform {
+  return 'ios';
+}
 
 interface UpiAppLogosProps {
   compact?: boolean;
-  /** When provided, each UPI app pill becomes a clickable deep link (`tez://`, `phonepe://`, `paytmmp://`, `bhim://`, `upi://`). */
+  /** When provided, each UPI app pill becomes a clickable deep link (`gpay://`/`tez://`, `phonepe://`, `paytmmp://`, `bhim://`). */
   upiUri?: string;
   onSelectApp?: (appName: string) => void;
 }
 
 /**
  * Crisp, zero-network inline vector logo badges for Indian UPI apps
- * (GPay, PhonePe, Paytm, BHIM, and Any UPI App). Renders static trust pills
- * by default, or interactive 40px-tall app launcher links when `upiUri` is passed.
+ * (GPay, PhonePe, Paytm, and BHIM). Renders static trust pills by default,
+ * or interactive 44px-tall app launcher links when `upiUri` is passed.
  */
 export function UpiAppLogos({ compact = false, upiUri, onSelectApp }: UpiAppLogosProps) {
-  const links = upiUri ? buildUpiAppLinksFromUri(upiUri) : null;
+  // Use `useSyncExternalStore` so SSR defaults cleanly to iOS schemes (`gpay://upi/pay`, `bhim://pay`)
+  // and Android devices switch to `tez://upi/pay` with zero hydration mismatch or effect setState.
+  const platform = useSyncExternalStore(
+    noopSubscribe,
+    getClientUpiPlatform,
+    getServerUpiPlatform,
+  );
+
+  const links = upiUri ? buildUpiAppLinksFromUri(upiUri, platform) : null;
 
   const pillClass = links
     ? 'inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-frf-forest/18 bg-white px-4 shadow-2xs transition hover:border-frf-terracotta hover:bg-frf-cream/45 active:scale-[0.98] sm:w-auto'

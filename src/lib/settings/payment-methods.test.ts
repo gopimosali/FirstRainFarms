@@ -100,14 +100,20 @@ describe('Checkout payment method availability & toggles', () => {
       amountPaise: 25800,
       orderNumber: 'FRF-2026-000104',
     });
-    const links = buildUpiAppLinksFromUri(uri);
     const expectedQuery =
       'pa=firstrainfarms%40okhdfcbank&pn=First%20Rain%20Farms&am=258.00&cu=INR&tn=First%20Rain%20Farms%20FRF-2026-000104';
 
-    expect(links.gpay).toBe(`tez://upi/pay?${expectedQuery}`);
-    expect(links.phonepe).toBe(`phonepe://pay?${expectedQuery}`);
-    expect(links.paytm).toBe(`paytmmp://pay?${expectedQuery}`);
-    expect(links.bhim).toBe(`bhim://upi/pay?${expectedQuery}`);
-    expect(links.upi).toBe(`upi://pay?${expectedQuery}`);
+    const iosLinks = buildUpiAppLinksFromUri(uri, 'ios');
+    expect(iosLinks.gpay).toBe(`gpay://upi/pay?${expectedQuery}`);
+    expect(iosLinks.phonepe).toBe(`phonepe://pay?${expectedQuery}`);
+    expect(iosLinks.paytm).toBe(`paytmmp://pay?${expectedQuery}`);
+    expect(iosLinks.bhim).toBe(`bhim://pay?${expectedQuery}`);
+    expect(iosLinks.upi).toBe(`upi://pay?${expectedQuery}`);
+
+    const androidLinks = buildUpiAppLinksFromUri(uri, 'android');
+    expect(androidLinks.gpay).toBe(`tez://upi/pay?${expectedQuery}`);
+    expect(androidLinks.phonepe).toBe(`phonepe://pay?${expectedQuery}`);
+    expect(androidLinks.paytm).toBe(`paytmmp://pay?${expectedQuery}`);
+    expect(androidLinks.bhim).toBe(`bhim://pay?${expectedQuery}`);
   });
 });

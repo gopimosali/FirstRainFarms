@@ -256,21 +256,26 @@ export interface UpiAppDeepLinks {
   upi: string;
 }
 
+export type UpiDeepLinkPlatform = 'ios' | 'android';
+
 /**
- * Derives app-specific UPI deep links (`tez://`, `phonepe://`, `paytmmp://`,
- * `bhim://`, `upi://`) from a standard `upi://pay?...` URI so shoppers on BOTH
- * iPhone (iOS Safari) and Android can launch their preferred installed UPI app
- * directly with payee, exact amount, and order note pre-filled.
+ * Derives app-specific UPI deep links from a standard `upi://pay?...` URI.
+ * - iOS (iPhone Safari): Google Pay requires `gpay://upi/pay?...` (legacy `tez://`
+ *   fails with "address is invalid"), and BHIM uses `bhim://pay?...`.
+ * - Android: Google Pay uses `tez://upi/pay?...`.
  */
-export function buildUpiAppLinksFromUri(upiUri: string): UpiAppDeepLinks {
+export function buildUpiAppLinksFromUri(
+  upiUri: string,
+  platform: UpiDeepLinkPlatform = 'ios',
+): UpiAppDeepLinks {
   const qIndex = upiUri.indexOf('?');
   const query = qIndex >= 0 ? upiUri.slice(qIndex + 1) : '';
   const suffix = query ? `?${query}` : '';
   return {
-    gpay: `tez://upi/pay${suffix}`,
+    gpay: platform === 'android' ? `tez://upi/pay${suffix}` : `gpay://upi/pay${suffix}`,
     phonepe: `phonepe://pay${suffix}`,
     paytm: `paytmmp://pay${suffix}`,
-    bhim: `bhim://upi/pay${suffix}`,
+    bhim: `bhim://pay${suffix}`,
     upi: `upi://pay${suffix}`,
   };
 }

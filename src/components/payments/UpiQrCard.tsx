@@ -93,6 +93,9 @@ export function UpiQrCard({
         <div className="mt-2.5">
           <UpiAppLogos upiUri={effectiveUri} onSelectApp={handleLaunchUpiApp} />
         </div>
+        <p className="mt-2 text-center text-[11px] text-frf-forest/65">
+          Tap an app installed on this phone, or copy the UPI ID below.
+        </p>
         {launchHint && (
           <p
             role="status"
