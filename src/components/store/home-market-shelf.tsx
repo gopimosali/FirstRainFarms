@@ -167,9 +167,17 @@ export function HomeMarketShelf({ products }: { products: StorefrontProduct[] })
       </div>
 
       {/* Responsive E-Commerce Product Grid */}
-      <div className="mt-5 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
-        {displayedProducts.map((product) => (
-          <ProductCard key={product.id} product={product} />
+      <div
+        className={
+          displayedProducts.length === 1
+            ? 'mt-5 grid max-w-md grid-cols-1 items-start gap-5'
+            : displayedProducts.length === 2
+              ? 'mt-5 grid grid-cols-1 items-start gap-5 sm:grid-cols-2 lg:max-w-3xl'
+              : 'mt-5 grid grid-cols-1 items-start gap-5 sm:grid-cols-2 lg:grid-cols-4'
+        }
+      >
+        {displayedProducts.map((product, index) => (
+          <ProductCard key={product.id} product={product} priority={index < 4} />
         ))}
       </div>
     </section>

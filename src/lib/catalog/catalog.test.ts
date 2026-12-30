@@ -8,9 +8,11 @@ import {
   type CategoryRecordLike,
 } from './categories';
 import {
+  computeCatalogFacets,
   filterCatalogProducts,
   getAllApprovedProducts,
   getBatchTraceabilityByCode,
+  sortProductsByAvailabilityAndFeatured,
 } from './queries';
 import type { StorefrontProduct } from './types';
 import { buildCommerceCatalogXml } from '@/lib/feeds/catalog-xml';
@@ -168,6 +170,51 @@ describe('Catalog Queries, Filtering & Social Commerce Feeds', () => {
       in_stock_only: true,
     });
     expect(inStockOnly.map((p) => p.slug)).not.toContain('banganapalle-mangoes');
+
+    // Orderable-now products must always appear before future/upcoming seasonal orders
+    // in default "featured" order, even when the upcoming item sorts earlier alphabetically.
+    const defaultOrdered = filterCatalogProducts([outOfSeasonMango, ...TEST_PRODUCTS], {
+      sort_by: 'featured',
+    });
+    expect(defaultOrdered.map((p) => p.slug)).toEqual([
+      'farm-fresh-drumsticks',
+      'sun-dried-turmeric',
+      'banganapalle-mangoes',
+    ]);
+
+    // Out-of-stock products appear after upcoming seasonal orders
+    const soldOutProduct: StorefrontProduct = {
+      ...TEST_PRODUCTS[1]!,
+      id: '11111111-1111-4111-8111-111111111104',
+      slug: 'aardvark-sold-out',
+      title: 'Aardvark Sold Out',
+      variants: [
+        {
+          ...TEST_PRODUCTS[1]!.variants[0]!,
+          batches: [],
+        },
+      ],
+    };
+    const ranked = sortProductsByAvailabilityAndFeatured([
+      soldOutProduct,
+      outOfSeasonMango,
+      TEST_PRODUCTS[0]!,
+    ]);
+    expect(ranked.map((p) => p.slug)).toEqual([
+      'farm-fresh-drumsticks',
+      'banganapalle-mangoes',
+      'aardvark-sold-out',
+    ]);
+
+    // Dynamic catalog facets match only the active catalog's packaging, price, and flags
+    const facets = computeCatalogFacets([TEST_PRODUCTS[0]!]);
+    expect(facets).toEqual({
+      packagingTypes: ['POUCH'],
+      maxPriceRupees: 79,
+      hasTrialPacks: true,
+      hasExportProducts: false,
+      hasLocalFreshProducts: true,
+    });
   });
 
   it('does not serve hardcoded sample products when DATABASE_URL is unset', async () => {

@@ -13,9 +13,11 @@ import { useDeliveryContextStore } from '@/stores/delivery-context-store';
 export function ProductCard({
   product,
   layout = 'grid',
+  priority = false,
 }: {
   product: StorefrontProduct;
   layout?: 'grid' | 'list';
+  priority?: boolean;
 }) {
   const [selectedVariantId, setSelectedVariantId] = useState(product.variants[0]?.id ?? '');
   const [justAdded, setJustAdded] = useState(false);
@@ -64,6 +66,7 @@ export function ProductCard({
             src={selectedVariant.imageUrl ?? product.imageUrls[0] ?? 'https://cdn.firstrainfarms.com/banners/hero-banner.webp'}
             alt={product.title}
             fill
+            priority={priority}
             quality={90}
             sizes="(max-width: 640px) 92vw, 180px"
             className="object-cover object-center transition-transform duration-500 group-hover:scale-[1.03]"
@@ -212,8 +215,9 @@ export function ProductCard({
           src={selectedVariant.imageUrl ?? product.imageUrls[0] ?? 'https://cdn.firstrainfarms.com/banners/hero-banner.webp'}
           alt={product.title}
           fill
+          priority={priority}
           quality={90}
-          sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 24vw"
+          sizes="(max-width: 640px) 92vw, (max-width: 1024px) 46vw, 33vw"
           className="object-cover object-center transition-transform duration-500 ease-out group-hover:scale-[1.04]"
         />
 

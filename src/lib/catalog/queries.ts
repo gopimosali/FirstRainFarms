@@ -11,7 +11,7 @@ import {
   filterActiveNavigableCategories,
   resolveCategoryTreeIds,
 } from './categories';
-import { isProductOrderableBySeason } from './seasonal';
+import { evaluateSeasonalWindow, isProductOrderableBySeason } from './seasonal';
 import {
   type StorefrontBatch,
   type StorefrontProduct,
@@ -305,13 +305,98 @@ const getCachedAllApprovedProducts = unstable_cache(
   { revalidate: 120, tags: ['catalog', 'reviews'] },
 );
 
+export interface CatalogFacets {
+  packagingTypes: Array<StorefrontVariant['packagingType']>;
+  maxPriceRupees: number;
+  hasTrialPacks: boolean;
+  hasExportProducts: boolean;
+  hasLocalFreshProducts: boolean;
+}
+
+function getProductTotalAvailableStock(product: StorefrontProduct): number {
+  return product.variants.reduce(
+    (sum, v) =>
+      sum +
+      (v.isMadeToOrder
+        ? (v.madeToOrderAvailable ?? 0)
+        : v.batches.reduce((bs, b) => bs + b.available, 0)),
+    0,
+  );
+}
+
+/**
+ * Computes availability priority tier for default ("featured") catalog ordering:
+ * - 0: Orderable right now (in season / year-round AND has positive stock/capacity)
+ * - 1: Future / upcoming seasonal harvest (e.g. "Opens Apr 1")
+ * - 2: Currently out of stock or off-season
+ */
+export function getProductAvailabilitySortRank(
+  product: StorefrontProduct,
+  todayIst?: string,
+): 0 | 1 | 2 {
+  const seasonal = evaluateSeasonalWindow(product, todayIst);
+  if (seasonal.isOrderable && getProductTotalAvailableStock(product) > 0) {
+    return 0;
+  }
+  if (!seasonal.isOrderable && seasonal.status === 'UPCOMING') {
+    return 1;
+  }
+  return 2;
+}
+
+/**
+ * Sorts products so orderable-now items always appear before future/upcoming seasonal
+ * items and out-of-stock items, preserving deterministic alphabetical order within each tier.
+ */
+export function sortProductsByAvailabilityAndFeatured(
+  products: ReadonlyArray<StorefrontProduct>,
+  todayIst?: string,
+): StorefrontProduct[] {
+  return [...products].sort((a, b) => {
+    const rankDiff =
+      getProductAvailabilitySortRank(a, todayIst) -
+      getProductAvailabilitySortRank(b, todayIst);
+    if (rankDiff !== 0) return rankDiff;
+    return a.title.localeCompare(b.title);
+  });
+}
+
+export function computeCatalogFacets(
+  products: ReadonlyArray<StorefrontProduct>,
+): CatalogFacets {
+  const packagingSet = new Set<StorefrontVariant['packagingType']>();
+  let maxPricePaise = 0;
+  let hasTrialPacks = false;
+  let hasExportProducts = false;
+  let hasLocalFreshProducts = false;
+
+  for (const p of products) {
+    if (p.isExportEligible) hasExportProducts = true;
+    for (const v of p.variants) {
+      packagingSet.add(v.packagingType);
+      if (v.salePricePaise > maxPricePaise) maxPricePaise = v.salePricePaise;
+      if (v.isTrialSize) hasTrialPacks = true;
+      if (v.shippingProfileCode === 'LOCAL_FRESH') hasLocalFreshProducts = true;
+    }
+  }
+
+  return {
+    packagingTypes: Array.from(packagingSet),
+    maxPriceRupees: Math.ceil(maxPricePaise / 100),
+    hasTrialPacks,
+    hasExportProducts,
+    hasLocalFreshProducts,
+  };
+}
+
 export async function getAllApprovedProducts(): Promise<StorefrontProduct[]> {
   if (!hasDatabaseConfigured()) {
     if (isProdRuntime()) throw new Error('CATALOG_DATABASE_UNCONFIGURED');
     return [];
   }
   try {
-    return await refreshMadeToOrderAvailability(await getCachedAllApprovedProducts());
+    const hydrated = await refreshMadeToOrderAvailability(await getCachedAllApprovedProducts());
+    return sortProductsByAvailabilityAndFeatured(hydrated);
   } catch (err) {
     if (isProdRuntime()) throw err;
     return [];
@@ -392,6 +477,8 @@ export function filterCatalogProducts(
         Math.min(...b.variants.map((v) => v.salePricePaise)) -
         Math.min(...a.variants.map((v) => v.salePricePaise)),
     );
+  } else if (!filters.sort_by || filters.sort_by === 'featured') {
+    list = sortProductsByAvailabilityAndFeatured(list);
   }
 
   return list;

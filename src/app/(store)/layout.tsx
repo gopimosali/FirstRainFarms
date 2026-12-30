@@ -5,15 +5,23 @@ import { BrandedQrGraphic } from '@/components/store/branded-qr';
 import { CartDrawer } from '@/components/store/cart-drawer';
 import { MobileBottomNav } from '@/components/store/mobile-bottom-nav';
 import { StoreHeader } from '@/components/store/store-header';
-import { getActiveCategories } from '@/lib/catalog/queries';
+import { computeCategoryProductCounts } from '@/lib/catalog/categories';
+import { getActiveCategories, getAllApprovedProducts } from '@/lib/catalog/queries';
 import { getAnnouncementBarSettings } from '@/lib/settings/storefront-settings';
 
 export default async function StoreLayout({ children }: { children: React.ReactNode }) {
-  const [announcementBar, activeCategories] = await Promise.all([
+  const [announcementBar, activeCategories, approvedProducts] = await Promise.all([
     getAnnouncementBarSettings(),
     getActiveCategories(),
+    getAllApprovedProducts(),
   ]);
-  const footerCategories = activeCategories.filter((c) => !c.parentId).slice(0, 7);
+  const categoryCounts = computeCategoryProductCounts(approvedProducts);
+  const footerCategories = activeCategories
+    .filter((c) => !c.parentId && (categoryCounts[c.slug] ?? 0) > 0)
+    .slice(0, 7);
+  const hasTrialOrComboCatalog =
+    approvedProducts.length >= 3 ||
+    approvedProducts.some((p) => p.variants.some((v) => v.isTrialSize));
 
   return (
     <div className="flex min-h-screen flex-col bg-frf-ivory pb-16 md:pb-0">
@@ -61,16 +69,17 @@ export default async function StoreLayout({ children }: { children: React.ReactN
             <Image
               src="/brand/logos/logo-horizontal-light.webp"
               alt="First Rain Farms"
-              width={200}
-              height={50}
-              className="h-10 w-auto"
+              width={160}
+              height={40}
+              sizes="160px"
+              className="h-10 w-[160px] object-contain object-left"
             />
             <p className="mt-3 font-accent text-sm italic text-frf-terracotta">
               Life Grows Here, Naturally.
             </p>
             <p className="mt-2 max-w-sm text-xs leading-relaxed text-frf-forest/75">
               Connecting verified Indian village farmers directly with families across India and
-              abroad. Small-batch ghee, cold-pressed oils, heirloom spices, pickles, and millets.
+              abroad. Thoughtfully sourced seasonal farm harvests and traditional village foods.
             </p>
             <div className="mt-4 flex flex-wrap gap-1.5 text-[11px] font-medium text-frf-forest/75">
               <span className="rounded-md border border-frf-forest/15 bg-white px-2.5 py-1">
@@ -96,14 +105,16 @@ export default async function StoreLayout({ children }: { children: React.ReactN
               ))}
               <li>
                 <Link href="/shop" className="hover:text-frf-terracotta">
-                  Shop All Categories
+                  Shop All Harvests
                 </Link>
               </li>
-              <li>
-                <Link href="/gifting" className="hover:text-frf-terracotta">
-                  Combos &amp; Gift Boxes
-                </Link>
-              </li>
+              {hasTrialOrComboCatalog && (
+                <li>
+                  <Link href="/gifting" className="hover:text-frf-terracotta">
+                    Combos &amp; Gift Boxes
+                  </Link>
+                </li>
+              )}
             </ul>
           </div>
 

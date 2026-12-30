@@ -4,6 +4,7 @@ import { createLoader, type SearchParams } from 'nuqs/server';
 import { ShopCatalogShell } from '@/components/store/shop-catalog-shell';
 import { computeCategoryProductCounts } from '@/lib/catalog/categories';
 import {
+  computeCatalogFacets,
   getActiveCategories,
   getAllApprovedProducts,
   getCategoryBySlug,
@@ -71,6 +72,7 @@ export default async function CollectionPage({ params, searchParams }: Collectio
   ]);
 
   const categoryCounts = computeCategoryProductCounts(allApproved);
+  const catalogFacets = computeCatalogFacets(allApproved);
 
   return (
     <ShopCatalogShell
@@ -85,6 +87,7 @@ export default async function CollectionPage({ params, searchParams }: Collectio
       products={products}
       categoryCounts={categoryCounts}
       totalCatalogCount={allApproved.length}
+      catalogFacets={catalogFacets}
     />
   );
 }

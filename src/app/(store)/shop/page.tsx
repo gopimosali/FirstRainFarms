@@ -3,6 +3,7 @@ import { createLoader, type SearchParams } from 'nuqs/server';
 import { ShopCatalogShell } from '@/components/store/shop-catalog-shell';
 import { computeCategoryProductCounts } from '@/lib/catalog/categories';
 import {
+  computeCatalogFacets,
   getActiveCategories,
   getAllApprovedProducts,
   queryCatalogProducts,
@@ -31,7 +32,7 @@ export async function generateMetadata({ searchParams }: ShopPageProps): Promise
   return {
     title: 'Shop Village Harvests',
     description:
-      'Shop small-batch cultured cow ghee, wood-pressed oils, heirloom spices, village pickles, fresh farm produce, and unpolished millets directly from partner Indian villages.',
+      'Shop fresh village farm harvests and traditional small-batch foods directly from partner Indian villages with harvest traceability.',
     alternates: { canonical: '/shop' },
     robots: hasFacetParams ? { index: false, follow: true } : { index: true, follow: true },
   };
@@ -57,11 +58,12 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
   ]);
 
   const categoryCounts = computeCategoryProductCounts(allApproved);
+  const catalogFacets = computeCatalogFacets(allApproved);
 
   return (
     <ShopCatalogShell
       title="Shop All Village Harvests"
-      description="Small-batch ghee, cold-pressed oils, heirloom spices, pickles, and unpolished millets — direct from partner Indian villages with QR harvest traceability."
+      description="Fresh seasonal harvests and traditional small-batch village foods — direct from partner Indian villages with QR harvest traceability."
       activeCategorySlug={filters.category_slug ?? 'all'}
       categories={categories.map((c) => ({
         slug: c.slug,
@@ -71,6 +73,7 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
       products={products}
       categoryCounts={categoryCounts}
       totalCatalogCount={allApproved.length}
+      catalogFacets={catalogFacets}
     />
   );
 }

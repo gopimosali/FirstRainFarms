@@ -50,7 +50,17 @@ const PACKAGING_OPTIONS: Array<{
   { value: 'GLASS_JAR', label: 'Glass Jar' },
   { value: 'TIN', label: 'Export Tin' },
   { value: 'POUCH', label: 'Kraft Pouch' },
+  { value: 'BOX', label: 'Farm Box' },
+  { value: 'PET_EXPORT', label: 'Export Bottle' },
 ];
+
+export interface ShopCatalogFacets {
+  packagingTypes: Array<(typeof PACKAGING_TYPE_VALUES)[number]>;
+  maxPriceRupees: number;
+  hasTrialPacks: boolean;
+  hasExportProducts: boolean;
+  hasLocalFreshProducts: boolean;
+}
 
 export interface ShopCatalogShellProps {
   title: string;
@@ -60,6 +70,7 @@ export interface ShopCatalogShellProps {
   products: StorefrontProduct[];
   categoryCounts: Record<string, number>;
   totalCatalogCount: number;
+  catalogFacets?: ShopCatalogFacets;
 }
 
 export function ShopCatalogShell({
@@ -69,6 +80,7 @@ export function ShopCatalogShell({
   products,
   categoryCounts,
   totalCatalogCount,
+  catalogFacets,
 }: ShopCatalogShellProps) {
   const [sortOpen, setSortOpen] = useState(true);
   const [filtersOpen, setFiltersOpen] = useState(true);
@@ -109,7 +121,39 @@ export function ShopCatalogShell({
     });
   }
 
-  function renderSidebarCards() {
+  const facets: ShopCatalogFacets = catalogFacets ?? {
+    packagingTypes: Array.from(
+      new Set(products.flatMap((p) => p.variants.map((v) => v.packagingType))),
+    ),
+    maxPriceRupees: Math.ceil(
+      Math.max(0, ...products.flatMap((p) => p.variants.map((v) => v.salePricePaise))) / 100,
+    ),
+    hasTrialPacks: products.some((p) => p.variants.some((v) => v.isTrialSize)),
+    hasExportProducts: products.some((p) => p.isExportEligible),
+    hasLocalFreshProducts: products.some((p) =>
+      p.variants.some((v) => v.shippingProfileCode === 'LOCAL_FRESH'),
+    ),
+  };
+
+  const visiblePricePresets = PRICE_PRESETS.filter((preset) => {
+    const isSelected = params.min_price === preset.min && params.max_price === preset.max;
+    if (isSelected) return true;
+    if (facets.maxPriceRupees <= 0) return true;
+    if (preset.min !== null && facets.maxPriceRupees < preset.min) return false;
+    return true;
+  });
+
+  const visiblePackagingOptions = PACKAGING_OPTIONS.filter(
+    (opt) =>
+      facets.packagingTypes.includes(opt.value) || params.packaging_type === opt.value,
+  );
+  const showPackagingFilter =
+    visiblePackagingOptions.length > 1 || Boolean(params.packaging_type);
+  const showShippingFilter = facets.hasExportProducts || Boolean(params.shipping_type);
+  const showTrialPacksFilter = facets.hasTrialPacks || params.is_trial_size;
+  const showCombosPill = facets.hasTrialPacks || totalCatalogCount >= 3;
+
+  function renderSidebarCards(idPrefix: string) {
     const deliveryMode =
       params.shipping_type === 'intl_export'
         ? 'export'
@@ -137,9 +181,11 @@ export function ShopCatalogShell({
 
           {sortOpen && (
             <div className="border-t border-frf-forest/10 px-4 pb-4 pt-3">
-              <label className="block">
+              <label htmlFor={`${idPrefix}-sort-by`} className="block">
                 <span className="text-xs font-medium text-frf-forest/70">Sort Results By</span>
                 <select
+                  id={`${idPrefix}-sort-by`}
+                  name="sort_by"
                   aria-label="Sort results by"
                   value={params.sort_by}
                   onChange={(e) =>
@@ -147,7 +193,7 @@ export function ShopCatalogShell({
                   }
                   className="mt-2 h-10 w-full rounded-lg border border-frf-forest/18 bg-white px-3 text-xs font-semibold text-frf-forest focus:border-frf-forest focus:outline-none"
                 >
-                  <option value="featured">Most Popular</option>
+                  <option value="featured">Available First</option>
                   <option value="price_asc">Price: Low to High</option>
                   <option value="price_desc">Price: High to Low</option>
                   <option value="newest">Newest Harvest</option>
@@ -182,39 +228,43 @@ export function ShopCatalogShell({
 
           {filtersOpen && (
             <div className="divide-y divide-frf-forest/10 border-t border-frf-forest/10">
-              {/* 1. Segmented Delivery Toggle (All | India | Export) */}
-              <div className="p-4">
-                <p className="text-xs font-medium text-frf-forest/70">Shipping</p>
-                <div className="mt-2.5 grid grid-cols-3 gap-1.5">
-                  {[
-                    { key: 'all', label: 'All', val: null },
-                    { key: 'india', label: 'India', val: 'pan_india' as const },
-                    { key: 'export', label: 'Export', val: 'intl_export' as const },
-                  ].map((opt) => {
-                    const active = deliveryMode === opt.key;
-                    return (
-                      <button
-                        key={opt.key}
-                        type="button"
-                        onClick={() => setParams({ shipping_type: opt.val })}
-                        className={`min-h-9 rounded-lg border text-xs font-semibold transition-colors ${
-                          active
-                            ? 'border-frf-terracotta bg-frf-terracotta text-white shadow-2xs'
-                            : 'border-frf-forest/15 bg-white text-frf-forest hover:border-frf-forest/40'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
+              {/* 1. Segmented Delivery Toggle (shown when export items exist or filter is active) */}
+              {showShippingFilter && (
+                <div className="p-4">
+                  <p className="text-xs font-medium text-frf-forest/70">Shipping</p>
+                  <div className="mt-2.5 grid grid-cols-3 gap-1.5">
+                    {[
+                      { key: 'all', label: 'All', val: null },
+                      { key: 'india', label: 'India', val: 'pan_india' as const },
+                      { key: 'export', label: 'Export', val: 'intl_export' as const },
+                    ].map((opt) => {
+                      const active = deliveryMode === opt.key;
+                      return (
+                        <button
+                          key={opt.key}
+                          type="button"
+                          onClick={() => setParams({ shipping_type: opt.val })}
+                          className={`min-h-9 rounded-lg border text-xs font-semibold transition-colors ${
+                            active
+                              ? 'border-frf-terracotta bg-frf-terracotta text-white shadow-2xs'
+                              : 'border-frf-forest/15 bg-white text-frf-forest hover:border-frf-forest/40'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
+              )}
 
-              {/* 2. Price Range (Min to Max + Quick Presets) */}
+              {/* 2. Price Range (Min to Max + Dynamic Quick Presets) */}
               <div className="p-4">
                 <p className="text-xs font-medium text-frf-forest/70">Price (₹)</p>
                 <div className="mt-2.5 flex items-center gap-2">
                   <input
+                    id={`${idPrefix}-min-price`}
+                    name="min_price"
                     type="number"
                     min={0}
                     inputMode="numeric"
@@ -229,6 +279,8 @@ export function ShopCatalogShell({
                   />
                   <span className="text-xs text-frf-forest/45">to</span>
                   <input
+                    id={`${idPrefix}-max-price`}
+                    name="max_price"
                     type="number"
                     min={0}
                     inputMode="numeric"
@@ -242,75 +294,93 @@ export function ShopCatalogShell({
                     className="h-9 w-full rounded-lg border border-frf-forest/18 bg-white px-2.5 text-xs text-frf-forest placeholder:text-frf-forest/40 focus:border-frf-forest focus:outline-none"
                   />
                 </div>
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {PRICE_PRESETS.map((preset) => {
-                    const active =
-                      params.min_price === preset.min && params.max_price === preset.max;
-                    return (
-                      <button
-                        key={preset.label}
-                        type="button"
-                        onClick={() =>
-                          setParams(
+                {visiblePricePresets.length > 0 && (
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {visiblePricePresets.map((preset) => {
+                      const active =
+                        params.min_price === preset.min && params.max_price === preset.max;
+                      return (
+                        <button
+                          key={preset.label}
+                          type="button"
+                          onClick={() =>
+                            setParams(
+                              active
+                                ? { min_price: null, max_price: null }
+                                : { min_price: preset.min, max_price: preset.max },
+                            )
+                          }
+                          className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
                             active
-                              ? { min_price: null, max_price: null }
-                              : { min_price: preset.min, max_price: preset.max },
-                          )
-                        }
-                        className={`rounded-md px-2 py-1 text-[11px] font-medium transition-colors ${
-                          active
-                            ? 'bg-frf-forest text-white'
-                            : 'bg-frf-ivory text-frf-forest/75 hover:bg-frf-cream'
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    );
-                  })}
+                              ? 'bg-frf-forest text-white'
+                              : 'bg-frf-ivory text-frf-forest/75 hover:bg-frf-cream'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* 3. Packaging Dropdown (shown only when multiple packaging types exist in catalog) */}
+              {showPackagingFilter && (
+                <div className="p-4">
+                  <label htmlFor={`${idPrefix}-packaging`} className="block">
+                    <span className="text-xs font-medium text-frf-forest/70">Packaging</span>
+                    <select
+                      id={`${idPrefix}-packaging`}
+                      name="packaging_type"
+                      aria-label="Packaging type"
+                      value={params.packaging_type ?? ''}
+                      onChange={(e) =>
+                        setParams({
+                          packaging_type: (e.target.value || null) as
+                            | (typeof PACKAGING_TYPE_VALUES)[number]
+                            | null,
+                        })
+                      }
+                      className="mt-2 h-10 w-full rounded-lg border border-frf-forest/18 bg-white px-3 text-xs font-semibold text-frf-forest focus:border-frf-forest focus:outline-none"
+                    >
+                      <option value="">All Packaging</option>
+                      {visiblePackagingOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
                 </div>
-              </div>
+              )}
 
-              {/* 3. Packaging Dropdown */}
-              <div className="p-4">
-                <label className="block">
-                  <span className="text-xs font-medium text-frf-forest/70">Packaging</span>
-                  <select
-                    aria-label="Packaging type"
-                    value={params.packaging_type ?? ''}
-                    onChange={(e) =>
-                      setParams({
-                        packaging_type: (e.target.value || null) as
-                          | (typeof PACKAGING_TYPE_VALUES)[number]
-                          | null,
-                      })
-                    }
-                    className="mt-2 h-10 w-full rounded-lg border border-frf-forest/18 bg-white px-3 text-xs font-semibold text-frf-forest focus:border-frf-forest focus:outline-none"
-                  >
-                    <option value="">All Packaging</option>
-                    {PACKAGING_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              {/* 4. Checkbox Rows (Filmbase bottom toggles) */}
+              {/* 4. Checkbox Rows */}
               <div className="space-y-3 p-4">
-                <label className="flex cursor-pointer items-center justify-between text-xs font-medium text-frf-forest">
-                  <span>Trial Packs Only</span>
-                  <input
-                    type="checkbox"
-                    checked={params.is_trial_size}
-                    onChange={() => setParams({ is_trial_size: !params.is_trial_size })}
-                    className="h-4 w-4 rounded border-frf-forest/30 accent-frf-terracotta"
-                  />
-                </label>
+                {showTrialPacksFilter && (
+                  <label
+                    htmlFor={`${idPrefix}-trial-packs`}
+                    className="flex cursor-pointer items-center justify-between text-xs font-medium text-frf-forest"
+                  >
+                    <span>Trial Packs Only</span>
+                    <input
+                      id={`${idPrefix}-trial-packs`}
+                      name="is_trial_size"
+                      type="checkbox"
+                      checked={params.is_trial_size}
+                      onChange={() => setParams({ is_trial_size: !params.is_trial_size })}
+                      className="h-4 w-4 rounded border-frf-forest/30 accent-frf-terracotta"
+                    />
+                  </label>
+                )}
 
-                <label className="flex cursor-pointer items-center justify-between text-xs font-medium text-frf-forest">
+                <label
+                  htmlFor={`${idPrefix}-in-stock`}
+                  className="flex cursor-pointer items-center justify-between text-xs font-medium text-frf-forest"
+                >
                   <span>In Stock Only</span>
                   <input
+                    id={`${idPrefix}-in-stock`}
+                    name="in_stock_only"
                     type="checkbox"
                     checked={params.in_stock_only}
                     onChange={() => setParams({ in_stock_only: !params.in_stock_only })}
@@ -417,12 +487,14 @@ export function ShopCatalogShell({
             </Link>
           );
         })}
-        <Link
-          href="/gifting"
-          className="inline-flex min-h-10 shrink-0 items-center rounded-full border border-frf-forest/15 bg-white px-4 text-xs font-semibold text-frf-forest/85 transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
-        >
-          Combos &amp; Gifting
-        </Link>
+        {showCombosPill && (
+          <Link
+            href="/gifting"
+            className="inline-flex min-h-10 shrink-0 items-center rounded-full border border-frf-forest/15 bg-white px-4 text-xs font-semibold text-frf-forest/85 transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
+          >
+            Combos &amp; Gifting
+          </Link>
+        )}
       </div>
 
       {/* 2b. Contextual Subcategory Pill Strip (shown when active top-level aisle has subcategories) */}
@@ -470,7 +542,7 @@ export function ShopCatalogShell({
       <div className="mt-6 flex items-start gap-6">
         {/* Desktop Sticky Left Sidebar (Sort Card + Filters Card) */}
         <aside aria-label="Sort and filter products" className="sticky top-24 hidden w-[260px] shrink-0 lg:block">
-          {renderSidebarCards()}
+          {renderSidebarCards('desktop')}
         </aside>
 
         {/* Right Column: Search Input + Grid/List Toggle + Product Grid */}
@@ -491,10 +563,12 @@ export function ShopCatalogShell({
             <div className="relative flex-1">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-frf-forest/45" />
               <input
+                id="catalog-search-input"
+                name="search_query"
                 type="search"
                 value={params.search_query}
                 onChange={(e) => setParams({ search_query: e.target.value || null })}
-                placeholder="Search by product name, spice, village, or batch..."
+                placeholder="Search harvests, villages, or batches..."
                 aria-label="Search harvests"
                 className="h-11 w-full rounded-xl border border-frf-forest/12 bg-white pl-10 pr-10 text-sm text-frf-forest shadow-[0_1px_4px_rgba(30,63,50,0.04)] placeholder:text-frf-forest/45 focus:border-frf-forest focus:outline-none"
               />
@@ -564,14 +638,32 @@ export function ShopCatalogShell({
             </div>
           ) : viewMode === 'list' ? (
             <div className="space-y-4">
-              {products.map((product) => (
-                <ProductCard key={product.id} product={product} layout="list" />
+              {products.map((product, index) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  layout="list"
+                  priority={index < 3}
+                />
               ))}
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 xl:grid-cols-3">
-              {products.map((product) => (
-                <ProductCard key={product.id} product={product} layout="grid" />
+            <div
+              className={
+                products.length === 1
+                  ? 'grid max-w-md grid-cols-1 items-start gap-5'
+                  : products.length === 2
+                    ? 'grid grid-cols-1 items-start gap-5 sm:grid-cols-2'
+                    : 'grid grid-cols-1 items-start gap-5 sm:grid-cols-2 xl:grid-cols-3'
+              }
+            >
+              {products.map((product, index) => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  layout="grid"
+                  priority={index < 3}
+                />
               ))}
             </div>
           )}
@@ -605,7 +697,7 @@ export function ShopCatalogShell({
               </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4">{renderSidebarCards()}</div>
+            <div className="flex-1 overflow-y-auto p-4">{renderSidebarCards('mobile')}</div>
 
             <div className="border-t border-frf-forest/12 bg-white p-4">
               <button
