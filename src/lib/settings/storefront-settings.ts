@@ -29,6 +29,7 @@ import {
 export {
   ANNOUNCEMENT_BAR_SETTINGS_KEY,
   announcementBarSettingsSchema,
+  buildUpiAppLinksFromUri,
   buildUpiDeepLink,
   buildWhatsAppLink,
   canOrderAcceptManualPayment,

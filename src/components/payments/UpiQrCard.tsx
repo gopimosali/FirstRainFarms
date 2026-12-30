@@ -1,6 +1,6 @@
 'use client';
 
-import { Check, Copy, Download, Share2, Smartphone } from 'lucide-react';
+import { Check, Copy, Download, Share2 } from 'lucide-react';
 import { useState } from 'react';
 import { UpiAppLogos } from '@/components/payments/UpiAppLogos';
 import { BrandedQrGraphic } from '@/components/store/branded-qr';
@@ -59,6 +59,14 @@ export function UpiQrCard({
     setTimeout(() => setCopiedAmount(false), 1800);
   }
 
+  function handleLaunchUpiApp(appName: string) {
+    // Also copy UPI ID silently so if an app strips pre-filled web amounts, customer can paste in 1 tap
+    void navigator.clipboard?.writeText(upiId).catch(() => undefined);
+    setShareHint(
+      `Opening ${appName} with ${formatInrFromPaise(amountPaise)}… UPI ID (${upiId}) is also copied if your app asks to paste.`,
+    );
+  }
+
   async function handleShareQrToUpiApp() {
     setShareHint(null);
     setSharingQr(true);
@@ -103,7 +111,16 @@ export function UpiQrCard({
   return (
     <div className="space-y-5">
       {/* Mobile-First Same-Phone UPI Actions (top of card so phone shoppers don't scroll past QR) */}
-      <div className="space-y-2.5 sm:hidden">
+      <div className="space-y-3 sm:hidden">
+        <div className="rounded-2xl border border-frf-forest/12 bg-frf-ivory/80 p-3.5">
+          <p className="text-center text-[11px] font-bold uppercase tracking-wider text-frf-forest/70">
+            Tap your UPI app to pay {formatInrFromPaise(amountPaise)}
+          </p>
+          <div className="mt-2.5">
+            <UpiAppLogos upiUri={effectiveUri} onSelectApp={handleLaunchUpiApp} />
+          </div>
+        </div>
+
         <button
           type="button"
           disabled={sharingQr}
@@ -115,19 +132,23 @@ export function UpiQrCard({
             ? 'Preparing QR for UPI App…'
             : `Share QR to UPI App (${formatInrFromPaise(amountPaise)})`}
         </button>
-        <p className="text-center text-[11px] leading-snug text-frf-forest/70">
-          Pick <strong>GPay</strong>, <strong>PhonePe</strong>, <strong>Paytm</strong>, or{' '}
-          <strong>BHIM</strong> in the share menu to scan &amp; pay instantly.
-        </p>
 
         <div className="grid grid-cols-2 gap-2">
-          <a
-            href={effectiveUri}
+          <button
+            type="button"
+            onClick={handleCopyUpi}
             className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-frf-forest/20 bg-white px-3 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
           >
-            <Smartphone className="h-3.5 w-3.5 text-frf-terracotta" />
-            Open UPI App
-          </a>
+            {copiedUpi ? (
+              <>
+                <Check className="h-3.5 w-3.5 text-frf-sage" /> Copied UPI
+              </>
+            ) : (
+              <>
+                <Copy className="h-3.5 w-3.5 text-frf-terracotta" /> Copy UPI ID
+              </>
+            )}
+          </button>
           <button
             type="button"
             onClick={handleCopyAmount}
@@ -174,7 +195,7 @@ export function UpiQrCard({
           is pre-filled
         </p>
         <div className="mt-3">
-          <UpiAppLogos />
+          <UpiAppLogos upiUri={effectiveUri} onSelectApp={handleLaunchUpiApp} />
         </div>
       </div>
 

@@ -248,6 +248,33 @@ export function buildUpiDeepLink(input: {
   return `upi://pay?${query}`;
 }
 
+export interface UpiAppDeepLinks {
+  gpay: string;
+  phonepe: string;
+  paytm: string;
+  bhim: string;
+  upi: string;
+}
+
+/**
+ * Derives app-specific UPI deep links (`tez://`, `phonepe://`, `paytmmp://`,
+ * `bhim://`, `upi://`) from a standard `upi://pay?...` URI so shoppers on BOTH
+ * iPhone (iOS Safari) and Android can launch their preferred installed UPI app
+ * directly with payee, exact amount, and order note pre-filled.
+ */
+export function buildUpiAppLinksFromUri(upiUri: string): UpiAppDeepLinks {
+  const qIndex = upiUri.indexOf('?');
+  const query = qIndex >= 0 ? upiUri.slice(qIndex + 1) : '';
+  const suffix = query ? `?${query}` : '';
+  return {
+    gpay: `tez://upi/pay${suffix}`,
+    phonepe: `phonepe://pay${suffix}`,
+    paytm: `paytmmp://pay${suffix}`,
+    bhim: `bhim://upi/pay${suffix}`,
+    upi: `upi://pay${suffix}`,
+  };
+}
+
 export function buildWhatsAppLink(phone: string, message: string): string {
   const digits = phone.replace(/[^\d]/g, '');
   const normalized = digits.length === 10 ? `91${digits}` : digits;

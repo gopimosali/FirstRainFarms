@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildUpiAppLinksFromUri,
+  buildUpiDeepLink,
   DEFAULT_PAYMENT_SUPPORT_SETTINGS,
   paymentSupportSettingsSchema,
   resolveAvailablePaymentMethods,
@@ -89,5 +91,23 @@ describe('Checkout payment method availability & toggles', () => {
     });
     expect(parsed.enable_manual_upi).toBe(true);
     expect(parsed.enable_razorpay).toBe(true);
+  });
+
+  it('derives iOS & Android app-specific UPI deep links (GPay, PhonePe, Paytm, BHIM, UPI) with exact price', () => {
+    const uri = buildUpiDeepLink({
+      upiId: 'firstrainfarms@okhdfcbank',
+      payeeName: 'First Rain Farms',
+      amountPaise: 25800,
+      orderNumber: 'FRF-2026-000104',
+    });
+    const links = buildUpiAppLinksFromUri(uri);
+    const expectedQuery =
+      'pa=firstrainfarms%40okhdfcbank&pn=First%20Rain%20Farms&am=258.00&cu=INR&tn=First%20Rain%20Farms%20FRF-2026-000104';
+
+    expect(links.gpay).toBe(`tez://upi/pay?${expectedQuery}`);
+    expect(links.phonepe).toBe(`phonepe://pay?${expectedQuery}`);
+    expect(links.paytm).toBe(`paytmmp://pay?${expectedQuery}`);
+    expect(links.bhim).toBe(`bhim://upi/pay?${expectedQuery}`);
+    expect(links.upi).toBe(`upi://pay?${expectedQuery}`);
   });
 });
