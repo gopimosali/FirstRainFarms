@@ -49,7 +49,7 @@ export function MtoWindowQuickControl({
       setAvailableTotal(json.total_available ?? 0);
       setFeedback({
         type: 'success',
-        text: 'Orders paused — shoppers now see a WhatsApp inquiry notice instead of Add to Cart.',
+        text: 'Paused taking new orders — shoppers now see a WhatsApp inquiry notice instead of Add to Cart.',
       });
       router.refresh();
     } catch {
@@ -87,7 +87,7 @@ export function MtoWindowQuickControl({
       setAvailableTotal(json.total_available ?? cap * Math.max(1, variantCount));
       setFeedback({
         type: 'success',
-        text: `Orders resumed — opened ${cap} packs per active size.`,
+        text: `Resumed taking orders — opened ${cap} packs per active size.`,
       });
       router.refresh();
     } catch {
@@ -118,12 +118,12 @@ export function MtoWindowQuickControl({
               {isOpen ? (
                 <>
                   <CheckCircle2 className="h-3 w-3" />
-                  Accepting Fresh Orders
+                  Taking Fresh Orders
                 </>
               ) : (
                 <>
                   <PauseCircle className="h-3 w-3" />
-                  Orders Paused
+                  Not Taking Orders
                 </>
               )}
             </span>
@@ -135,8 +135,8 @@ export function MtoWindowQuickControl({
           </div>
           <p className="text-xs text-frf-forest/75">
             {isOpen
-              ? 'Pause anytime with 1 click — already-paid orders stay untouched while shoppers see a WhatsApp inquiry notice.'
-              : 'Online orders are paused for this harvest. Enter fresh pack capacity per size and click Resume when ready.'}
+              ? 'Pause taking new orders anytime with 1 click — existing orders stay untouched while shoppers see a WhatsApp inquiry notice.'
+              : 'Not taking online orders right now. Enter fresh pack capacity per size and click Resume Taking Orders when ready.'}
           </p>
         </div>
 
@@ -153,7 +153,7 @@ export function MtoWindowQuickControl({
               ) : (
                 <PauseCircle className="h-3.5 w-3.5" />
               )}
-              {busy === 'pause' ? 'Pausing…' : 'Pause Orders'}
+              {busy === 'pause' ? 'Pausing…' : 'Pause Taking Orders'}
             </button>
           ) : (
             <div className="flex items-center gap-2">
@@ -181,7 +181,7 @@ export function MtoWindowQuickControl({
                 ) : (
                   <PlayCircle className="h-3.5 w-3.5" />
                 )}
-                {busy === 'reopen' ? 'Opening…' : 'Resume Orders'}
+                {busy === 'reopen' ? 'Opening…' : 'Resume Taking Orders'}
               </button>
             </div>
           )}

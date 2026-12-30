@@ -373,7 +373,7 @@ export default function OrderSuccessPage() {
                 subtitle: 'Returned to our hub — contact us on WhatsApp or email for help.',
                 bgClass: 'bg-[#3B1F1E] text-frf-cream',
                 badgeClass: 'bg-amber-400/20 text-amber-100 border-amber-300/30',
-                badgeText: 'Returned (RTO)',
+                badgeText: 'Returned to Hub',
               }
             : isPaid && isDelivered
               ? {

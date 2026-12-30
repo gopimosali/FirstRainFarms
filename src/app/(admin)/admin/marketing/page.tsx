@@ -115,7 +115,7 @@ export default async function AdminMarketingPage() {
                             type="submit"
                             className="rounded-md border border-frf-forest/20 bg-white px-2.5 py-1 text-[11px] font-semibold text-frf-forest hover:bg-frf-cream"
                           >
-                            {p.isActive ? 'Pause' : 'Activate'}
+                            {p.isActive ? 'Pause Coupon' : 'Activate Coupon'}
                           </button>
                         </form>
                       ) : (

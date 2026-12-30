@@ -440,8 +440,8 @@ export default async function AdminProductDetailPage({
                       <th className="py-1.5 pr-3">Batch Code</th>
                       <th className="py-1.5 pr-3">Harvest → Expiry</th>
                       <th className="py-1.5 pr-3">Status</th>
-                      <th className="py-1.5 pr-3">On Hand / Reserved / Avail</th>
-                      {canAdjust && <th className="py-1.5 text-right">Atomic Stock Adjust</th>}
+                      <th className="py-1.5 pr-3">In Stock / Held / Available</th>
+                      {canAdjust && <th className="py-1.5 text-right">Adjust Stock</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-frf-forest/8">

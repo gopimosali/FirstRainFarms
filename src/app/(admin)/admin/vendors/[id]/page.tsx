@@ -432,7 +432,7 @@ export default async function AdminVendorDetailPage({
       <section className="overflow-hidden rounded-xl border border-frf-forest/12 bg-white shadow-2xs">
         <div className="border-b border-frf-forest/10 px-4 py-3">
           <h2 className="font-heading text-sm font-bold text-frf-forest">
-            Append-Only Vendor Ledger Statement ({ledgerEntries.length})
+            Vendor Payout Ledger ({ledgerEntries.length})
           </h2>
         </div>
         <div className="overflow-x-auto">

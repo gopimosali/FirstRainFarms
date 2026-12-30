@@ -357,7 +357,7 @@ export function TrackOrderClient() {
                   className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-frf-forest/20 bg-white px-3.5 text-xs font-semibold text-frf-forest hover:bg-frf-cream"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
-                  Reset
+                  Clear
                 </button>
               )}
             </div>
@@ -439,6 +439,35 @@ export function TrackOrderClient() {
             })
           : null;
 
+        const paymentStatusLabelMap: Record<string, string> = {
+          PENDING: 'Awaiting Payment',
+          PAID: 'Paid',
+          PARTIALLY_REFUNDED: 'Partially Refunded',
+          REFUNDED: 'Refunded',
+          FAILED: 'Payment Failed',
+          EXPIRED: 'Payment Expired',
+          PAID_REFUND_REQUIRED: 'Refund Pending',
+        };
+        const fulfillmentStatusLabelMap: Record<string, string> = {
+          UNFULFILLED: tracked.payment_status === 'PAID' ? 'Preparing Order' : 'Order Received',
+          BATCHED_FOR_EXPORT: 'Scheduled for Export',
+          PACKING: 'Freshly Packing',
+          READY_TO_SHIP: 'Ready to Dispatch',
+          PARTIALLY_SHIPPED: 'Partially Dispatched',
+          SHIPPED: 'Dispatched',
+          DELIVERED: 'Delivered',
+          RTO: 'Returned to Hub',
+          CANCELLED: 'Cancelled',
+        };
+        const paymentBadgeLabel =
+          tracked.reservation_expired && !hasMarkedPaid && isPendingManualOrder
+            ? 'Payment Expired'
+            : isPendingManualOrder && hasMarkedPaid
+              ? 'Verifying Payment'
+              : (paymentStatusLabelMap[tracked.payment_status] ?? tracked.payment_status);
+        const fulfillmentBadgeLabel =
+          fulfillmentStatusLabelMap[tracked.fulfillment_status] ?? tracked.fulfillment_status;
+
         return (
           <div className="mt-6 rounded-2xl border border-frf-forest/12 bg-white p-5 shadow-2xs sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-frf-forest/10 pb-4">
@@ -456,14 +485,10 @@ export function TrackOrderClient() {
               </div>
               <div className="flex gap-2 text-[11px] font-bold">
                 <span className={`rounded-md px-2.5 py-1 ${paymentBadgeClass}`}>
-                  {tracked.reservation_expired && !hasMarkedPaid && isPendingManualOrder
-                    ? 'PAYMENT EXPIRED'
-                    : isPendingManualOrder && hasMarkedPaid
-                      ? 'VERIFYING PAYMENT'
-                      : tracked.payment_status}
+                  {paymentBadgeLabel}
                 </span>
                 <span className={`rounded-md px-2.5 py-1 ${fulfillmentBadgeClass}`}>
-                  {tracked.fulfillment_status}
+                  {fulfillmentBadgeLabel}
                 </span>
               </div>
             </div>

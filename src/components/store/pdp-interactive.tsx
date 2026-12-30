@@ -389,7 +389,7 @@ export function PdpInteractive({
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-frf-forest">
               <QrCode className="h-4 w-4 shrink-0 text-frf-terracotta" />
-              Active FEFO Harvest Batch
+              Current Fresh Harvest Batch
             </span>
             <Link
               href={`/batch/${activeBatch.batchCode}`}

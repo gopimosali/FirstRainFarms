@@ -622,7 +622,7 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
               className="inline-flex h-9 items-center gap-1.5 rounded-full border border-frf-forest/25 px-3 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta disabled:opacity-50"
             >
               <XCircle className="h-3.5 w-3.5" />
-              Cancel
+              Cancel Unpaid Order
             </button>
           )}
 
@@ -653,7 +653,7 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
               className="inline-flex h-9 items-center gap-1.5 rounded-full border border-frf-forest/20 bg-white px-3 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
             >
               <Sprout className="h-3.5 w-3.5" />
-              Custom Harvest Date
+              Record Harvest Batch
             </button>
           )}
 

@@ -103,7 +103,7 @@ export default async function AdminCustomerDetailPage({
         <section className="overflow-hidden rounded-xl border border-frf-forest/12 bg-white shadow-2xs">
           <div className="border-b border-frf-forest/10 px-4 py-3">
             <h2 className="font-heading text-sm font-bold text-frf-forest">
-              Append-Only Wallet Ledger
+              Wallet Transaction History
             </h2>
           </div>
           <div className="divide-y divide-frf-forest/8 text-xs">

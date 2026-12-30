@@ -73,13 +73,20 @@ const BADGE_STYLES: Record<string, string> = {
   // Neutral / Draft
   DRAFT: 'bg-stone-100 text-stone-700 ring-stone-500/20',
   ARCHIVED: 'bg-stone-100 text-stone-600 ring-stone-500/20',
+  DEPLETED: 'bg-stone-100 text-stone-700 ring-stone-500/20',
   NONE: 'bg-stone-100 text-stone-500 ring-stone-500/15',
   HIDDEN: 'bg-stone-100 text-stone-600 ring-stone-500/20',
 };
 
+const BADGE_DEFAULT_LABELS: Record<string, string> = {
+  DEPLETED: 'Finished (0 Left)',
+  UNFULFILLED: 'Not Dispatched',
+  RTO: 'Returned (RTO)',
+};
+
 export function StatusBadge({ status, label }: { status: string; label?: string }) {
   const style = BADGE_STYLES[status] ?? 'bg-frf-cream text-frf-forest ring-frf-forest/15';
-  const text = label ?? status.replace(/_/g, ' ');
+  const text = label ?? BADGE_DEFAULT_LABELS[status] ?? status.replace(/_/g, ' ');
   return (
     <span
       className={`inline-flex items-center whitespace-nowrap rounded-md px-2 py-0.5 text-[11px] font-semibold ring-1 ring-inset ${style}`}

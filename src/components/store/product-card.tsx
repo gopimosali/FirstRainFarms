@@ -98,7 +98,7 @@ export function ProductCard({
           {isMtoPaused ? (
             <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-md bg-frf-cream/95 px-2 py-0.5 text-[10px] font-bold text-frf-forest shadow-xs backdrop-blur-xs">
               <MessageCircle className="h-2.5 w-2.5 text-frf-terracotta" />
-              Orders Paused
+              Not Taking Orders
             </span>
           ) : savingsPct > 0 ? (
             <span className="absolute left-2 top-2 rounded-md bg-frf-terracotta px-1.5 py-0.5 text-[10px] font-bold text-white shadow-xs">
@@ -280,7 +280,7 @@ export function ProductCard({
           ) : isMtoPaused ? (
             <span className="inline-flex items-center gap-1 rounded-md bg-frf-cream/95 px-2 py-1 text-[10px] font-bold text-frf-forest shadow-xs backdrop-blur-xs">
               <MessageCircle className="h-3 w-3 shrink-0 text-frf-terracotta" />
-              Orders Paused
+              Not Taking Orders
             </span>
           ) : selectedVariant.isTrialSize ? (
             <span className="rounded-md bg-frf-forest px-2 py-1 text-[11px] font-bold text-white shadow-xs">

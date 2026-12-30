@@ -95,8 +95,8 @@ export default async function AdminInventoryPage({
               <th className="px-4 py-2.5">Product &amp; SKU</th>
               <th className="px-4 py-2.5">Harvest → Expiry</th>
               <th className="px-4 py-2.5">Status</th>
-              <th className="px-4 py-2.5 text-right">On Hand / Reserved / Avail</th>
-              {canAdjust && <th className="px-4 py-2.5 text-right">Atomic Adjust</th>}
+              <th className="px-4 py-2.5 text-right">In Stock / Held / Available</th>
+              {canAdjust && <th className="px-4 py-2.5 text-right">Adjust Stock</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-frf-forest/8">
@@ -173,7 +173,7 @@ export default async function AdminInventoryPage({
       <section className="overflow-hidden rounded-xl border border-frf-forest/12 bg-white shadow-2xs">
         <div className="border-b border-frf-forest/10 px-4 py-3">
           <h2 className="font-heading text-sm font-bold text-frf-forest">
-            Recent Append-Only Inventory Movements ({movements.length})
+            Recent Stock History ({movements.length})
           </h2>
         </div>
         <div className="overflow-x-auto">
