@@ -85,9 +85,9 @@ export default function CheckoutPage() {
   const [couponCode, setCouponCode] = useState('');
   const [availablePaymentMethods, setAvailablePaymentMethods] = useState<
     CheckoutPaymentMethodChoice[]
-  >(['MANUAL_UPI']);
+  >([]);
   const [selectedPaymentMethod, setSelectedPaymentMethod] =
-    useState<CheckoutPaymentMethodChoice | null>('MANUAL_UPI');
+    useState<CheckoutPaymentMethodChoice | null>(null);
   const [paymentMethodsLoaded, setPaymentMethodsLoaded] = useState(false);
   const [quote, setQuote] = useState<{
     for_key: string;
@@ -1012,7 +1012,12 @@ export default function CheckoutPage() {
                     type="button"
                     role="radio"
                     aria-checked={selectedPaymentMethod === 'RAZORPAY'}
-                    onClick={() => setSelectedPaymentMethod('RAZORPAY')}
+                    onClick={() => {
+                      if (selectedPaymentMethod !== 'RAZORPAY') {
+                        setSelectedPaymentMethod('RAZORPAY');
+                        resetCheckout();
+                      }
+                    }}
                     className={`flex min-h-16 flex-col items-start justify-between rounded-2xl border p-3.5 text-left transition ${
                       selectedPaymentMethod === 'RAZORPAY'
                         ? 'border-frf-forest bg-frf-forest/[0.04] ring-1 ring-frf-forest'
@@ -1041,7 +1046,12 @@ export default function CheckoutPage() {
                     type="button"
                     role="radio"
                     aria-checked={selectedPaymentMethod === 'MANUAL_UPI'}
-                    onClick={() => setSelectedPaymentMethod('MANUAL_UPI')}
+                    onClick={() => {
+                      if (selectedPaymentMethod !== 'MANUAL_UPI') {
+                        setSelectedPaymentMethod('MANUAL_UPI');
+                        resetCheckout();
+                      }
+                    }}
                     className={`flex min-h-16 flex-col items-start justify-between rounded-2xl border p-3.5 text-left transition ${
                       selectedPaymentMethod === 'MANUAL_UPI'
                         ? 'border-frf-forest bg-frf-forest/[0.04] ring-1 ring-frf-forest'
@@ -1154,6 +1164,7 @@ export default function CheckoutPage() {
               disabled={
                 isSubmitting ||
                 quotePendingOrBlocked ||
+                !paymentMethodsLoaded ||
                 !selectedPaymentMethod ||
                 (!isAuthenticated && accountCheckStatus === 'exists')
               }

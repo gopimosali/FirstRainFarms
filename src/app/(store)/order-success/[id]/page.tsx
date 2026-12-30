@@ -9,7 +9,6 @@ import {
   Clock,
   Copy,
   Globe,
-  MessageCircle,
   Package,
   QrCode,
   ShieldCheck,
@@ -23,7 +22,6 @@ import { UpiQrCard } from '@/components/payments/UpiQrCard';
 import { VillageHarvestShareCard } from '@/components/store/VillageHarvestShareCard';
 import { canShowOrderSharePrompt, type OrderShareContext } from '@/lib/brand/harvest-share';
 import { getOrderJourneyStepLabel, getOrderJourneyStepState } from '@/lib/orders/journey';
-import { buildWhatsAppLink } from '@/lib/settings/payment-links';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 
 interface OrderStatusPayload {
@@ -239,15 +237,8 @@ export default function OrderSuccessPage() {
   const isPendingPayment = !isCancelled && order.payment_status === 'PENDING';
   const showManualPaymentBox =
     isPendingPayment && order.payment_mode === 'MANUAL_UPI' && Boolean(order.manual_payment_info);
+  const hasSubmittedUtr = Boolean(order.manual_utr_submitted);
   const info = order.manual_payment_info;
-
-  const whatsappUrl =
-    showManualPaymentBox && info
-      ? buildWhatsAppLink(
-          info.whatsapp_number,
-          `Namaste First Rain Farms! I have paid ${formatInrFromPaise(order.amount_due_paise)} for Order ${order.order_number}.${order.manual_utr_submitted ? ` UTR/Ref: ${order.manual_utr_submitted}` : ''} Sharing screenshot here.`,
-        )
-      : null;
 
   const placedDateLabel = order.created_at
     ? new Date(order.created_at).toLocaleDateString('en-IN', {
@@ -335,6 +326,14 @@ export default function OrderSuccessPage() {
                       badgeClass: 'bg-emerald-400/20 text-emerald-100 border-emerald-300/30',
                       badgeText: 'Paid & Confirmed',
                     }
+            : showManualPaymentBox && hasSubmittedUtr
+              ? {
+                  title: 'Payment Reference Received',
+                  subtitle: `UTR ${order.manual_utr_submitted} recorded — no second payment needed while we verify.`,
+                  bgClass: 'bg-frf-forest text-frf-cream',
+                  badgeClass: 'bg-emerald-400/20 text-emerald-100 border-emerald-300/30',
+                  badgeText: 'Awaiting Verification',
+                }
             : showManualPaymentBox
               ? {
                   title: 'Complete UPI Payment',
@@ -468,8 +467,85 @@ export default function OrderSuccessPage() {
               </div>
             )}
 
-            {/* CASE 3: Active Manual UPI Payment — Clean 2-Step Guided Flow */}
-            {showManualPaymentBox && info && (
+            {/* CASE 3a: Manual UPI UTR already submitted — protect against accidental double-payment */}
+            {showManualPaymentBox && info && hasSubmittedUtr && (
+              <section className="frf-paper-card overflow-hidden rounded-3xl">
+                <div className="border-b border-emerald-200/80 bg-emerald-50/75 px-5 py-4 sm:px-6">
+                  <div className="flex items-start gap-3">
+                    <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
+                    <div className="min-w-0">
+                      <h2 className="font-heading text-base font-bold text-emerald-950">
+                        UPI Reference Received — Awaiting Verification
+                      </h2>
+                      <p className="mt-1 text-xs leading-relaxed text-emerald-900/85">
+                        We have recorded UTR{' '}
+                        <strong className="font-mono">{order.manual_utr_submitted}</strong> for{' '}
+                        <strong>{formatInrFromPaise(order.amount_due_paise)}</strong>. No second
+                        payment is needed — our team will verify your transfer and send your GST
+                        invoice shortly.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="space-y-4 p-5 sm:p-6">
+                  <details className="rounded-2xl border border-frf-forest/15 bg-frf-ivory/75 p-4">
+                    <summary className="cursor-pointer text-xs font-semibold text-frf-forest">
+                      Entered a wrong UTR or need to view UPI payment options again?
+                    </summary>
+                    <div className="mt-4 space-y-5">
+                      <form onSubmit={handleSubmitUtr} className="space-y-3">
+                        <label
+                          htmlFor="upi-utr-update-input"
+                          className="block text-xs font-semibold text-frf-forest"
+                        >
+                          Update 12-Digit UPI UTR / Reference Number
+                        </label>
+                        <div className="flex flex-col gap-2.5 sm:flex-row">
+                          <input
+                            id="upi-utr-update-input"
+                            required
+                            inputMode="text"
+                            value={utrInput}
+                            onChange={(e) => setUtrInput(e.target.value)}
+                            placeholder="e.g. 435912345678"
+                            className="h-12 flex-1 rounded-full border border-frf-forest/20 bg-white px-4 font-mono text-sm text-frf-forest placeholder:text-frf-forest/40 focus:border-frf-forest focus:outline-none"
+                          />
+                          <button
+                            type="submit"
+                            disabled={utrSubmitting}
+                            className="min-h-12 shrink-0 rounded-full bg-frf-terracotta px-6 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-frf-forest disabled:opacity-50"
+                          >
+                            {utrSubmitting ? 'Updating…' : 'Update Reference'}
+                          </button>
+                        </div>
+                        {utrMessage && (
+                          <p
+                            className={`text-xs font-medium ${
+                              utrMessage.type === 'error' ? 'text-rose-700' : 'text-frf-forest/80'
+                            }`}
+                          >
+                            {utrMessage.text}
+                          </p>
+                        )}
+                      </form>
+
+                      <UpiQrCard
+                        upiId={info.upi_id}
+                        payeeName={info.upi_payee_name}
+                        amountPaise={order.amount_due_paise}
+                        orderNumber={order.order_number}
+                        upiDeepLink={info.upi_deep_link}
+                        paymentNote={info.payment_note}
+                      />
+                    </div>
+                  </details>
+                </div>
+              </section>
+            )}
+
+            {/* CASE 3b: Active Manual UPI Payment — Clean 2-Step Guided Flow */}
+            {showManualPaymentBox && info && !hasSubmittedUtr && (
               <>
                 {/* Step 1: Pay via UPI */}
                 <section className="frf-paper-card overflow-hidden rounded-3xl">
@@ -499,7 +575,7 @@ export default function OrderSuccessPage() {
                   </div>
                 </section>
 
-                {/* Step 2: Confirm Payment (UTR or WhatsApp) */}
+                {/* Step 2: Confirm Payment (UTR) */}
                 <section className="frf-paper-card overflow-hidden rounded-3xl">
                   <div className="flex items-center gap-2.5 border-b border-frf-forest/10 bg-frf-cream/45 px-5 py-4 sm:px-6">
                     <span className="flex h-7 w-7 items-center justify-center rounded-full bg-frf-terracotta font-mono text-xs font-bold text-white">
@@ -510,7 +586,7 @@ export default function OrderSuccessPage() {
                         Confirm Your Payment
                       </h2>
                       <p className="text-[11px] text-frf-forest/65">
-                        Enter your 12-digit UPI UTR reference or send a screenshot on WhatsApp
+                        Enter your 12-digit UPI UTR / transaction reference number
                       </p>
                     </div>
                   </div>
@@ -563,26 +639,6 @@ export default function OrderSuccessPage() {
                         </p>
                       )}
                     </form>
-
-                    {whatsappUrl && (
-                      <>
-                        <div className="flex items-center gap-3 text-[11px] text-frf-forest/45">
-                          <span className="h-px flex-1 bg-frf-forest/10" />
-                          <span>or fastest verification</span>
-                          <span className="h-px flex-1 bg-frf-forest/10" />
-                        </div>
-
-                        <a
-                          href={whatsappUrl}
-                          target="_blank"
-                          rel="noreferrer noopener"
-                          className="flex min-h-12 w-full items-center justify-center gap-2 rounded-full border border-frf-sage/45 bg-frf-sage/10 px-5 text-xs font-bold text-frf-forest transition-colors hover:bg-frf-sage hover:text-white"
-                        >
-                          <MessageCircle className="h-4 w-4" />
-                          Share Payment Screenshot on WhatsApp
-                        </a>
-                      </>
-                    )}
                   </div>
                 </section>
               </>

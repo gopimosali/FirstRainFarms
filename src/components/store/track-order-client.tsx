@@ -543,21 +543,6 @@ export function TrackOrderClient() {
                   </div>
                 </div>
 
-                {whatsappPhone && (
-                  <a
-                    href={buildWhatsAppLink(
-                      whatsappPhone,
-                      `Namaste First Rain Farms! I paid ${formatInrFromPaise(amountDuePaise)} via UPI for Order ${tracked.order_number}. UTR: ${tracked.manual_utr_submitted}`,
-                    )}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="inline-flex min-h-11 items-center gap-2 rounded-full border border-emerald-700/25 bg-white px-4 text-xs font-semibold text-emerald-900 hover:bg-emerald-50"
-                  >
-                    <MessageCircle className="h-4 w-4 text-emerald-700" />
-                    Share Payment Screenshot on WhatsApp
-                  </a>
-                )}
-
                 {manualInfo && (
                   <details className="rounded-xl border border-emerald-700/15 bg-white/80 p-3.5">
                     <summary className="cursor-pointer text-xs font-semibold text-frf-forest">
@@ -615,24 +600,6 @@ export function TrackOrderClient() {
                 />
 
                 <div className="border-t border-frf-forest/10 pt-4">{utrFormBlock}</div>
-
-                {whatsappPhone && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-frf-forest/10 pt-3 text-xs text-frf-forest/70">
-                    <span>Prefer sharing your payment screenshot directly?</span>
-                    <a
-                      href={buildWhatsAppLink(
-                        whatsappPhone,
-                        `Namaste First Rain Farms! I am paying ${formatInrFromPaise(amountDuePaise)} via UPI for Order ${tracked.order_number}.`,
-                      )}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="inline-flex min-h-10 items-center gap-1.5 font-semibold text-frf-terracotta hover:underline"
-                    >
-                      <MessageCircle className="h-4 w-4" />
-                      Message on WhatsApp
-                    </a>
-                  </div>
-                )}
               </div>
             )}
 

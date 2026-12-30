@@ -14,10 +14,14 @@ export const dynamic = 'force-dynamic';
 const submitUtrSchema = z.object({
   utr_reference: z
     .string()
-    .trim()
-    .min(6, 'Enter a valid 12-digit UPI UTR or transaction reference')
-    .max(60)
-    .regex(/^[A-Za-z0-9._-]+$/, 'Reference should contain only letters, numbers, dots, or hyphens'),
+    .transform((v) => v.replace(/\s+/g, '').trim())
+    .pipe(
+      z
+        .string()
+        .min(6, 'Enter a valid 12-digit UPI UTR or transaction reference')
+        .max(60)
+        .regex(/^[A-Za-z0-9._-]+$/, 'Reference should contain only letters, numbers, dots, or hyphens'),
+    ),
   payment_channel: z.literal('MANUAL_UPI').default('MANUAL_UPI'),
 });
 
@@ -51,15 +55,6 @@ export async function POST(
     );
   }
 
-  const body = await request.json().catch(() => null);
-  const parsed = submitUtrSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? 'Invalid UTR reference' },
-      { status: 400 },
-    );
-  }
-
   const session = await getFreshSessionWithPermissions().catch(() => null);
   const cookieStore = await cookies();
   const guestRaw = cookieStore.get('frf_guest_order')?.value;
@@ -76,15 +71,32 @@ export async function POST(
     return NextResponse.json({ error: 'Order not found' }, { status: 404 });
   }
 
+  // Enforce ownership BEFORE body validation (403 before 400)
   const isOwner =
     (session?.user?.id && order.userId === session.user.id) || guestOrderId === order.id;
   if (!isOwner) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
+  const body = await request.json().catch(() => null);
+  const parsed = submitUtrSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? 'Invalid UTR reference' },
+      { status: 400 },
+    );
+  }
+
   if (order.fulfillmentStatus === 'CANCELLED') {
     return NextResponse.json(
       { error: 'This order has been cancelled and can no longer accept payment.' },
+      { status: 422 },
+    );
+  }
+
+  if (order.razorpayOrderId) {
+    return NextResponse.json(
+      { error: 'This order uses instant Razorpay checkout and does not accept manual UTR references.' },
       { status: 422 },
     );
   }
@@ -108,7 +120,7 @@ export async function POST(
       return NextResponse.json(
         {
           error:
-            'The 24-hour UPI reservation for this order has expired. If you already paid, please share your 12-digit UTR with our team on WhatsApp.',
+            'The payment window for this order has expired. If you already paid, please share your 12-digit UTR with our support team.',
           code: 'RESERVATION_EXPIRED',
         },
         { status: 422 },

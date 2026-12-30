@@ -474,10 +474,6 @@ export function renderOrderPlacedAwaitingPaymentEmail(
       label: 'UPI ID',
       valueHtml: `<strong style="font-family:${FRF_MAIL_FONTS.mono};">${escapeHtml(data.upiId)}</strong> (${escapeHtml(data.upiPayeeName)})`,
     },
-    {
-      label: 'Stock Hold',
-      valueHtml: 'Reserved for 24 hours while we verify your UPI payment',
-    },
   ];
 
   const itemsTable =
@@ -509,10 +505,10 @@ export function renderOrderPlacedAwaitingPaymentEmail(
 
   const bodyHtml = [
     renderMailHeading(`Namaste ${data.customerName},`, {
-      subtitle: 'We have received your order and reserved your fresh farm batch.',
+      subtitle: 'We have received your order — complete UPI payment to confirm.',
     }),
     renderMailParagraph(
-      `Your order <strong>${escapeHtml(data.orderNumber)}</strong> is reserved for 24 hours. Complete your UPI payment using the details below and submit your 12-digit UTR reference on the order page so our team can confirm and pack your harvest.`,
+      `Complete your UPI payment for order <strong>${escapeHtml(data.orderNumber)}</strong> using the details below and submit your 12-digit UTR reference on the order page so our team can confirm and pack your harvest.`,
     ),
     renderMailPanel(renderMailKeyValueList(metaRows), { tone: 'terracotta' }),
     ...(data.paymentNote
@@ -546,7 +542,7 @@ export function renderOrderPlacedAwaitingPaymentEmail(
 
   return renderEmailLayout({
     title: `Order Received — Awaiting UPI Payment (${data.orderNumber}) — First Rain Farms`,
-    preheader: `Order ${data.orderNumber} (${formatInrFromPaise(data.amountDuePaise)}) is reserved for 24h. Pay via UPI to confirm.`,
+    preheader: `Order ${data.orderNumber} (${formatInrFromPaise(data.amountDuePaise)}) — pay via UPI to confirm.`,
     headerTag: 'Awaiting Payment',
     bodyHtml,
     subcopyHtml,
@@ -1005,10 +1001,10 @@ export function renderOrderCancelledEmail(data: OrderCancelledEmailData): string
 
   const bodyHtml = [
     renderMailHeading(`Namaste ${data.customerName},`, {
-      subtitle: 'Your unpaid order reservation has been cancelled.',
+      subtitle: 'Your unpaid order has been cancelled.',
     }),
     renderMailParagraph(
-      `Your order <strong>${escapeHtml(data.orderNumber)}</strong> has been cancelled and the reserved harvest stock has been released. If you already transferred payment via UPI, please reply to this email with your 12-digit UTR reference and our team will assist you right away.`,
+      `Your order <strong>${escapeHtml(data.orderNumber)}</strong> has been cancelled before payment was completed. If you already transferred payment via UPI, please reply to this email with your 12-digit UTR reference and our team will assist you right away.`,
     ),
     renderMailPanel(renderMailKeyValueList(metaRows), { tone: 'terracotta' }),
     renderMailButton({

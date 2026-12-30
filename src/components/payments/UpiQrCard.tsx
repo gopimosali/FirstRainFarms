@@ -122,7 +122,7 @@ export function UpiQrCard({
           is pre-filled
         </p>
         <div className="mt-3 hidden sm:block">
-          <UpiAppLogos upiUri={effectiveUri} onSelectApp={handleLaunchUpiApp} />
+          <UpiAppLogos />
         </div>
       </div>
 
