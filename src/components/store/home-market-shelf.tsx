@@ -16,7 +16,13 @@ interface DynamicTile {
   count: number;
 }
 
-export function HomeMarketShelf({ products }: { products: StorefrontProduct[] }) {
+export function HomeMarketShelf({
+  products,
+  whatsappNumber,
+}: {
+  products: StorefrontProduct[];
+  whatsappNumber?: string;
+}) {
   const [activeTab, setActiveTab] = useState<string>('all');
   const [sortBy, setSortBy] = useState<SortKey>('featured');
 
@@ -177,7 +183,12 @@ export function HomeMarketShelf({ products }: { products: StorefrontProduct[] })
         }
       >
         {displayedProducts.map((product, index) => (
-          <ProductCard key={product.id} product={product} priority={index < 4} />
+          <ProductCard
+            key={product.id}
+            product={product}
+            priority={index < 4}
+            whatsappNumber={whatsappNumber}
+          />
         ))}
       </div>
     </section>

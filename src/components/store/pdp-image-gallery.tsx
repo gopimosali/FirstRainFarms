@@ -319,7 +319,7 @@ export function PdpImageGallery({ product }: PdpImageGalleryProps) {
             .{' '}
             {(selectedVariant.madeToOrderAvailable ?? 0) > 0
               ? `${selectedVariant.madeToOrderAvailable} pack${selectedVariant.madeToOrderAvailable === 1 ? '' : 's'} available right now.`
-              : 'Currently sold out for this round.'}
+              : 'We are currently not accepting online orders for this harvest — please WhatsApp us for the next fresh round.'}
           </p>
         </div>
       )}

@@ -107,6 +107,7 @@ export interface ProductEditorInitialData {
   seasonEndsOn?: string;
   estimatedDispatchDate?: string;
   approvalStatus: 'DRAFT' | 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED' | 'ARCHIVED';
+  mtoAvailableTotal?: number;
   variants: VariantDraft[];
 }
 

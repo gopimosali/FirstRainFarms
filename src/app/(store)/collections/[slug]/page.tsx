@@ -10,6 +10,7 @@ import {
   getCategoryBySlug,
   queryCatalogProducts,
 } from '@/lib/catalog/queries';
+import { getPaymentSupportSettings } from '@/lib/settings/storefront-settings';
 import { catalogQueryParsers } from '@/lib/url/query-params';
 
 const loadCatalogParams = createLoader(catalogQueryParsers);
@@ -55,7 +56,7 @@ export default async function CollectionPage({ params, searchParams }: Collectio
   if (!category) notFound();
 
   const filters = await loadCatalogParams(searchParams);
-  const [allApproved, categories, products] = await Promise.all([
+  const [allApproved, categories, products, paymentSupport] = await Promise.all([
     getAllApprovedProducts(),
     getActiveCategories(),
     queryCatalogProducts({
@@ -69,6 +70,7 @@ export default async function CollectionPage({ params, searchParams }: Collectio
       in_stock_only: filters.in_stock_only,
       sort_by: filters.sort_by,
     }),
+    getPaymentSupportSettings(),
   ]);
 
   const categoryCounts = computeCategoryProductCounts(allApproved);
@@ -88,6 +90,7 @@ export default async function CollectionPage({ params, searchParams }: Collectio
       categoryCounts={categoryCounts}
       totalCatalogCount={allApproved.length}
       catalogFacets={catalogFacets}
+      whatsappNumber={paymentSupport.whatsapp_number}
     />
   );
 }

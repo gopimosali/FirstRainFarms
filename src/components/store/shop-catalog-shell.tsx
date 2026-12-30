@@ -71,6 +71,7 @@ export interface ShopCatalogShellProps {
   categoryCounts: Record<string, number>;
   totalCatalogCount: number;
   catalogFacets?: ShopCatalogFacets;
+  whatsappNumber?: string;
 }
 
 export function ShopCatalogShell({
@@ -81,6 +82,7 @@ export function ShopCatalogShell({
   categoryCounts,
   totalCatalogCount,
   catalogFacets,
+  whatsappNumber,
 }: ShopCatalogShellProps) {
   const [sortOpen, setSortOpen] = useState(true);
   const [filtersOpen, setFiltersOpen] = useState(true);
@@ -644,6 +646,7 @@ export function ShopCatalogShell({
                   product={product}
                   layout="list"
                   priority={index < 3}
+                  whatsappNumber={whatsappNumber}
                 />
               ))}
             </div>
@@ -663,6 +666,7 @@ export function ShopCatalogShell({
                   product={product}
                   layout="grid"
                   priority={index < 3}
+                  whatsappNumber={whatsappNumber}
                 />
               ))}
             </div>

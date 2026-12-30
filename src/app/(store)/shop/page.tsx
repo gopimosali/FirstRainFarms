@@ -9,6 +9,7 @@ import {
   queryCatalogProducts,
 } from '@/lib/catalog/queries';
 import { catalogQueryParsers } from '@/lib/url/query-params';
+import { getPaymentSupportSettings } from '@/lib/settings/storefront-settings';
 
 const loadCatalogParams = createLoader(catalogQueryParsers);
 
@@ -41,7 +42,7 @@ export async function generateMetadata({ searchParams }: ShopPageProps): Promise
 export default async function ShopPage({ searchParams }: ShopPageProps) {
   const filters = await loadCatalogParams(searchParams);
 
-  const [allApproved, categories, products] = await Promise.all([
+  const [allApproved, categories, products, paymentSupport] = await Promise.all([
     getAllApprovedProducts(),
     getActiveCategories(),
     queryCatalogProducts({
@@ -55,6 +56,7 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
       in_stock_only: filters.in_stock_only,
       sort_by: filters.sort_by,
     }),
+    getPaymentSupportSettings(),
   ]);
 
   const categoryCounts = computeCategoryProductCounts(allApproved);
@@ -74,6 +76,7 @@ export default async function ShopPage({ searchParams }: ShopPageProps) {
       categoryCounts={categoryCounts}
       totalCatalogCount={allApproved.length}
       catalogFacets={catalogFacets}
+      whatsappNumber={paymentSupport.whatsapp_number}
     />
   );
 }

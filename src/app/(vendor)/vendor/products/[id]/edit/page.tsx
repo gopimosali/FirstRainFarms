@@ -1,9 +1,10 @@
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, inArray } from 'drizzle-orm';
 import { notFound } from 'next/navigation';
 import { ProductEditorWorkspace } from '@/components/console/product-editor/ProductEditorWorkspace';
 import { type PackagingType } from '@/components/console/product-editor/types';
 import { requireVendorScope } from '@/lib/auth/guards';
 import { formatHierarchicalCategoryOptions } from '@/lib/catalog/categories';
+import { remainingMadeToOrderCapacity } from '@/lib/checkout/made-to-order-rules';
 import { getDb, schema } from '@/lib/db';
 import { getCentralMediaLibrary } from '@/lib/media/library';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
@@ -38,6 +39,28 @@ export default async function VendorEditProductPage({
   ]);
 
   if (!product) notFound();
+
+  const mtoVariantIds = variants.filter((v) => v.isMadeToOrder && v.isActive).map((v) => v.id);
+  const openMtoWindows =
+    mtoVariantIds.length > 0
+      ? await db
+          .select({
+            capacity: schema.madeToOrderWindows.capacity,
+            reserved: schema.madeToOrderWindows.reserved,
+            committed: schema.madeToOrderWindows.committed,
+          })
+          .from(schema.madeToOrderWindows)
+          .where(
+            and(
+              inArray(schema.madeToOrderWindows.variantId, mtoVariantIds),
+              eq(schema.madeToOrderWindows.status, 'OPEN'),
+            ),
+          )
+      : [];
+  const mtoAvailableTotal = openMtoWindows.reduce(
+    (sum, w) => sum + remainingMadeToOrderCapacity(w),
+    0,
+  );
 
   const todayIso = getTodayIstIso();
   const sixMonthsIso = addDaysIso(todayIso, product.shelfLifeDays);
@@ -101,6 +124,7 @@ export default async function VendorEditProductPage({
           | 'APPROVED'
           | 'REJECTED'
           | 'ARCHIVED',
+        mtoAvailableTotal,
         variants: variants.map((v) => ({
           id: v.id,
           label: v.label,

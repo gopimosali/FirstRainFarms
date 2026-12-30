@@ -32,6 +32,7 @@ import { StatusBadge } from '@/components/console/ConsolePrimitives';
 import { resolveDefaultTimelineStageImages } from '@/components/store/product-soil-timeline';
 import { evaluateSeasonalWindow } from '@/lib/catalog/seasonal';
 import { getTodayIstIso } from '@/lib/time/ist';
+import { MtoWindowQuickControl } from '@/components/console/MtoWindowQuickControl';
 import {
   EDITOR_SECTIONS,
   type EditorMediaOption,
@@ -2259,7 +2260,16 @@ export function ProductEditorWorkspace({
                     Made to order after a customer pays
                   </label>
                   {primaryVariant.isMadeToOrder && (
-                    <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                    <div className="mt-3 space-y-3">
+                      {mode === 'edit' && initialData.id && (
+                        <MtoWindowQuickControl
+                          productId={initialData.id}
+                          initialAvailableTotal={initialData.mtoAvailableTotal ?? 0}
+                          variantCount={variants.filter((v) => v.isActive && v.isMadeToOrder).length}
+                          compact
+                        />
+                      )}
+                      <div className="grid gap-3 sm:grid-cols-2">
                       <div>
                         <label className="mb-1 block font-semibold text-frf-forest">
                           Dispatch within (days — 1 = within 24 hours)
@@ -2300,6 +2310,7 @@ export function ProductEditorWorkspace({
                         Only paid orders consume this capacity. Set a new capacity to explicitly open
                         another window; capacity never replenishes automatically.
                       </p>
+                      </div>
                     </div>
                   )}
                 </div>

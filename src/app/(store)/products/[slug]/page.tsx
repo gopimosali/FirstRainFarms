@@ -12,6 +12,7 @@ import { computeRatingSummary } from '@/lib/reviews/eligibility';
 import { getProductReviewsPageData } from '@/lib/reviews/queries';
 import type { ProductReviewsResponse } from '@/lib/reviews/types';
 import { serializeJsonLd } from '@/lib/security/safe-json';
+import { getPaymentSupportSettings } from '@/lib/settings/storefront-settings';
 
 interface ProductPageProps {
   params: Promise<{ slug: string }>;
@@ -70,12 +71,15 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     },
   };
 
-  // Fetch public published reviews server-side (keeps PDP ISR-cacheable; client hydrates viewer eligibility)
-  const initialReviewsData = await getProductReviewsPageData({
-    productId: product.id,
-    productVendorId: product.vendorId ?? '',
-    currentUser: null,
-  }).catch(() => emptyReviewsData);
+  // Fetch public published reviews & WhatsApp support number server-side (keeps PDP ISR-cacheable)
+  const [initialReviewsData, paymentSupport] = await Promise.all([
+    getProductReviewsPageData({
+      productId: product.id,
+      productVendorId: product.vendorId ?? '',
+      currentUser: null,
+    }).catch(() => emptyReviewsData),
+    getPaymentSupportSettings(),
+  ]);
 
   const defaultVariant = product.variants[0];
   const seasonal = evaluateSeasonalWindow(product);
@@ -220,7 +224,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
             </div>
           </div>
 
-          <PdpInteractive product={product} />
+          <PdpInteractive product={product} whatsappNumber={paymentSupport.whatsapp_number} />
 
           {/* Unified Harvest, Origin & Product Details Card */}
           <div className="divide-y divide-frf-forest/10 rounded-2xl border border-frf-forest/15 bg-white/65 px-5">

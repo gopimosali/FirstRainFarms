@@ -1,4 +1,4 @@
-import { asc, desc, eq, inArray } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray } from 'drizzle-orm';
 import { CheckCircle2, ExternalLink, Pencil, Plus } from 'lucide-react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -12,8 +12,10 @@ import {
   ConsolePageHeader,
   StatusBadge,
 } from '@/components/console/ConsolePrimitives';
+import { MtoWindowQuickControl } from '@/components/console/MtoWindowQuickControl';
 import { requirePermission } from '@/lib/auth/guards';
 import { evaluateSeasonalWindow } from '@/lib/catalog/seasonal';
+import { remainingMadeToOrderCapacity } from '@/lib/checkout/made-to-order-rules';
 import { getDb, schema } from '@/lib/db';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
@@ -55,14 +57,35 @@ export default async function AdminProductDetailPage({
     .orderBy(asc(schema.productVariants.salePricePaise));
 
   const variantIds = variants.map((v) => v.id);
-  const batches =
+  const activeMtoVariantIds = variants.filter((v) => v.isMadeToOrder && v.isActive).map((v) => v.id);
+  const [batches, openMtoWindows] = await Promise.all([
     variantIds.length > 0
-      ? await db
+      ? db
           .select()
           .from(schema.productBatches)
           .where(inArray(schema.productBatches.variantId, variantIds))
           .orderBy(desc(schema.productBatches.harvestDate))
-      : [];
+      : Promise.resolve([]),
+    activeMtoVariantIds.length > 0
+      ? db
+          .select({
+            capacity: schema.madeToOrderWindows.capacity,
+            reserved: schema.madeToOrderWindows.reserved,
+            committed: schema.madeToOrderWindows.committed,
+          })
+          .from(schema.madeToOrderWindows)
+          .where(
+            and(
+              inArray(schema.madeToOrderWindows.variantId, activeMtoVariantIds),
+              eq(schema.madeToOrderWindows.status, 'OPEN'),
+            ),
+          )
+      : Promise.resolve([]),
+  ]);
+  const mtoAvailableTotal = openMtoWindows.reduce(
+    (sum, w) => sum + remainingMadeToOrderCapacity(w),
+    0,
+  );
 
   const batchesByVariant = new Map<string, typeof batches>();
   for (const b of batches) {
@@ -113,6 +136,15 @@ export default async function AdminProductDetailPage({
           </>
         }
       />
+
+      {/* 1-Click Pause / Resume for Made-to-Order Harvest Products */}
+      {canWrite && activeMtoVariantIds.length > 0 && (
+        <MtoWindowQuickControl
+          productId={row.product.id}
+          initialAvailableTotal={mtoAvailableTotal}
+          variantCount={activeMtoVariantIds.length}
+        />
+      )}
 
       {/* Top Grid: Product Metadata + Media Gallery + Moderation Controls */}
       <div className="grid gap-5 xl:grid-cols-3">

@@ -60,6 +60,7 @@ Every table below has a complete PostgreSQL DDL across registered Drizzle migrat
 | `POST /api/admin/refunds` | `orders:refund` (+ Step-Up) | 3-phase recoverable refund state machine, Razorpay→Wallet waterfall, gap-free GST Credit Note |
 | `GET /api/admin/reports/export?type=orders\|gst` | `reports:view` | Downloads RFC-4180 CSV for Orders or GSTR-1 Table-12 GST HSN Pack |
 | `POST /api/console/products` & `PATCH /api/console/products/[id]` | `products:write` (+ vendor scope) | Transactional 3-column Product Editor API (multi-variation upsert, opening FEFO harvest batches, role-enforced approval status, duplicate SKU/slug guards) |
+| `POST /api/console/products/[id]/mto-window` | `products:write` (+ vendor scope) | 1-click Pause (`CLOSED`) or Reopen Made-to-Order harvest windows with audit logging & storefront cache revalidation |
 | `POST /api/uploads/presign` & `POST /api/uploads/verify` | Authenticated (`media:manage` / `products:write` / `vendors:manage` for catalog/KYC; `reviews:moderate` for `review_photo` promotion) | R2 private quarantine presigned PUT, magic-byte verification (rejects spoofed SVG/MIME), and CDN promotion |
 | `POST /api/webhooks/razorpay` | HMAC-SHA256 Verified | Atomic `webhook_events` dedupe, exact amount/currency check, all-or-nothing late-payment stock/wallet recovery, `refund.*`, `payment.dispute.*` (`DISPUTE_HOLD`) |
 | `POST /api/webhooks/shiprocket` | Token Verified | Atomic tracking events & 48h settlement window trigger on `DELIVERED` |

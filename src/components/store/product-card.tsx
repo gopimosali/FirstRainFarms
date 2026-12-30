@@ -2,10 +2,21 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
-import { Calendar, Check, Globe, MapPin, QrCode, ShoppingBag, Sprout, Star } from 'lucide-react';
+import {
+  Calendar,
+  Check,
+  Globe,
+  MapPin,
+  MessageCircle,
+  QrCode,
+  ShoppingBag,
+  Sprout,
+  Star,
+} from 'lucide-react';
 import { useState } from 'react';
 import { evaluateSeasonalWindow } from '@/lib/catalog/seasonal';
 import { type StorefrontProduct } from '@/lib/catalog/types';
+import { buildWhatsAppLink } from '@/lib/settings/payment-links';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
 import { useDeliveryContextStore } from '@/stores/delivery-context-store';
@@ -14,10 +25,12 @@ export function ProductCard({
   product,
   layout = 'grid',
   priority = false,
+  whatsappNumber,
 }: {
   product: StorefrontProduct;
   layout?: 'grid' | 'list';
   priority?: boolean;
+  whatsappNumber?: string;
 }) {
   const [selectedVariantId, setSelectedVariantId] = useState(product.variants[0]?.id ?? '');
   const [justAdded, setJustAdded] = useState(false);
@@ -40,6 +53,17 @@ export function ProductCard({
     : selectedVariant.batches.reduce((sum, b) => sum + b.available, 0);
   const seasonal = evaluateSeasonalWindow(product);
   const isSeasonClosed = !seasonal.isOrderable;
+  const isMtoPaused =
+    Boolean(selectedVariant.isMadeToOrder) &&
+    !isSeasonClosed &&
+    !isBlockedInCountry &&
+    availableQty <= 0;
+  const mtoWhatsAppHref = whatsappNumber
+    ? buildWhatsAppLink(
+        whatsappNumber,
+        `Namaste First Rain Farms! I'd like to order ${product.title} (${selectedVariant.label}). Please let me know when you start accepting fresh orders next.`,
+      )
+    : '/contact';
   const activeBatch = selectedVariant.batches[0];
   const savingsPaise = Math.max(0, selectedVariant.mrpPaise - selectedVariant.salePricePaise);
   const savingsPct =
@@ -71,7 +95,12 @@ export function ProductCard({
             sizes="(max-width: 640px) 92vw, 180px"
             className="object-cover object-center transition-transform duration-500 group-hover:scale-[1.03]"
           />
-          {savingsPct > 0 ? (
+          {isMtoPaused ? (
+            <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-md bg-frf-cream/95 px-2 py-0.5 text-[10px] font-bold text-frf-forest shadow-xs backdrop-blur-xs">
+              <MessageCircle className="h-2.5 w-2.5 text-frf-terracotta" />
+              Orders Paused
+            </span>
+          ) : savingsPct > 0 ? (
             <span className="absolute left-2 top-2 rounded-md bg-frf-terracotta px-1.5 py-0.5 text-[10px] font-bold text-white shadow-xs">
               {savingsPct}% OFF
             </span>
@@ -177,28 +206,40 @@ export function ProductCard({
             )}
           </div>
 
-          <button
-            type="button"
-            disabled={isBlockedInCountry || isSeasonClosed || availableQty <= 0}
-            onClick={handleQuickAdd}
-            className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-frf-forest px-4 text-xs font-bold text-white transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/30 sm:w-full"
-          >
-            {isSeasonClosed ? (
-              <>
-                <Calendar className="h-3.5 w-3.5" />
-                {seasonal.closedCtaLabel ?? 'Out of Season'}
-              </>
-            ) : justAdded ? (
-              <>
-                <Check className="h-3.5 w-3.5" /> Added
-              </>
-            ) : (
-              <>
-                <ShoppingBag className="h-3.5 w-3.5" />{' '}
-                {selectedVariant.isMadeToOrder ? 'Order Fresh' : 'Add to Cart'}
-              </>
-            )}
-          </button>
+          {isMtoPaused ? (
+            <a
+              href={mtoWhatsAppHref}
+              target={whatsappNumber ? '_blank' : undefined}
+              rel={whatsappNumber ? 'noopener noreferrer' : undefined}
+              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-[#1E5631] px-4 text-xs font-bold text-white transition-colors hover:bg-frf-forest sm:w-full"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              WhatsApp Us
+            </a>
+          ) : (
+            <button
+              type="button"
+              disabled={isBlockedInCountry || isSeasonClosed || availableQty <= 0}
+              onClick={handleQuickAdd}
+              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-frf-forest px-4 text-xs font-bold text-white transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/30 sm:w-full"
+            >
+              {isSeasonClosed ? (
+                <>
+                  <Calendar className="h-3.5 w-3.5" />
+                  {seasonal.closedCtaLabel ?? 'Out of Season'}
+                </>
+              ) : justAdded ? (
+                <>
+                  <Check className="h-3.5 w-3.5" /> Added
+                </>
+              ) : (
+                <>
+                  <ShoppingBag className="h-3.5 w-3.5" />{' '}
+                  {selectedVariant.isMadeToOrder ? 'Order Fresh' : 'Add to Cart'}
+                </>
+              )}
+            </button>
+          )}
         </div>
       </article>
     );
@@ -235,6 +276,11 @@ export function ProductCard({
               {seasonal.status === 'IN_SEASON'
                 ? 'In Season'
                 : seasonal.closedCtaLabel ?? 'Seasonal'}
+            </span>
+          ) : isMtoPaused ? (
+            <span className="inline-flex items-center gap-1 rounded-md bg-frf-cream/95 px-2 py-1 text-[10px] font-bold text-frf-forest shadow-xs backdrop-blur-xs">
+              <MessageCircle className="h-3 w-3 shrink-0 text-frf-terracotta" />
+              Orders Paused
             </span>
           ) : selectedVariant.isTrialSize ? (
             <span className="rounded-md bg-frf-forest px-2 py-1 text-[11px] font-bold text-white shadow-xs">
@@ -362,32 +408,50 @@ export function ProductCard({
             )}
           </div>
 
-          <button
-            type="button"
-            disabled={isBlockedInCountry || isSeasonClosed || availableQty <= 0}
-            onClick={handleQuickAdd}
-            className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-frf-forest px-4 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/30"
-          >
-            {isSeasonClosed ? (
-              <>
-                <Calendar className="h-4 w-4" />
-                {seasonal.closedCtaLabel ?? 'Out of Season'}
-              </>
-            ) : isBlockedInCountry ? (
-              `Not available in ${destinationCountry}`
-            ) : availableQty <= 0 ? (
-              selectedVariant.isMadeToOrder ? 'Currently Sold Out' : 'Out of Stock'
-            ) : justAdded ? (
-              <>
-                <Check className="h-4 w-4" /> Added to Cart
-              </>
-            ) : (
-              <>
-                <ShoppingBag className="h-4 w-4" />
-                {selectedVariant.isMadeToOrder ? 'Order Fresh' : 'Add to Cart'}
-              </>
-            )}
-          </button>
+          {isMtoPaused ? (
+            <div className="mt-3 space-y-2">
+              <p className="rounded-lg bg-frf-cream/75 px-2.5 py-2 text-[11px] leading-snug text-frf-forest/85">
+                Currently not accepting online orders — please WhatsApp us for the next fresh
+                harvest.
+              </p>
+              <a
+                href={mtoWhatsAppHref}
+                target={whatsappNumber ? '_blank' : undefined}
+                rel={whatsappNumber ? 'noopener noreferrer' : undefined}
+                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#1E5631] px-4 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-frf-forest"
+              >
+                <MessageCircle className="h-4 w-4" />
+                {whatsappNumber ? 'WhatsApp Us to Order' : 'Contact Us to Order'}
+              </a>
+            </div>
+          ) : (
+            <button
+              type="button"
+              disabled={isBlockedInCountry || isSeasonClosed || availableQty <= 0}
+              onClick={handleQuickAdd}
+              className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-frf-forest px-4 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:bg-frf-forest/30"
+            >
+              {isSeasonClosed ? (
+                <>
+                  <Calendar className="h-4 w-4" />
+                  {seasonal.closedCtaLabel ?? 'Out of Season'}
+                </>
+              ) : isBlockedInCountry ? (
+                `Not available in ${destinationCountry}`
+              ) : availableQty <= 0 ? (
+                'Out of Stock'
+              ) : justAdded ? (
+                <>
+                  <Check className="h-4 w-4" /> Added to Cart
+                </>
+              ) : (
+                <>
+                  <ShoppingBag className="h-4 w-4" />
+                  {selectedVariant.isMadeToOrder ? 'Order Fresh' : 'Add to Cart'}
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
     </article>
