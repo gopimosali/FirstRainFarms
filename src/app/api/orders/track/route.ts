@@ -138,9 +138,21 @@ export async function POST(request: Request) {
     madeToOrderDispatchBy: r.madeToOrderDispatchBy,
   }));
 
+  const attr = (order.attributionJson ?? {}) as Record<string, unknown>;
+  const manualUtrSubmitted =
+    typeof attr.manual_utr_submitted === 'string' && attr.manual_utr_submitted.length > 0
+      ? attr.manual_utr_submitted
+      : null;
+  const manualPaymentMarkedPaid = Boolean(
+    attr.manual_payment_marked_paid === true || Boolean(manualUtrSubmitted),
+  );
+  const canPayViaUpi = manualPaymentWindow.canPayViaUpi;
+
   const shareContext = canShowOrderSharePrompt({
     paymentStatus: order.paymentStatus,
     fulfillmentStatus: order.fulfillmentStatus,
+    manualUtrSubmitted,
+    manualPaymentMarkedPaid,
   })
     ? buildOrderShareContext(
         itemRows
@@ -160,11 +172,6 @@ export async function POST(request: Request) {
           })),
       )
     : null;
-
-  const attr = (order.attributionJson ?? {}) as Record<string, unknown>;
-  const manualUtrSubmitted =
-    typeof attr.manual_utr_submitted === 'string' ? attr.manual_utr_submitted : null;
-  const canPayViaUpi = manualPaymentWindow.canPayViaUpi;
 
   const response = NextResponse.json({
     ok: true,
@@ -186,6 +193,7 @@ export async function POST(request: Request) {
         ? manualPaymentWindow.reservationExpiresAt.toISOString()
         : null,
       manual_utr_submitted: manualUtrSubmitted,
+      manual_payment_marked_paid: manualPaymentMarkedPaid,
       manual_payment_info: canPayViaUpi
         ? {
             upi_id: settings.upi_id,
@@ -201,7 +209,7 @@ export async function POST(request: Request) {
           }
         : null,
       support_whatsapp_number:
-        manualPaymentWindow.reservationExpired || Boolean(manualUtrSubmitted)
+        manualPaymentWindow.reservationExpired || manualPaymentMarkedPaid
           ? settings.whatsapp_number
           : null,
       shipments,
@@ -211,7 +219,7 @@ export async function POST(request: Request) {
   });
 
   // Mint signed HttpOnly guest order cookie ONLY when this unpaid manual-UPI order is still payable,
-  // enabling cross-device UTR submission via POST /api/orders/[id]/manual-payment without weakening auth.
+  // enabling cross-device 1-tap "I Have Paid" / "Reset to Pay" via POST /api/orders/[id]/manual-payment without weakening auth.
   if (canPayViaUpi) {
     const secrets = getGuestCookieSecrets();
     const signedOrderCookie = signGuestCookieValue(order.id, secrets.current, {

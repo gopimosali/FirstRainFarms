@@ -37,6 +37,14 @@ export interface AttributionJson {
   creator_code?: string;
   guest_account_requested?: boolean;
   guest_address_label?: string;
+  manual_payment_marked_paid?: boolean;
+  manual_payment_marked_paid_at?: string;
+  manual_payment_notified_at?: string;
+  manual_payment_alert_count?: number;
+  manual_payment_channel?: string;
+  manual_utr_submitted?: string;
+  manual_utr_submitted_at?: string;
+  cancelled_by_admin_at?: string;
 }
 
 export const carts = pgTable(

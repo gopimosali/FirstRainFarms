@@ -32,6 +32,7 @@ import {
   type OrderNotificationSettings,
 } from '@/lib/settings/storefront-settings';
 import { putPrivateDocumentBuffer } from '@/lib/storage/r2';
+import { formatInrFromPaise } from '@/lib/tax/gst';
 
 export type OrderLifecycleEventName =
   | 'order/created'
@@ -619,8 +620,21 @@ export async function dispatchPendingOutboxEvents(options?: {
             .limit(1);
           if (!order) throw new Error(`ORDER_NOT_FOUND:${ev.aggregateId}`);
 
-          // Stale-event guard: skip UTR verification alert if payment was already confirmed or cancelled
+          // Stale-event guard: skip alert if order is no longer pending, or if customer clicked
+          // "Reset to Pay" before the outbox event was dispatched.
           if (order.paymentStatus !== 'PENDING' || order.fulfillmentStatus === 'CANCELLED') {
+            break;
+          }
+          const orderAttr = (order.attributionJson ?? {}) as Record<string, unknown>;
+          const payload = basePayload as { utr_reference?: string; marked_paid?: boolean };
+          if (
+            payload.marked_paid === true &&
+            orderAttr.manual_payment_marked_paid !== true &&
+            !(
+              typeof orderAttr.manual_utr_submitted === 'string' &&
+              orderAttr.manual_utr_submitted.length > 0
+            )
+          ) {
             break;
           }
 
@@ -628,7 +642,6 @@ export async function dispatchPendingOutboxEvents(options?: {
             .select()
             .from(schema.orderItems)
             .where(eq(schema.orderItems.orderId, order.id));
-          const payload = basePayload as { utr_reference?: string };
 
           await notifyOrderManagers({
             tracker,
@@ -756,6 +769,7 @@ export async function dispatchPendingOutboxEvents(options?: {
             reason?: string;
             expired_automatically?: boolean;
             submitted_utr?: string | null;
+            marked_paid?: boolean;
           };
           const reason =
             payload.reason?.trim() ||
@@ -782,11 +796,14 @@ export async function dispatchPendingOutboxEvents(options?: {
             }),
           );
 
-          const submittedUtr =
-            payload.submitted_utr ??
-            ((order.attributionJson as { manual_utr_submitted?: string } | null)
-              ?.manual_utr_submitted ??
-              null);
+          const orderAttr = (order.attributionJson ?? {}) as {
+            manual_utr_submitted?: string;
+            manual_payment_marked_paid?: boolean;
+          };
+          const submittedUtr = payload.submitted_utr ?? (orderAttr.manual_utr_submitted ?? null);
+          const customerMarkedPaid = Boolean(
+            payload.marked_paid === true || orderAttr.manual_payment_marked_paid === true,
+          );
 
           await notifyOrderManagers({
             tracker,
@@ -800,7 +817,9 @@ export async function dispatchPendingOutboxEvents(options?: {
             paymentRef: submittedUtr,
             alertNote: submittedUtr
               ? `Customer had submitted UPI UTR ${submittedUtr} before cancellation/expiry. Verify bank statement before closing — confirm payment or refund if funds arrived. Reason: ${reason}`
-              : `Cancellation reason: ${reason}`,
+              : customerMarkedPaid
+                ? `URGENT: Customer had clicked "I Have Paid" (UPI) before this order expired/cancelled. Verify your UPI/bank app for ${formatInrFromPaise(order.amountDuePaise)} before closing — recover & confirm payment or refund if funds arrived. Reason: ${reason}`
+                : `Cancellation reason: ${reason}`,
           });
           break;
         }

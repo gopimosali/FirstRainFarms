@@ -508,7 +508,7 @@ export function renderOrderPlacedAwaitingPaymentEmail(
       subtitle: 'We have received your order — complete UPI payment to confirm.',
     }),
     renderMailParagraph(
-      `Complete your UPI payment for order <strong>${escapeHtml(data.orderNumber)}</strong> using the details below and submit your 12-digit UTR reference on the order page so our team can confirm and pack your harvest.`,
+      `Complete your UPI payment for order <strong>${escapeHtml(data.orderNumber)}</strong> using the details below and tap <strong>I Have Paid</strong> on your order page — no extra step needed, our team verifies your UPI payment and confirms your order shortly.`,
     ),
     renderMailPanel(renderMailKeyValueList(metaRows), { tone: 'terracotta' }),
     ...(data.paymentNote
@@ -521,7 +521,7 @@ export function renderOrderPlacedAwaitingPaymentEmail(
       : []),
     itemsTable,
     renderMailButton({
-      label: 'Complete UPI Payment & Submit UTR',
+      label: 'Complete UPI Payment',
       href: data.trackUrl ?? data.orderUrl,
       variant: 'primary',
     }),
@@ -530,7 +530,7 @@ export function renderOrderPlacedAwaitingPaymentEmail(
 
   const subcopyHtml = [
     data.trackUrl
-      ? `Works on any phone or browser: open <a href="${escapeHtml(data.trackUrl)}" style="color:${FRF_MAIL_COLORS.terracotta};word-break:break-all;">${escapeHtml(data.trackUrl)}</a> and enter your checkout mobile number to view the UPI QR &amp; submit your UTR.`
+      ? `Works on any phone or browser: open <a href="${escapeHtml(data.trackUrl)}" style="color:${FRF_MAIL_COLORS.terracotta};word-break:break-all;">${escapeHtml(data.trackUrl)}</a> and enter your checkout mobile number to view your UPI payment details.`
       : `Order page: <a href="${escapeHtml(data.orderUrl)}" style="color:${FRF_MAIL_COLORS.terracotta};word-break:break-all;">${escapeHtml(data.orderUrl)}</a>`,
     data.trackUrl
       ? `<br />Same browser or signed in? You can also open your direct order confirmation at <a href="${escapeHtml(data.orderUrl)}" style="color:${FRF_MAIL_COLORS.terracotta};word-break:break-all;">${escapeHtml(data.orderUrl)}</a>.`
@@ -764,7 +764,17 @@ const MANAGER_STAGE_COPY: Record<
 };
 
 export function renderOrderManagerUpdateEmail(data: OrderManagerUpdateEmailData): string {
-  const copy = MANAGER_STAGE_COPY[data.stage];
+  const baseCopy = MANAGER_STAGE_COPY[data.stage];
+  const copy =
+    data.stage === 'MANUAL_UTR_SUBMITTED' && !data.paymentRef
+      ? {
+          ...baseCopy,
+          tag: 'Action Required · Verify UPI',
+          heading: 'Customer Clicked "I Have Paid" (UPI)',
+          subtitle:
+            'Check your bank/UPI app for the matching amount and confirm payment in Admin.',
+        }
+      : baseCopy;
 
   const metaRows: Array<{ label: string; valueHtml: string }> = [
     {

@@ -825,11 +825,21 @@ export async function cancelUnpaidOrder(rawInput: unknown) {
           .where(eq(schema.promotions.id, r.promotionId));
       }
 
+      const cancelAttr = (order.attributionJson ?? {}) as Record<string, unknown>;
+      const submittedUtr =
+        typeof cancelAttr.manual_utr_submitted === 'string'
+          ? cancelAttr.manual_utr_submitted
+          : null;
+
       await tx
         .update(schema.orders)
         .set({
           paymentStatus: 'EXPIRED',
           fulfillmentStatus: 'CANCELLED',
+          attributionJson: {
+            ...cancelAttr,
+            cancelled_by_admin_at: new Date().toISOString(),
+          } as typeof schema.orders.$inferInsert.attributionJson,
         })
         .where(eq(schema.orders.id, order.id));
 
@@ -840,10 +850,6 @@ export async function cancelUnpaidOrder(rawInput: unknown) {
           fulfillmentStatus: 'CANCELLED',
         })
         .where(eq(schema.vendorOrders.orderId, order.id));
-
-      const submittedUtr =
-        (order.attributionJson as { manual_utr_submitted?: string } | null)
-          ?.manual_utr_submitted ?? null;
 
       const [outboxEvent] = await tx
         .insert(schema.domainOutboxEvents)
@@ -857,6 +863,7 @@ export async function cancelUnpaidOrder(rawInput: unknown) {
             reason: input.reason,
             expired_automatically: false,
             submitted_utr: submittedUtr,
+            marked_paid: cancelAttr.manual_payment_marked_paid === true,
           },
         })
         .returning({ id: schema.domainOutboxEvents.id });

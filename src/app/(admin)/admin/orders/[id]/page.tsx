@@ -110,10 +110,19 @@ export default async function AdminOrderDetailPage({
   const addr = (order.shippingAddressJson ?? {}) as Record<string, string | undefined>;
   const attr = (order.attributionJson ?? {}) as Record<string, unknown>;
   const submittedUtr =
-    typeof attr.manual_utr_submitted === 'string' ? attr.manual_utr_submitted : null;
+    typeof attr.manual_utr_submitted === 'string' && attr.manual_utr_submitted.length > 0
+      ? attr.manual_utr_submitted
+      : null;
+  const markedPaid = attr.manual_payment_marked_paid === true || Boolean(submittedUtr);
+  const cancelledByAdmin = typeof attr.cancelled_by_admin_at === 'string';
+  const paymentMarkedTimestampRaw =
+    typeof attr.manual_payment_marked_paid_at === 'string'
+      ? attr.manual_payment_marked_paid_at
+      : typeof attr.manual_utr_submitted_at === 'string'
+        ? attr.manual_utr_submitted_at
+        : null;
   const submittedUtrAtLabel =
-    typeof attr.manual_utr_submitted_at === 'string' &&
-    !Number.isNaN(Date.parse(attr.manual_utr_submitted_at))
+    paymentMarkedTimestampRaw && !Number.isNaN(Date.parse(paymentMarkedTimestampRaw))
       ? `${new Intl.DateTimeFormat('en-IN', {
           timeZone: 'Asia/Kolkata',
           day: '2-digit',
@@ -121,7 +130,7 @@ export default async function AdminOrderDetailPage({
           hour: 'numeric',
           minute: '2-digit',
           hour12: true,
-        }).format(new Date(attr.manual_utr_submitted_at))} IST`
+        }).format(new Date(paymentMarkedTimestampRaw))} IST`
       : null;
   const assignedDispatchMode =
     attr.shipping_dispatch_mode === 'SHIPROCKET'
@@ -194,10 +203,14 @@ export default async function AdminOrderDetailPage({
         customerName={order.customerName}
         customerPhoneE164={order.customerPhoneE164}
         grandTotalPaise={order.grandTotalPaise}
+        walletUsedPaise={order.walletUsedPaise}
+        amountDuePaise={order.amountDuePaise}
         refundedTotalPaise={order.refundedTotalPaise}
         paymentStatus={order.paymentStatus}
         fulfillmentStatus={order.fulfillmentStatus}
         submittedUtr={submittedUtr}
+        manualPaymentMarkedPaid={markedPaid}
+        cancelledByAdmin={cancelledByAdmin}
         submittedUtrAtLabel={submittedUtrAtLabel}
         razorpayPaymentId={order.razorpayPaymentId}
         invoiceNumber={latestInvoice?.documentNumber ?? null}

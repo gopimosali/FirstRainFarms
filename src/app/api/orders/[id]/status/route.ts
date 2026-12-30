@@ -156,6 +156,11 @@ export async function GET(
       typeof attr.shipping_distance_km === 'number' ? attr.shipping_distance_km : null,
     manual_utr_submitted:
       typeof attr.manual_utr_submitted === 'string' ? attr.manual_utr_submitted : null,
+    manual_payment_marked_paid: Boolean(
+      attr.manual_payment_marked_paid === true ||
+        (typeof attr.manual_utr_submitted === 'string' && attr.manual_utr_submitted.length > 0),
+    ),
+    reservation_expired: manualPaymentWindow.reservationExpired,
     guest_account_requested: Boolean(!order.userId && attr.guest_account_requested === true),
     is_signed_in_owner: Boolean(session?.user?.id && order.userId === session.user.id),
     manual_payment_info: canAcceptManualPayment

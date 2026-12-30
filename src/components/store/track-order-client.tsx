@@ -18,7 +18,7 @@ import { useQueryStates } from 'nuqs';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { UpiQrCard } from '@/components/payments/UpiQrCard';
 import { VillageHarvestShareCard } from '@/components/store/VillageHarvestShareCard';
-import type { OrderShareContext } from '@/lib/brand/harvest-share';
+import { canShowOrderSharePrompt, type OrderShareContext } from '@/lib/brand/harvest-share';
 import { buildWhatsAppLink } from '@/lib/settings/payment-links';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { trackOrderQueryParsers } from '@/lib/url/query-params';
@@ -47,6 +47,7 @@ interface TrackedOrder {
   reservation_expired?: boolean;
   reservation_expires_at?: string | null;
   manual_utr_submitted?: string | null;
+  manual_payment_marked_paid?: boolean;
   manual_payment_info?: ManualPaymentInfo | null;
   support_whatsapp_number?: string | null;
   shipments: Array<{
@@ -83,11 +84,13 @@ export function TrackOrderClient() {
   const [error, setError] = useState<string | null>(null);
   const [tracked, setTracked] = useState<TrackedOrder | null>(null);
 
-  const [utrInput, setUtrInput] = useState('');
-  const [utrSubmitting, setUtrSubmitting] = useState(false);
-  const [utrFeedback, setUtrFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(
+  const [paymentActionBusy, setPaymentActionBusy] = useState<'mark_paid' | 'reset_to_pay' | null>(
     null,
   );
+  const [paymentFeedback, setPaymentFeedback] = useState<{
+    type: 'success' | 'error';
+    text: string;
+  } | null>(null);
 
   const phoneInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -124,7 +127,7 @@ export function TrackOrderClient() {
     }
 
     setError(null);
-    setUtrFeedback(null);
+    setPaymentFeedback(null);
     setTracked(null);
     setLoading(true);
     try {
@@ -140,7 +143,6 @@ export function TrackOrderClient() {
         return;
       }
       setTracked(json.order);
-      setUtrInput(json.order.manual_utr_submitted ?? '');
     } catch {
       setError('Network error while checking order status.');
     } finally {
@@ -166,50 +168,44 @@ export function TrackOrderClient() {
     setPhone('');
     setTracked(null);
     setError(null);
-    setUtrInput('');
-    setUtrFeedback(null);
+    setPaymentFeedback(null);
     await setQuery({
       mode: 'order',
       order_number: null,
     });
   }
 
-  async function handleSubmitUtr(e: FormEvent) {
-    e.preventDefault();
+  async function handleManualPaymentAction(action: 'mark_paid' | 'reset_to_pay') {
     if (!tracked) return;
-    const cleaned = utrInput.trim().toUpperCase();
-    if (cleaned.length < 6) {
-      setUtrFeedback({
-        type: 'error',
-        text: 'Please enter the 12-digit UPI UTR / transaction reference from your payment app.',
-      });
-      return;
-    }
 
-    setUtrSubmitting(true);
-    setUtrFeedback(null);
+    setPaymentActionBusy(action);
+    setPaymentFeedback(null);
     try {
       const res = await fetch(`/api/orders/${encodeURIComponent(tracked.id)}/manual-payment`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          utr_reference: cleaned,
-          payment_channel: 'MANUAL_UPI',
-        }),
+        body: JSON.stringify(
+          action === 'mark_paid'
+            ? { action: 'mark_paid', payment_channel: 'MANUAL_UPI' }
+            : { action: 'reset_to_pay' },
+        ),
       });
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
-        utr_submitted?: string;
         error?: string;
         code?: string;
       };
       if (!res.ok || !data.ok) {
+        if (data.code === 'PAYMENT_STATUS_LOCKED' || data.code === 'ORDER_CANCELLED') {
+          await fetchTrackedOrder(tracked.order_number, phone);
+          return;
+        }
         const msg =
           res.status === 403
-            ? 'Your verification cookie expired. Tap "Check Order Status" above once more, then submit your UTR.'
-            : (data.error ?? 'Could not save your UTR right now. Please try again.');
-        setUtrFeedback({ type: 'error', text: msg });
+            ? 'Your verification session expired. Tap "Check Order Status" above once more, then try again.'
+            : (data.error ?? 'Could not update payment status right now. Please try again.');
+        setPaymentFeedback({ type: 'error', text: msg });
         if (data.code === 'RESERVATION_EXPIRED') {
           setTracked((prev) =>
             prev ? { ...prev, reservation_expired: true, manual_payment_info: null } : prev,
@@ -218,20 +214,22 @@ export function TrackOrderClient() {
         return;
       }
 
-      const savedUtr = data.utr_submitted ?? cleaned;
-      setTracked((prev) => (prev ? { ...prev, manual_utr_submitted: savedUtr } : prev));
-      setUtrInput(savedUtr);
-      setUtrFeedback({
-        type: 'success',
-        text: `UTR ${savedUtr} received! Our team will verify your UPI transfer and email your GST invoice.`,
-      });
+      if (action === 'mark_paid') {
+        setTracked((prev) => (prev ? { ...prev, manual_payment_marked_paid: true } : prev));
+      } else {
+        setTracked((prev) =>
+          prev
+            ? { ...prev, manual_payment_marked_paid: false, manual_utr_submitted: null }
+            : prev,
+        );
+      }
     } catch {
-      setUtrFeedback({
+      setPaymentFeedback({
         type: 'error',
-        text: 'Network error submitting your UTR. Please try again.',
+        text: 'Network error updating payment status. Please try again.',
       });
     } finally {
-      setUtrSubmitting(false);
+      setPaymentActionBusy(null);
     }
   }
 
@@ -410,7 +408,9 @@ export function TrackOrderClient() {
           tracked.payment_status === 'FAILED';
         const isPendingManualOrder =
           tracked.payment_status === 'PENDING' && tracked.fulfillment_status !== 'CANCELLED';
-        const hasSubmittedUtr = Boolean(tracked.manual_utr_submitted);
+        const hasMarkedPaid = Boolean(
+          tracked.manual_payment_marked_paid || tracked.manual_utr_submitted,
+        );
         const amountDuePaise = tracked.amount_due_paise ?? tracked.grand_total_paise;
         const walletUsedPaise = tracked.wallet_used_paise ?? 0;
         const manualInfo = tracked.manual_payment_info ?? null;
@@ -420,7 +420,7 @@ export function TrackOrderClient() {
         const paymentBadgeClass =
           tracked.payment_status === 'PAID'
             ? 'bg-emerald-50 text-emerald-800'
-            : isCancelledOrExpired || (tracked.reservation_expired && !hasSubmittedUtr)
+            : isCancelledOrExpired || (tracked.reservation_expired && !hasMarkedPaid)
               ? 'bg-rose-50 text-rose-700'
               : 'bg-amber-50 text-amber-800';
         const fulfillmentBadgeClass =
@@ -439,53 +439,6 @@ export function TrackOrderClient() {
             })
           : null;
 
-        const utrFormBlock = (
-          <form onSubmit={handleSubmitUtr} className="space-y-3">
-            <label className="block">
-              <span className="text-xs font-bold text-frf-forest">
-                {hasSubmittedUtr
-                  ? 'Update 12-Digit UPI UTR / Reference Number'
-                  : 'Already paid? Enter your 12-Digit UPI UTR / Reference Number'}
-              </span>
-              <div className="mt-1.5 flex flex-col gap-2 sm:flex-row">
-                <input
-                  required
-                  type="text"
-                  value={utrInput}
-                  onChange={(e) => setUtrInput(e.target.value)}
-                  placeholder="e.g. 412345678901"
-                  maxLength={60}
-                  className="h-11 flex-1 rounded-lg border border-frf-forest/20 bg-white px-3.5 font-mono text-sm uppercase text-frf-forest focus:border-frf-terracotta focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={utrSubmitting}
-                  className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg bg-frf-forest px-5 text-xs font-bold text-frf-cream transition-colors hover:bg-frf-terracotta disabled:opacity-50"
-                >
-                  {utrSubmitting
-                    ? 'Saving UTR…'
-                    : hasSubmittedUtr
-                      ? 'Update UTR'
-                      : 'Submit UTR'}
-                </button>
-              </div>
-            </label>
-
-            {utrFeedback && (
-              <div
-                role={utrFeedback.type === 'error' ? 'alert' : 'status'}
-                className={`rounded-lg px-3.5 py-2.5 text-xs font-medium ${
-                  utrFeedback.type === 'success'
-                    ? 'border border-emerald-200 bg-emerald-50 text-emerald-900'
-                    : 'border border-rose-200 bg-rose-50 text-rose-900'
-                }`}
-              >
-                {utrFeedback.text}
-              </div>
-            )}
-          </form>
-        );
-
         return (
           <div className="mt-6 rounded-2xl border border-frf-forest/12 bg-white p-5 shadow-2xs sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-frf-forest/10 pb-4">
@@ -503,9 +456,11 @@ export function TrackOrderClient() {
               </div>
               <div className="flex gap-2 text-[11px] font-bold">
                 <span className={`rounded-md px-2.5 py-1 ${paymentBadgeClass}`}>
-                  {tracked.reservation_expired && !hasSubmittedUtr && isPendingManualOrder
+                  {tracked.reservation_expired && !hasMarkedPaid && isPendingManualOrder
                     ? 'PAYMENT EXPIRED'
-                    : tracked.payment_status}
+                    : isPendingManualOrder && hasMarkedPaid
+                      ? 'VERIFYING PAYMENT'
+                      : tracked.payment_status}
                 </span>
                 <span className={`rounded-md px-2.5 py-1 ${fulfillmentBadgeClass}`}>
                   {tracked.fulfillment_status}
@@ -525,47 +480,56 @@ export function TrackOrderClient() {
               </div>
             )}
 
-            {/* Pending Manual UPI Order — Case 1: UTR already submitted (protect against double-payment!) */}
-            {isPendingManualOrder && hasSubmittedUtr && (
+            {/* Pending Manual UPI Order — Case 1: Customer clicked "I Have Paid" */}
+            {isPendingManualOrder && hasMarkedPaid && (
               <div className="mt-5 space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 sm:p-5">
                 <div className="flex items-start gap-3">
                   <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
                   <div className="min-w-0">
                     <p className="font-heading text-sm font-bold text-emerald-950">
-                      UPI Reference Received — Awaiting Verification
+                      Payment Submitted — Awaiting Verification
                     </p>
-                    <p className="mt-1 text-xs leading-relaxed text-emerald-900/85">
-                      We have recorded UTR{' '}
-                      <strong className="font-mono">{tracked.manual_utr_submitted}</strong> for{' '}
-                      <strong>{formatInrFromPaise(amountDuePaise)}</strong>. No second payment is
-                      needed — our team will verify your transfer and send your GST invoice shortly.
+                    <p className="mt-1 text-xs leading-relaxed text-emerald-900/90">
+                      No extra step needed — our team verifies your UPI payment and confirms your
+                      order shortly.
                     </p>
                   </div>
                 </div>
 
+                {paymentFeedback && (
+                  <div
+                    role="alert"
+                    className={`rounded-lg px-3.5 py-2.5 text-xs font-medium ${
+                      paymentFeedback.type === 'success'
+                        ? 'border border-emerald-200 bg-emerald-50 text-emerald-900'
+                        : 'border border-rose-200 bg-rose-50 text-rose-900'
+                    }`}
+                  >
+                    {paymentFeedback.text}
+                  </div>
+                )}
+
                 {manualInfo && (
-                  <details className="rounded-xl border border-emerald-700/15 bg-white/80 p-3.5">
-                    <summary className="cursor-pointer text-xs font-semibold text-frf-forest">
-                      Entered a wrong UTR or need to view the UPI QR again?
-                    </summary>
-                    <div className="mt-4 space-y-5">
-                      {utrFormBlock}
-                      <UpiQrCard
-                        upiId={manualInfo.upi_id}
-                        payeeName={manualInfo.upi_payee_name}
-                        amountPaise={amountDuePaise}
-                        orderNumber={tracked.order_number}
-                        upiDeepLink={manualInfo.upi_deep_link}
-                        paymentNote={manualInfo.payment_note}
-                      />
-                    </div>
-                  </details>
+                  <div className="flex flex-col gap-2.5 border-t border-emerald-700/15 pt-3.5 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-xs text-emerald-950/75">
+                      Haven&apos;t completed the UPI transfer yet or want to pay again?
+                    </p>
+                    <button
+                      type="button"
+                      disabled={paymentActionBusy !== null}
+                      onClick={() => void handleManualPaymentAction('reset_to_pay')}
+                      className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-frf-forest/25 bg-white px-4 text-xs font-bold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta disabled:opacity-50"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      {paymentActionBusy === 'reset_to_pay' ? 'Resetting…' : 'Reset to Pay'}
+                    </button>
+                  </div>
                 )}
               </div>
             )}
 
-            {/* Pending Manual UPI Order — Case 2: Active hold, awaiting payment */}
-            {isPendingManualOrder && !hasSubmittedUtr && manualInfo && (
+            {/* Pending Manual UPI Order — Case 2: Active payment window, awaiting UPI transfer */}
+            {isPendingManualOrder && !hasMarkedPaid && manualInfo && (
               <div className="mt-5 space-y-5 rounded-2xl border border-frf-terracotta/25 bg-[#FAF8F3] p-4 sm:p-6">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
@@ -599,15 +563,43 @@ export function TrackOrderClient() {
                   paymentNote={manualInfo.payment_note}
                 />
 
-                <div className="border-t border-frf-forest/10 pt-4">{utrFormBlock}</div>
+                <div className="space-y-2.5 border-t border-frf-forest/10 pt-4">
+                  <button
+                    type="button"
+                    disabled={paymentActionBusy !== null}
+                    onClick={() => void handleManualPaymentAction('mark_paid')}
+                    className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-frf-terracotta px-5 text-sm font-bold text-white shadow-2xs transition-colors hover:bg-frf-forest disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="h-4 w-4" />
+                    {paymentActionBusy === 'mark_paid'
+                      ? 'Confirming…'
+                      : `I Have Paid ${formatInrFromPaise(amountDuePaise)}`}
+                  </button>
+                  <p className="text-center text-[11px] text-frf-forest/65">
+                    Tap once after paying in your UPI app — no UTR entry needed.
+                  </p>
+
+                  {paymentFeedback && (
+                    <div
+                      role="alert"
+                      className={`rounded-lg px-3.5 py-2.5 text-xs font-medium ${
+                        paymentFeedback.type === 'success'
+                          ? 'border border-emerald-200 bg-emerald-50 text-emerald-900'
+                          : 'border border-rose-200 bg-rose-50 text-rose-900'
+                      }`}
+                    >
+                      {paymentFeedback.text}
+                    </div>
+                  )}
+                </div>
               </div>
             )}
 
-            {/* Pending Manual UPI Order — Case 3: 24h hold expired (hide QR so nobody pays for stale stock) */}
-            {isPendingManualOrder && !hasSubmittedUtr && tracked.reservation_expired && (
+            {/* Pending Manual UPI Order — Case 3: 24h payment window closed (hide QR) */}
+            {isPendingManualOrder && !hasMarkedPaid && tracked.reservation_expired && (
               <div className="mt-5 space-y-3 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-4 text-xs text-amber-950">
                 <p>
-                  <strong>The payment window for this order has expired.</strong> Please do not send
+                  <strong>The payment window for this order has closed.</strong> Please do not send
                   a new payment for this order — place a fresh order from our shop anytime.
                 </p>
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -621,14 +613,14 @@ export function TrackOrderClient() {
                     <a
                       href={buildWhatsAppLink(
                         whatsappPhone,
-                        `Namaste First Rain Farms! I already sent UPI payment for Order ${tracked.order_number} (${formatInrFromPaise(amountDuePaise)}). Here is my UTR:`,
+                        `Namaste First Rain Farms! I already sent UPI payment for Order ${tracked.order_number} (${formatInrFromPaise(amountDuePaise)}). Please help verify.`,
                       )}
                       target="_blank"
                       rel="noreferrer noopener"
                       className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-amber-700/25 bg-white px-4 text-xs font-semibold text-amber-950 hover:bg-amber-50"
                     >
                       <MessageCircle className="h-3.5 w-3.5" />
-                      Already paid? Share UTR on WhatsApp
+                      Already paid? Contact us on WhatsApp
                     </a>
                   )}
                 </div>
@@ -707,11 +699,17 @@ export function TrackOrderClient() {
               ))}
             </div>
 
-            {!isCancelledOrExpired && tracked.share_context && (
-              <div className="mt-5 border-t border-frf-forest/10 pt-5">
-                <VillageHarvestShareCard share={tracked.share_context} variant="compact" />
-              </div>
-            )}
+            {tracked.share_context &&
+              canShowOrderSharePrompt({
+                paymentStatus: tracked.payment_status,
+                fulfillmentStatus: tracked.fulfillment_status,
+                manualUtrSubmitted: tracked.manual_utr_submitted,
+                manualPaymentMarkedPaid: hasMarkedPaid,
+              }) && (
+                <div className="mt-5 border-t border-frf-forest/10 pt-5">
+                  <VillageHarvestShareCard share={tracked.share_context} variant="compact" />
+                </div>
+              )}
           </div>
         );
       })()}

@@ -101,7 +101,7 @@ When `RAZORPAY_KEY_SECRET` is not configured (or when staff generate custom-amou
 
 ### Operational Notes & Webhooks
 
-- **No Automatic Callback Webhooks on Raw UPI Links:** Direct `upi://pay?...` transfers occur strictly between the buyer's bank and the store's bank over NPCI rails without notifying our server. Orders placed in direct UPI mode hold FEFO stock for **24 hours**, let shoppers submit their 12-digit **UPI UTR** via `POST /api/orders/[id]/manual-payment`, and require staff (`payments:verify`) to verify funds and click **Confirm Paid** in `/admin/orders/[id]`.
+- **No Automatic Callback Webhooks on Raw UPI Links:** Direct `upi://pay?...` transfers occur strictly between the buyer's bank and the store's bank over NPCI rails without notifying our server. Orders placed in direct UPI mode hold FEFO stock for **24 hours**, let shoppers tap **I Have Paid** (or **Reset to Pay** while pending) via `POST /api/orders/[id]/manual-payment`, and require staff (`payments:verify`) to verify funds in their UPI app and click **Confirm Paid** in `/admin/orders/[id]`.
 - **Automatic Webhooks via Razorpay:** Setting `NEXT_PUBLIC_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` switches checkout automatically to Razorpay with HMAC-verified `POST /api/webhooks/razorpay` auto-confirmation.
 - **No `tr` / `mc` Params on Direct VPAs:** `tr` and `mc` are intentionally omitted from direct `upi://pay` links so both personal and merchant UPI IDs scan reliably across GPay, PhonePe, Paytm, and BHIM.
 - **References:** [DaySchedule UPI QR Generator](https://dayschedule.com/tools/upi-qr-generator) · [Sycago UPI QR Code Generator](https://sycago.com/tools/upi-qr-code-generator/)

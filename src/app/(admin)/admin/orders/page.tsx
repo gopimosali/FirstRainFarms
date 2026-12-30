@@ -162,7 +162,10 @@ export default async function AdminOrdersPage({
       return false;
     }
     const attr = (o.attributionJson ?? {}) as Record<string, unknown>;
-    return typeof attr.manual_utr_submitted === 'string' && attr.manual_utr_submitted.length > 0;
+    return (
+      attr.manual_payment_marked_paid === true ||
+      (typeof attr.manual_utr_submitted === 'string' && attr.manual_utr_submitted.length > 0)
+    );
   });
 
   const singleUtrOrder = utrToVerifyOrders.length === 1 ? (utrToVerifyOrders[0] ?? null) : null;
@@ -210,11 +213,11 @@ export default async function AdminOrdersPage({
             <div className="space-y-0.5">
               <p className="text-xs font-bold text-amber-950 sm:text-sm">
                 {utrToVerifyOrders.length === 1
-                  ? '1 order has a customer-submitted UPI payment reference waiting for verification'
-                  : `${utrToVerifyOrders.length} orders have customer-submitted UPI payment references waiting for verification`}
+                  ? '1 order has a customer-confirmed UPI payment waiting for verification'
+                  : `${utrToVerifyOrders.length} orders have customer-confirmed UPI payments waiting for verification`}
               </p>
               <p className="text-[11px] font-medium text-amber-900/80">
-                Highlighted in amber below — verify the UTR in your UPI app before confirming paid.
+                Highlighted in amber below — check your UPI app for the matching amount before confirming paid.
               </p>
             </div>
           </div>
@@ -340,11 +343,13 @@ export default async function AdminOrdersPage({
                   const invoice = latestInvoiceByOrder.get(o.id);
                   const attr = (o.attributionJson ?? {}) as Record<string, unknown>;
                   const submittedUtr =
-                    typeof attr.manual_utr_submitted === 'string'
+                    typeof attr.manual_utr_submitted === 'string' &&
+                    attr.manual_utr_submitted.length > 0
                       ? attr.manual_utr_submitted
                       : null;
+                  const markedPaid = attr.manual_payment_marked_paid === true || Boolean(submittedUtr);
                   const needsUtrVerification = Boolean(
-                    submittedUtr &&
+                    markedPaid &&
                       (o.paymentStatus === 'PENDING' || o.paymentStatus === 'EXPIRED') &&
                       o.fulfillmentStatus !== 'CANCELLED',
                   );
@@ -394,14 +399,20 @@ export default async function AdminOrdersPage({
                       </td>
                       <td className="px-4 py-3">
                         <StatusBadge status={o.paymentStatus} />
-                        {needsUtrVerification && submittedUtr && (
+                        {needsUtrVerification && (
                           <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-md border border-amber-400 bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-950 shadow-2xs">
                             <span className="relative flex h-2 w-2 shrink-0">
                               <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-500 opacity-75" />
                               <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-600" />
                             </span>
-                            <span>Verify UTR:</span>
-                            <code className="font-mono tracking-wide">{submittedUtr}</code>
+                            {submittedUtr ? (
+                              <>
+                                <span>Verify UTR:</span>
+                                <code className="font-mono tracking-wide">{submittedUtr}</code>
+                              </>
+                            ) : (
+                              <span>Marked Paid · Verify UPI</span>
+                            )}
                           </span>
                         )}
                       </td>

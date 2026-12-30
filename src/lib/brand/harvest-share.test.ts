@@ -28,12 +28,21 @@ describe('Post-Order Village Harvest Sharing', () => {
       }),
     ).toBe(true);
 
+    expect(
+      canShowOrderSharePrompt({
+        paymentStatus: 'PENDING',
+        fulfillmentStatus: 'UNFULFILLED',
+        manualPaymentMarkedPaid: true,
+      }),
+    ).toBe(true);
+
     // Must NOT distract before payment is submitted
     expect(
       canShowOrderSharePrompt({
         paymentStatus: 'PENDING',
         fulfillmentStatus: 'UNFULFILLED',
         manualUtrSubmitted: null,
+        manualPaymentMarkedPaid: false,
       }),
     ).toBe(false);
 

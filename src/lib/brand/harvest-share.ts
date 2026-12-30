@@ -45,20 +45,22 @@ export function sanitizeProductSlug(slug: string | null | undefined): string | n
 /**
  * Only show the polite post-order share prompt after the customer has either:
  * - completed payment (`PAID`), or
- * - submitted their manual UPI UTR (`PENDING` + UTR submitted),
+ * - clicked "I Have Paid" / submitted a manual UPI payment (`PENDING` + marked paid / UTR),
  * and never on cancelled, expired, failed, or refunded orders.
  */
 export function canShowOrderSharePrompt(input: {
   paymentStatus: string;
   fulfillmentStatus: string;
   manualUtrSubmitted?: string | null;
+  manualPaymentMarkedPaid?: boolean;
 }): boolean {
   if (input.fulfillmentStatus === 'CANCELLED' || input.fulfillmentStatus === 'RTO') return false;
   if (input.paymentStatus === 'PAID') return true;
   if (
     input.paymentStatus === 'PENDING' &&
-    typeof input.manualUtrSubmitted === 'string' &&
-    input.manualUtrSubmitted.trim().length > 0
+    (input.manualPaymentMarkedPaid === true ||
+      (typeof input.manualUtrSubmitted === 'string' &&
+        input.manualUtrSubmitted.trim().length > 0))
   ) {
     return true;
   }

@@ -279,7 +279,8 @@ describe('Order lifecycle email templates', () => {
     expect(html).toContain('FRF-2026-000101');
     expect(html).toContain('firstrainfarms@okhdfcbank');
     expect(html).toContain('Avakaya Mango Pickle');
-    expect(html).toContain('Complete UPI Payment &amp; Submit UTR');
+    expect(html).toContain('Complete UPI Payment');
+    expect(html).toContain('I Have Paid');
   });
 
   it('renders customer shipped email for courier and local rider modes', () => {
@@ -629,6 +630,138 @@ describe('dispatchPendingOutboxEvents end-to-end routing', () => {
       templateKey: 'manager_manual_utr_submitted',
     });
     expect((sendEmailMock.mock.calls[0]![0] as { html: string }).html).toContain('412345678901');
+  });
+
+  it('on 1-tap I Have Paid without UTR alerts payment verifiers with Verify UPI heading', async () => {
+    mockState.claimedEvents = [
+      {
+        id: 'ev-paid-tap-1',
+        eventName: 'order/manual_utr_submitted',
+        aggregateType: 'ORDER',
+        aggregateId: 'ord-3',
+        payloadJson: { order_id: 'ord-3', marked_paid: true, payment_channel: 'MANUAL_UPI' },
+        status: 'PENDING',
+        attempts: 0,
+      },
+    ];
+    mockState.orders = [
+      {
+        id: 'ord-3',
+        orderNumber: 'FRF-2026-000203',
+        customerName: 'Lakshmi',
+        customerEmail: 'lakshmi@example.com',
+        customerPhoneE164: '+919222233333',
+        shippingAddressJson: { city: 'Guntur', state: 'Andhra Pradesh', pincode: '522001' },
+        destinationCountryCode: 'IN',
+        isExport: false,
+        grandTotalPaise: 45000,
+        amountDuePaise: 45000,
+        paymentStatus: 'PENDING',
+        fulfillmentStatus: 'UNFULFILLED',
+        paymentMethod: 'MANUAL_UPI',
+        razorpayPaymentId: null,
+        attributionJson: { manual_payment_marked_paid: true },
+      },
+    ];
+    mockState.orderItems = [];
+    mockState.staffRows = [{ email: 'finance@firstrainfarms.com', emailIsSynthetic: false }];
+
+    const res = await dispatchPendingOutboxEvents({ limit: 10 });
+    expect(res).toEqual({ dispatched: 1, claimed: 1 });
+    expect(sendEmailMock).toHaveBeenCalledTimes(1);
+    const html = (sendEmailMock.mock.calls[0]![0] as { html: string }).html;
+    expect(html).toContain('Customer Clicked &quot;I Have Paid&quot; (UPI)');
+    expect(html).toContain('FRF-2026-000203');
+  });
+
+  it('skips stale 1-tap I Have Paid alert if customer already clicked Reset to Pay before dispatch', async () => {
+    mockState.claimedEvents = [
+      {
+        id: 'ev-paid-tap-reset',
+        eventName: 'order/manual_utr_submitted',
+        aggregateType: 'ORDER',
+        aggregateId: 'ord-reset',
+        payloadJson: { order_id: 'ord-reset', marked_paid: true, payment_channel: 'MANUAL_UPI' },
+        status: 'PENDING',
+        attempts: 0,
+      },
+    ];
+    mockState.orders = [
+      {
+        id: 'ord-reset',
+        orderNumber: 'FRF-2026-000204',
+        customerName: 'Lakshmi',
+        customerEmail: 'lakshmi@example.com',
+        customerPhoneE164: '+919222233333',
+        shippingAddressJson: { city: 'Guntur', state: 'Andhra Pradesh', pincode: '522001' },
+        destinationCountryCode: 'IN',
+        isExport: false,
+        grandTotalPaise: 45000,
+        amountDuePaise: 45000,
+        paymentStatus: 'PENDING',
+        fulfillmentStatus: 'UNFULFILLED',
+        paymentMethod: 'MANUAL_UPI',
+        razorpayPaymentId: null,
+        attributionJson: {},
+      },
+    ];
+    mockState.orderItems = [];
+    mockState.staffRows = [{ email: 'finance@firstrainfarms.com', emailIsSynthetic: false }];
+
+    const res = await dispatchPendingOutboxEvents({ limit: 10 });
+    expect(res).toEqual({ dispatched: 1, claimed: 1 });
+    expect(sendEmailMock).not.toHaveBeenCalled();
+  });
+
+  it('flags URGENT bank check in manager email when an expired/cancelled order had been marked paid', async () => {
+    mockState.claimedEvents = [
+      {
+        id: 'ev-cancel-marked-paid',
+        eventName: 'order/cancelled',
+        aggregateType: 'ORDER',
+        aggregateId: 'ord-exp-paid',
+        payloadJson: {
+          order_id: 'ord-exp-paid',
+          reason: '24-hour UPI payment reservation window expired',
+          expired_automatically: true,
+          marked_paid: true,
+        },
+        status: 'PENDING',
+        attempts: 0,
+      },
+    ];
+    mockState.orders = [
+      {
+        id: 'ord-exp-paid',
+        orderNumber: 'FRF-2026-000205',
+        customerName: 'Ramesh',
+        customerEmail: 'ramesh@example.com',
+        customerPhoneE164: '+919333344444',
+        shippingAddressJson: { city: 'Vijayawada', state: 'Andhra Pradesh', pincode: '520001' },
+        destinationCountryCode: 'IN',
+        isExport: false,
+        grandTotalPaise: 50000,
+        walletUsedPaise: 10000,
+        amountDuePaise: 40000,
+        paymentStatus: 'EXPIRED',
+        fulfillmentStatus: 'CANCELLED',
+        paymentMethod: 'MANUAL_UPI',
+        razorpayPaymentId: null,
+        attributionJson: { manual_payment_marked_paid: true },
+      },
+    ];
+    mockState.orderItems = [];
+    mockState.staffRows = [{ email: 'ops@firstrainfarms.com', emailIsSynthetic: false }];
+
+    const res = await dispatchPendingOutboxEvents({ limit: 10 });
+    expect(res).toEqual({ dispatched: 1, claimed: 1 });
+    const managerCall = sendEmailMock.mock.calls.find(
+      (c) => (c[0] as { templateKey: string }).templateKey === 'manager_order_cancelled',
+    );
+    expect(managerCall).toBeDefined();
+    const html = (managerCall![0] as { html: string }).html;
+    expect(html).toContain('URGENT: Customer had clicked &quot;I Have Paid&quot; (UPI)');
+    expect(html).toContain('₹400');
   });
 
   it('builds /track?order_number=... links and strips unsafe javascript: tracking URLs', () => {

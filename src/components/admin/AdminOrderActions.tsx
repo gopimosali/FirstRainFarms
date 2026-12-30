@@ -73,10 +73,14 @@ export interface AdminOrderActionsProps {
   customerName: string;
   customerPhoneE164: string;
   grandTotalPaise: number;
+  walletUsedPaise?: number;
+  amountDuePaise?: number;
   refundedTotalPaise: number;
   paymentStatus: string;
   fulfillmentStatus: string;
   submittedUtr: string | null;
+  manualPaymentMarkedPaid?: boolean;
+  cancelledByAdmin?: boolean;
   submittedUtrAtLabel?: string | null;
   razorpayPaymentId: string | null;
   invoiceNumber: string | null;
@@ -244,7 +248,11 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
   }
 
   function handleCancelUnpaid() {
-    if (!window.confirm(`Cancel unpaid order ${props.orderNumber} and release reserved stock?`)) {
+    const upiDueLabel = formatInrFromPaise(props.amountDuePaise ?? props.grandTotalPaise);
+    const confirmMsg = hasCustomerPaymentConfirmation
+      ? `WARNING: The customer already clicked "I Have Paid" on ${props.orderNumber} (${upiDueLabel}). Verify your UPI app has NOT received this payment before cancelling. Cancel anyway and release stock?`
+      : `Cancel unpaid order ${props.orderNumber} and release reserved stock?`;
+    if (!window.confirm(confirmMsg)) {
       return;
     }
     void callApi(
@@ -385,6 +393,25 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
     props.paymentStatus === 'EXPIRED' || props.paymentStatus === 'FAILED';
   const isRefundedOrder = props.paymentStatus === 'REFUNDED';
 
+  const upiAmountToMatchPaise = props.amountDuePaise ?? props.grandTotalPaise;
+  const walletAppliedPaise = props.walletUsedPaise ?? 0;
+
+  const hasCustomerPaymentConfirmation = Boolean(
+    props.manualPaymentMarkedPaid || props.submittedUtr,
+  );
+  // Show amber verification alert for active PENDING orders AND for cron-expired orders where the
+  // customer had clicked "I Have Paid" / submitted UTR (skip pulsing banner if staff already
+  // intentionally cancelled the order after checking their UPI app).
+  const hasUnverifiedUtr = Boolean(
+    hasCustomerPaymentConfirmation &&
+      ((props.paymentStatus === 'PENDING' && props.fulfillmentStatus !== 'CANCELLED') ||
+        (props.paymentStatus === 'EXPIRED' && !props.cancelledByAdmin)),
+  );
+  const isAwaitingUtr =
+    props.paymentStatus === 'PENDING' &&
+    !hasCustomerPaymentConfirmation &&
+    props.fulfillmentStatus !== 'CANCELLED';
+
   const whatsAppText = (() => {
     if (isCancelledOrder || isExpiredOrFailed) {
       return `Hi ${props.customerName}, your First Rain Farms order ${props.orderNumber} was cancelled because payment was not completed. No payment is required for this order — if you still need these items, you can place a fresh order anytime on FirstRainFarms.com!`;
@@ -393,7 +420,10 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
       return `Hi ${props.customerName}, your First Rain Farms order ${props.orderNumber} has been refunded. Please reply if you need any help with your refund.`;
     }
     if (props.paymentStatus === 'PENDING') {
-      return `Hi ${props.customerName}, thank you for your First Rain Farms order ${props.orderNumber} (${formatInrFromPaise(props.grandTotalPaise)}). Please reply with your UPI UTR screenshot once paid so we can pack your fresh village order right away!`;
+      if (hasCustomerPaymentConfirmation) {
+        return `Hi ${props.customerName}, we saw you marked your First Rain Farms order ${props.orderNumber} (${formatInrFromPaise(upiAmountToMatchPaise)}) as paid — our team is verifying your UPI transfer and will confirm shortly!`;
+      }
+      return `Hi ${props.customerName}, thank you for your First Rain Farms order ${props.orderNumber} (${formatInrFromPaise(upiAmountToMatchPaise)}). Once you complete your UPI transfer, tap "I Have Paid" on your order page so we can verify and pack your fresh village order right away!`;
     }
     if (props.fulfillmentStatus === 'SHIPPED' || props.fulfillmentStatus === 'PARTIALLY_SHIPPED') {
       const isPartial = props.fulfillmentStatus === 'PARTIALLY_SHIPPED';
@@ -416,26 +446,18 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
 
   const whatsAppHref = buildWhatsAppLink(props.customerPhoneE164, whatsAppText);
 
-  const hasUnverifiedUtr = Boolean(
-    props.submittedUtr &&
-      (props.paymentStatus === 'PENDING' || props.paymentStatus === 'EXPIRED') &&
-      props.fulfillmentStatus !== 'CANCELLED',
-  );
-  const isAwaitingUtr =
-    props.paymentStatus === 'PENDING' &&
-    !props.submittedUtr &&
-    props.fulfillmentStatus !== 'CANCELLED';
-
   const subtitle = props.razorpayPaymentId
     ? `Verified Payment Reference: ${props.razorpayPaymentId}`
     : hasUnverifiedUtr
-      ? 'Verify the customer UPI reference above in your UPI app before confirming payment.'
+      ? props.submittedUtr
+        ? 'Verify the customer UPI reference above in your UPI app before confirming payment.'
+        : 'Customer clicked "I Have Paid" — verify the matching amount in your UPI app before confirming.'
       : 'Confirm payment, record harvest batches, add courier tracking, or message the customer on WhatsApp.';
 
   return (
     <div className="space-y-4">
-      {/* High-Visibility UPI Payment Reference Alert Banner */}
-      {hasUnverifiedUtr && props.submittedUtr && (
+      {/* High-Visibility UPI Payment Verification Alert Banner */}
+      {hasUnverifiedUtr && (
         <div
           role="alert"
           className="relative overflow-hidden rounded-xl border-2 border-amber-500 border-l-[6px] bg-gradient-to-r from-amber-50 via-amber-50/95 to-orange-50/85 p-4 shadow-sm sm:p-5"
@@ -454,7 +476,7 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
                 </span>
                 {props.submittedUtrAtLabel && (
                   <span className="text-[11px] font-semibold text-amber-900/75">
-                    Submitted {props.submittedUtrAtLabel}
+                    Marked paid {props.submittedUtrAtLabel}
                   </span>
                 )}
               </div>
@@ -462,47 +484,57 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
               <div className="flex items-start gap-2.5">
                 <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
                 <p className="text-sm font-bold leading-snug text-amber-950 sm:text-[15px]">
-                  Customer shared UPI payment reference — verify in your UPI app before confirming.
+                  {props.submittedUtr
+                    ? 'Customer shared UPI payment reference — verify in your UPI app before confirming.'
+                    : 'Customer clicked "I Have Paid" — check your UPI app for this amount before confirming.'}
                 </p>
               </div>
 
               <div className="flex flex-wrap items-stretch gap-2.5 pt-0.5">
-                <div className="inline-flex items-center gap-3 rounded-lg border-2 border-amber-400 bg-white px-3.5 py-2 shadow-2xs">
-                  <div>
-                    <span className="block text-[10px] font-bold uppercase tracking-wider text-amber-800">
-                      UPI Reference / UTR
-                    </span>
-                    <code className="select-all font-mono text-base font-extrabold tracking-wider text-amber-950 sm:text-lg">
-                      {props.submittedUtr}
-                    </code>
+                {props.submittedUtr && (
+                  <div className="inline-flex items-center gap-3 rounded-lg border-2 border-amber-400 bg-white px-3.5 py-2 shadow-2xs">
+                    <div>
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-amber-800">
+                        UPI Reference / UTR
+                      </span>
+                      <code className="select-all font-mono text-base font-extrabold tracking-wider text-amber-950 sm:text-lg">
+                        {props.submittedUtr}
+                      </code>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCopyUtr}
+                      className="inline-flex h-8 items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 text-[11px] font-bold text-amber-950 transition-colors hover:bg-amber-100"
+                      title="Copy UTR to clipboard"
+                    >
+                      {copiedUtr ? (
+                        <>
+                          <Check className="h-3.5 w-3.5 text-emerald-700" />
+                          Copied
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="h-3.5 w-3.5" />
+                          Copy
+                        </>
+                      )}
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleCopyUtr}
-                    className="inline-flex h-8 items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 text-[11px] font-bold text-amber-950 transition-colors hover:bg-amber-100"
-                    title="Copy UTR to clipboard"
-                  >
-                    {copiedUtr ? (
-                      <>
-                        <Check className="h-3.5 w-3.5 text-emerald-700" />
-                        Copied
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="h-3.5 w-3.5" />
-                        Copy
-                      </>
-                    )}
-                  </button>
-                </div>
+                )}
 
                 <div className="inline-flex flex-col justify-center rounded-lg border border-amber-300/90 bg-white/85 px-3.5 py-2">
                   <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800">
-                    Amount to Match
+                    UPI Amount to Match
                   </span>
                   <span className="font-mono text-base font-extrabold tabular-nums text-frf-forest sm:text-lg">
-                    {formatInrFromPaise(props.grandTotalPaise)}
+                    {formatInrFromPaise(upiAmountToMatchPaise)}
                   </span>
+                  {walletAppliedPaise > 0 && (
+                    <span className="text-[10px] font-medium text-amber-900/75">
+                      {formatInrFromPaise(walletAppliedPaise)} wallet applied (Total{' '}
+                      {formatInrFromPaise(props.grandTotalPaise)})
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -529,13 +561,13 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
         </div>
       )}
 
-      {/* Subtle status strip when payment is pending and NO UPI reference has been shared yet */}
+      {/* Subtle status strip when payment is pending and customer hasn't clicked "I Have Paid" yet */}
       {isAwaitingUtr && (
         <div className="flex items-center gap-2 rounded-xl border border-stone-200 bg-stone-50 px-4 py-2.5 text-xs text-stone-700">
           <Clock className="h-4 w-4 shrink-0 text-stone-500" />
           <span>
-            <strong className="font-semibold text-stone-900">No UPI reference shared yet.</strong>{' '}
-            Customer has not submitted a payment reference on the order page yet.
+            <strong className="font-semibold text-stone-900">Awaiting customer UPI payment.</strong>{' '}
+            Customer has not tapped &ldquo;I Have Paid&rdquo; on the order page yet.
           </span>
         </div>
       )}
@@ -734,18 +766,29 @@ export function AdminOrderActions(props: AdminOrderActionsProps) {
           </div>
 
             <div className="max-w-md space-y-2">
-              {hasUnverifiedUtr && props.submittedUtr && (
+              {hasUnverifiedUtr && (
                 <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-semibold text-amber-950">
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" />
                   <span>
-                    Match <strong className="font-mono">{formatInrFromPaise(props.grandTotalPaise)}</strong>{' '}
-                    &amp; UTR <strong className="font-mono">{props.submittedUtr}</strong> in your UPI app first.
+                    Match{' '}
+                    <strong className="font-mono">
+                      {formatInrFromPaise(upiAmountToMatchPaise)}
+                    </strong>
+                    {props.submittedUtr ? (
+                      <>
+                        {' '}
+                        &amp; UTR <strong className="font-mono">{props.submittedUtr}</strong>
+                      </>
+                    ) : (
+                      ' in your UPI app first, then enter the 12-digit UTR from your UPI receipt below'
+                    )}
+                    .
                   </span>
                 </div>
               )}
               <div>
                 <label className="mb-1 block text-[11px] font-semibold text-frf-forest/80">
-                  UPI UTR / Transaction Reference Number
+                  UPI UTR / Transaction Reference Number (from your UPI app)
                 </label>
                 <input
                   type="text"

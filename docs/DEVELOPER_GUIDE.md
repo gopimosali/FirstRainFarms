@@ -121,8 +121,8 @@ FirstRainFarms/
 ### B. Checkout & Payments (Manual UPI vs. Razorpay)
 - **Order creation:** `POST /api/checkout/create-order` ([route.ts](../src/app/api/checkout/create-order/route.ts))
   - Recalculates prices/GST/shipping from PostgreSQL (never trusts client totals), enforces `idempotency_key`, atomically reserves FEFO batches or MTO capacity inside a short transaction, commits `PENDING`, then calls Razorpay *outside* the DB transaction.
-- **Day-1 Manual UPI UTR flow:**
-  - Customer submits UTR via `POST /api/orders/[id]/manual-payment` → stores `manual_utr_submitted` + `manual_utr_submitted_at` in `orders.attributionJson` (never marks `PAID`).
+- **Day-1 Manual UPI 1-Tap Flow:**
+  - Customer taps **I Have Paid** (or **Reset to Pay** while pending) via `POST /api/orders/[id]/manual-payment` → stores `manual_payment_marked_paid` + `manual_payment_marked_paid_at` (and deduped `manual_payment_notified_at`) in `orders.attributionJson` (never marks `PAID`).
   - Admin sees highlighted amber alerts on `/admin`, `/admin/orders`, and `/admin/orders/[id]` ([AdminOrderActions.tsx](../src/components/admin/AdminOrderActions.tsx)) and confirms via `POST /api/admin/orders/confirm-payment` (`payments:verify`).
 - **Razorpay webhooks:** `POST /api/webhooks/razorpay` — verifies HMAC + exact amount/currency, deduplicates via `webhook_events`, recovers late `payment.captured` after expiry, handles `payment.dispute.*` (`DISPUTE_HOLD`).
 
