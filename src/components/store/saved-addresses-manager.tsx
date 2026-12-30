@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
 import {
-  ADDRESS_LABEL_PRESETS,
   MAX_SAVED_ADDRESSES,
   type SavedAddressDto,
 } from '@/lib/account/addresses';
@@ -23,8 +22,6 @@ interface SavedAddressesManagerProps {
 }
 
 interface AddressFormState {
-  labelPreset: string;
-  customLabel: string;
   recipientName: string;
   phone: string;
   line1: string;
@@ -46,8 +43,6 @@ function buildEmptyForm(defaults: {
       ? ''
       : defaults.recipientName;
   return {
-    labelPreset: 'Home',
-    customLabel: '',
     recipientName: safeName,
     phone: defaults.phone,
     line1: '',
@@ -61,10 +56,7 @@ function buildEmptyForm(defaults: {
 }
 
 function buildFormFromAddress(addr: SavedAddressDto): AddressFormState {
-  const isPreset = (ADDRESS_LABEL_PRESETS as readonly string[]).includes(addr.label);
   return {
-    labelPreset: isPreset ? addr.label : 'Other',
-    customLabel: isPreset ? '' : addr.label,
     recipientName: addr.recipient_name,
     phone: addr.phone_e164,
     line1: addr.line1,
@@ -136,11 +128,7 @@ export function SavedAddressesManager({
     setFeedback(null);
     setSubmitting(true);
 
-    const effectiveLabel =
-      form.labelPreset === 'Other' ? form.customLabel.trim() || 'Other' : form.labelPreset;
-
     const payload = {
-      label: effectiveLabel,
       recipient_name: form.recipientName.trim(),
       phone: form.phone.trim(),
       line1: form.line1.trim(),
@@ -189,8 +177,8 @@ export function SavedAddressesManager({
       setFeedback({
         type: 'success',
         text: editingId
-          ? `Updated "${saved.label}" delivery address.`
-          : `Saved "${saved.label}" to your address book.`,
+          ? 'Updated delivery address.'
+          : 'Saved delivery address to your address book.',
       });
       closeForm();
     } catch {
@@ -225,7 +213,10 @@ export function SavedAddressesManager({
           prev.map((a) => (a.id === updated.id ? updated : { ...a, is_default: false })),
         ),
       );
-      setFeedback({ type: 'success', text: `"${updated.label}" is now your default address.` });
+      setFeedback({
+        type: 'success',
+        text: `${updated.recipient_name}'s address is now your default address.`,
+      });
     } catch {
       setFeedback({ type: 'error', text: 'Network error updating default address.' });
     } finally {
@@ -254,7 +245,7 @@ export function SavedAddressesManager({
         return remaining;
       });
       if (editingId === addr.id) closeForm();
-      setFeedback({ type: 'success', text: `Deleted "${addr.label}" address.` });
+      setFeedback({ type: 'success', text: 'Deleted delivery address.' });
     } catch {
       setFeedback({ type: 'error', text: 'Network error deleting address.' });
     } finally {
@@ -322,34 +313,6 @@ export function SavedAddressesManager({
               <X className="h-4 w-4" />
             </button>
           </div>
-
-          <div className="flex flex-wrap gap-2">
-            {ADDRESS_LABEL_PRESETS.map((preset) => (
-              <button
-                key={preset}
-                type="button"
-                onClick={() => setForm((f) => ({ ...f, labelPreset: preset }))}
-                className={`min-h-10 rounded-full px-3.5 text-xs font-semibold transition ${
-                  form.labelPreset === preset
-                    ? 'bg-frf-forest text-frf-cream'
-                    : 'border border-frf-forest/20 bg-white text-frf-forest hover:border-frf-terracotta'
-                }`}
-              >
-                {preset}
-              </button>
-            ))}
-          </div>
-
-          {form.labelPreset === 'Other' && (
-            <input
-              type="text"
-              maxLength={40}
-              value={form.customLabel}
-              onChange={(e) => setForm((f) => ({ ...f, customLabel: e.target.value }))}
-              placeholder="Custom label (e.g. Farmhouse, Sister's Home)"
-              className="h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-900 focus:border-frf-terracotta focus:outline-none"
-            />
-          )}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <input
@@ -459,7 +422,7 @@ export function SavedAddressesManager({
         <div className="mt-5 rounded-2xl border border-dashed border-frf-forest/20 bg-white/70 px-5 py-8 text-center">
           <p className="text-sm font-semibold text-frf-forest">No saved addresses yet</p>
           <p className="mt-1 text-xs text-frf-forest/65">
-            Save your Home or Office address here (or at checkout) to skip typing on future orders.
+            Save a delivery address here (or at checkout) to skip typing on future orders.
           </p>
         </div>
       ) : (
@@ -474,10 +437,8 @@ export function SavedAddressesManager({
               }`}
             >
               <div>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="rounded-full bg-frf-cream px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-frf-forest">
-                    {addr.label}
-                  </span>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-sm font-bold text-frf-forest">{addr.recipient_name}</p>
                   {addr.is_default && (
                     <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
                       <Star className="h-2.5 w-2.5 fill-emerald-700 text-emerald-700" />
@@ -485,8 +446,7 @@ export function SavedAddressesManager({
                     </span>
                   )}
                 </div>
-                <p className="mt-2 text-sm font-bold text-frf-forest">{addr.recipient_name}</p>
-                <p className="font-mono text-xs text-frf-forest/70">{addr.phone_e164}</p>
+                <p className="mt-0.5 font-mono text-xs text-frf-forest/70">{addr.phone_e164}</p>
                 <p className="mt-1.5 text-xs leading-relaxed text-frf-forest/80">
                   {addr.line1}
                   {addr.line2 ? `, ${addr.line2}` : ''}

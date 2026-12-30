@@ -844,9 +844,9 @@ export default function CheckoutPage() {
                       >
                         <div className="flex w-full items-center justify-between gap-2">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="inline-flex items-center gap-1 rounded-full bg-frf-cream px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-frf-forest">
-                              <MapPin className="h-3 w-3 text-frf-terracotta" />
-                              {addr.label}
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-frf-forest">
+                              <MapPin className="h-3.5 w-3.5 shrink-0 text-frf-terracotta" />
+                              {addr.recipient_name}
                             </span>
                             {addr.is_default && (
                               <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-800">
@@ -860,11 +860,8 @@ export default function CheckoutPage() {
                             </span>
                           )}
                         </div>
-                        <p className="mt-2 text-xs font-bold text-frf-forest">
-                          {addr.recipient_name} ·{' '}
-                          <span className="font-mono font-medium text-frf-forest/75">
-                            {addr.phone_e164}
-                          </span>
+                        <p className="mt-1 font-mono text-[11px] font-medium text-frf-forest/75">
+                          {addr.phone_e164}
                         </p>
                         <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-frf-forest/75">
                           {addr.line1}
