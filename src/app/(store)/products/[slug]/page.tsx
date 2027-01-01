@@ -6,6 +6,7 @@ import { PdpImageGallery } from '@/components/store/pdp-image-gallery';
 import { PdpInteractive } from '@/components/store/pdp-interactive';
 import { ProductReviewsSection } from '@/components/store/product-reviews-section';
 import { ProductSoilTimeline } from '@/components/store/product-soil-timeline';
+import { getDefaultStorefrontVariant } from '@/lib/catalog/availability';
 import { getProductBySlug } from '@/lib/catalog/queries';
 import { evaluateSeasonalWindow } from '@/lib/catalog/seasonal';
 import { computeRatingSummary } from '@/lib/reviews/eligibility';
@@ -81,7 +82,7 @@ export default async function ProductDetailPage({ params }: ProductPageProps) {
     getPaymentSupportSettings(),
   ]);
 
-  const defaultVariant = product.variants[0];
+  const defaultVariant = getDefaultStorefrontVariant(product.variants);
   const seasonal = evaluateSeasonalWindow(product);
   const baseUrl = (process.env.NEXT_PUBLIC_APP_URL ?? 'https://FirstRainFarms.com').replace(/\/$/, '');
 

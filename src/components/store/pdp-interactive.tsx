@@ -4,6 +4,7 @@ import Link from 'next/link';
 import {
   AlertTriangle,
   Calendar,
+  Check,
   CheckCircle2,
   Globe,
   MapPin,
@@ -12,10 +13,17 @@ import {
   QrCode,
   Share2,
   ShoppingBag,
-  Sprout,
 } from 'lucide-react';
 import { parseAsString, useQueryState } from 'nuqs';
 import { useState } from 'react';
+import {
+  ADD_TO_CART_LABEL,
+  ADDED_TO_CART_LABEL,
+  OUT_OF_STOCK_LABEL,
+  getDefaultStorefrontVariant,
+  getVariantAvailableQty,
+  isVariantOutOfStock,
+} from '@/lib/catalog/availability';
 import { evaluateSeasonalWindow } from '@/lib/catalog/seasonal';
 import { type StorefrontProduct } from '@/lib/catalog/types';
 import { buildWhatsAppLink } from '@/lib/settings/payment-links';
@@ -31,6 +39,7 @@ export function PdpInteractive({
   whatsappNumber?: string;
 }) {
   const [variantSku, setVariantSku] = useQueryState('variant_sku', parseAsString);
+  const [justAdded, setJustAdded] = useState(false);
   const [pincodeInput, setPincodeInput] = useState('');
   const [pinMessage, setPinMessage] = useState<string | null>(null);
   const [pinServiceable, setPinServiceable] = useState<boolean | null>(null);
@@ -40,8 +49,7 @@ export function PdpInteractive({
     useDeliveryContextStore();
   const { addItemToServer, openDrawer } = useCartDrawerStore();
 
-  const selectedVariant =
-    product.variants.find((v) => v.sku === variantSku) ?? product.variants[0];
+  const selectedVariant = getDefaultStorefrontVariant(product.variants, variantSku);
 
   if (!selectedVariant) return null;
 
@@ -54,11 +62,10 @@ export function PdpInteractive({
       product.restrictedCountryCodes.includes(destination_country_code));
 
   const savingsPaise = Math.max(0, selectedVariant.mrpPaise - selectedVariant.salePricePaise);
-  const availableQty = selectedVariant.isMadeToOrder
-    ? (selectedVariant.madeToOrderAvailable ?? 0)
-    : selectedVariant.batches.reduce((sum, b) => sum + b.available, 0);
+  const availableQty = getVariantAvailableQty(selectedVariant);
   const seasonal = evaluateSeasonalWindow(product);
   const isSeasonClosed = !seasonal.isOrderable;
+  const isSelectedOutOfStock = isVariantOutOfStock(selectedVariant, isSeasonClosed);
   const isMtoPaused =
     Boolean(selectedVariant.isMadeToOrder) &&
     !isSeasonClosed &&
@@ -67,14 +74,16 @@ export function PdpInteractive({
   const mtoWhatsAppHref = whatsappNumber
     ? buildWhatsAppLink(
         whatsappNumber,
-        `Namaste First Rain Farms! I'd like to order ${product.title} (${selectedVariant.label}). Please let me know when you start accepting fresh orders next.`,
+        `Namaste First Rain Farms! I'd like to order ${product.title} (${selectedVariant.label}). Please let me know when it's back in stock.`,
       )
     : '/contact';
 
   async function handleAddToCart() {
     if (!selectedVariant || isBlockedInCountry || isSeasonClosed || availableQty <= 0) return;
     await addItemToServer({ variant_id: selectedVariant.id, sku: selectedVariant.sku, quantity: 1 });
+    setJustAdded(true);
     openDrawer();
+    setTimeout(() => setJustAdded(false), 1200);
   }
 
   async function handlePinCheck(e: React.FormEvent) {
@@ -201,6 +210,7 @@ export function PdpInteractive({
         <div className="mt-2.5 flex flex-wrap gap-2">
           {product.variants.map((variant) => {
             const active = variant.id === selectedVariant.id;
+            const outOfStock = isVariantOutOfStock(variant, isSeasonClosed);
             return (
               <button
                 key={variant.id}
@@ -209,7 +219,9 @@ export function PdpInteractive({
                 className={`min-h-11 rounded-xl border px-4 py-2 text-left transition-all ${
                   active
                     ? 'border-frf-forest bg-frf-forest text-frf-cream shadow-sm'
-                    : 'border-frf-forest/20 bg-white/75 text-frf-forest hover:border-frf-terracotta'
+                    : outOfStock
+                      ? 'border-dashed border-frf-forest/20 bg-frf-cream/45 text-frf-forest/65 hover:border-frf-terracotta/60'
+                      : 'border-frf-forest/20 bg-white/75 text-frf-forest hover:border-frf-terracotta'
                 }`}
               >
                 <span className="block text-xs font-bold">
@@ -219,6 +231,13 @@ export function PdpInteractive({
                       · Trial
                     </span>
                   )}
+                  {outOfStock && (
+                    <span
+                      className={`ml-1.5 font-medium ${active ? 'text-frf-cream/85' : 'text-frf-terracotta'}`}
+                    >
+                      - {OUT_OF_STOCK_LABEL}
+                    </span>
+                  )}
                 </span>
               </button>
             );
@@ -226,23 +245,11 @@ export function PdpInteractive({
         </div>
       </div>
 
-      {/* Warm Notice when Made-to-Order Harvest Orders are Paused */}
-      {isMtoPaused && (
-        <div className="rounded-2xl border border-frf-terracotta/30 bg-frf-cream/85 p-4 text-xs leading-relaxed text-frf-forest">
-          <div className="flex items-start gap-2.5">
-            <Sprout className="mt-0.5 h-4 w-4 shrink-0 text-frf-terracotta" />
-            <div>
-              <p className="font-heading text-sm font-bold text-frf-forest">
-                We&apos;re currently not accepting online orders
-              </p>
-              <p className="mt-1 text-frf-forest/80">
-                This harvest is picked fresh from our partner village farms only on active harvest
-                rounds. Please WhatsApp us — our farm desk will help you reserve or notify you as
-                soon as the next fresh harvest opens.
-              </p>
-            </div>
-          </div>
-        </div>
+      {/* Concise variant-specific out-of-stock status */}
+      {isSelectedOutOfStock && !isBlockedInCountry && (
+        <p className="text-xs font-semibold text-frf-terracotta">
+          {selectedVariant.label} is out of stock.
+        </p>
       )}
 
       {/* Primary CTAs — stacked full-width on mobile, side-by-side on sm+ */}
@@ -255,7 +262,7 @@ export function PdpInteractive({
             className="inline-flex min-h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#1E5631] px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-frf-forest sm:w-auto sm:flex-1"
           >
             <MessageCircle className="h-4 w-4 shrink-0" />
-            {whatsappNumber ? 'WhatsApp Us for Next Harvest' : 'Contact Us for Next Harvest'}
+            {whatsappNumber ? 'WhatsApp Us' : 'Contact Us'}
           </a>
         ) : (
           <button
@@ -266,6 +273,8 @@ export function PdpInteractive({
           >
             {isSeasonClosed ? (
               <Calendar className="h-4 w-4 shrink-0" />
+            ) : justAdded ? (
+              <Check className="h-4 w-4 shrink-0" />
             ) : (
               <ShoppingBag className="h-4 w-4 shrink-0" />
             )}
@@ -274,8 +283,10 @@ export function PdpInteractive({
               : isBlockedInCountry
                 ? `Unavailable in ${destination_country_code}`
                 : availableQty <= 0
-                  ? 'Out of Stock'
-                  : `Add to Farm Basket · ${formatInrFromPaise(selectedVariant.salePricePaise)}`}
+                  ? OUT_OF_STOCK_LABEL
+                  : justAdded
+                    ? ADDED_TO_CART_LABEL
+                    : ADD_TO_CART_LABEL}
           </button>
         )}
 
@@ -421,8 +432,15 @@ export function PdpInteractive({
 
       {/* Sticky Bottom Mobile Buy Bar */}
       <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-frf-forest/15 bg-frf-cream/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden">
-        <div>
-          <p className="text-[11px] font-medium text-frf-forest/65">{selectedVariant.label}</p>
+        <div className="min-w-0">
+          <p className="truncate text-[11px] font-medium text-frf-forest/65">
+            {selectedVariant.label}
+            {isSelectedOutOfStock && (
+              <span className="ml-1 font-semibold text-frf-terracotta">
+                - {OUT_OF_STOCK_LABEL}
+              </span>
+            )}
+          </p>
           <p className="font-heading text-lg font-bold text-frf-forest">
             {formatInrFromPaise(selectedVariant.salePricePaise)}
           </p>
@@ -432,28 +450,34 @@ export function PdpInteractive({
             href={mtoWhatsAppHref}
             target={whatsappNumber ? '_blank' : undefined}
             rel={whatsappNumber ? 'noopener noreferrer' : undefined}
-            className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full bg-[#1E5631] px-5 py-2.5 text-xs font-semibold text-white hover:bg-frf-forest"
+            className="inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-[#1E5631] px-5 py-2.5 text-xs font-semibold text-white hover:bg-frf-forest"
           >
             <MessageCircle className="h-4 w-4" />
-            WhatsApp Us
+            {whatsappNumber ? 'WhatsApp Us' : 'Contact Us'}
           </a>
         ) : (
           <button
             type="button"
             disabled={isBlockedInCountry || isSeasonClosed || availableQty <= 0}
             onClick={handleAddToCart}
-            className="inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full bg-frf-forest px-5 py-2.5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta disabled:bg-frf-forest/35"
+            className="inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-frf-forest px-5 py-2.5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta disabled:bg-frf-forest/35"
           >
-            {isSeasonClosed ? <Calendar className="h-4 w-4" /> : <ShoppingBag className="h-4 w-4" />}
+            {isSeasonClosed ? (
+              <Calendar className="h-4 w-4" />
+            ) : justAdded ? (
+              <Check className="h-4 w-4" />
+            ) : (
+              <ShoppingBag className="h-4 w-4" />
+            )}
             {isSeasonClosed
               ? (seasonal.closedCtaLabel ?? 'Out of Season')
               : isBlockedInCountry
-                ? 'Restricted'
+                ? `Unavailable in ${destination_country_code}`
                 : availableQty <= 0
-                  ? 'Sold Out'
-                  : selectedVariant.isMadeToOrder
-                    ? 'Order Fresh'
-                    : 'Add to Basket'}
+                  ? OUT_OF_STOCK_LABEL
+                  : justAdded
+                    ? ADDED_TO_CART_LABEL
+                    : ADD_TO_CART_LABEL}
           </button>
         )}
       </div>

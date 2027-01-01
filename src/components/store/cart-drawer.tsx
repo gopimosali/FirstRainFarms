@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { Gift, Minus, Plus, ShieldCheck, ShoppingBag, Trash2, X } from 'lucide-react';
 import { useEffect } from 'react';
 import { ShareCartButton } from '@/components/store/share-cart-button';
+import { ADD_TO_CART_LABEL } from '@/lib/catalog/availability';
 import { getCopy } from '@/lib/i18n/translations';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
@@ -242,9 +243,9 @@ export function CartDrawer() {
                     onClick={() =>
                       void addItemToServer({ variant_id: primaryUpsell.variant_id, quantity: 1 })
                     }
-                    className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-frf-terracotta px-4 text-xs font-semibold text-frf-cream hover:bg-frf-forest disabled:opacity-50"
+                    className="inline-flex min-h-11 shrink-0 items-center whitespace-nowrap rounded-full bg-frf-terracotta px-3.5 text-xs font-semibold text-frf-cream hover:bg-frf-forest disabled:opacity-50"
                   >
-                    + Add
+                    {ADD_TO_CART_LABEL}
                   </button>
                 </div>
               )}

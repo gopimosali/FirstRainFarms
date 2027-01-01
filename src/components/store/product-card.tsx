@@ -14,6 +14,15 @@ import {
   Star,
 } from 'lucide-react';
 import { useState } from 'react';
+import {
+  ADD_TO_CART_LABEL,
+  ADDED_TO_CART_LABEL,
+  OUT_OF_STOCK_LABEL,
+  formatCompactVariantLabel,
+  getDefaultStorefrontVariant,
+  getVariantAvailableQty,
+  isVariantOutOfStock,
+} from '@/lib/catalog/availability';
 import { evaluateSeasonalWindow } from '@/lib/catalog/seasonal';
 import { type StorefrontProduct } from '@/lib/catalog/types';
 import { buildWhatsAppLink } from '@/lib/settings/payment-links';
@@ -32,13 +41,14 @@ export function ProductCard({
   priority?: boolean;
   whatsappNumber?: string;
 }) {
-  const [selectedVariantId, setSelectedVariantId] = useState(product.variants[0]?.id ?? '');
+  const defaultVariant = getDefaultStorefrontVariant(product.variants);
+  const [selectedVariantId, setSelectedVariantId] = useState(defaultVariant?.id ?? '');
   const [justAdded, setJustAdded] = useState(false);
   const destinationCountry = useDeliveryContextStore((s) => s.destination_country_code);
   const { addItemToServer, openDrawer } = useCartDrawerStore();
 
   const selectedVariant =
-    product.variants.find((v) => v.id === selectedVariantId) ?? product.variants[0];
+    product.variants.find((v) => v.id === selectedVariantId) ?? defaultVariant;
   if (!selectedVariant) return null;
 
   const isExport = destinationCountry !== 'IN';
@@ -48,11 +58,10 @@ export function ProductCard({
       !product.isExportEligible ||
       product.restrictedCountryCodes.includes(destinationCountry));
 
-  const availableQty = selectedVariant.isMadeToOrder
-    ? (selectedVariant.madeToOrderAvailable ?? 0)
-    : selectedVariant.batches.reduce((sum, b) => sum + b.available, 0);
+  const availableQty = getVariantAvailableQty(selectedVariant);
   const seasonal = evaluateSeasonalWindow(product);
   const isSeasonClosed = !seasonal.isOrderable;
+  const isSelectedOutOfStock = isVariantOutOfStock(selectedVariant, isSeasonClosed);
   const isMtoPaused =
     Boolean(selectedVariant.isMadeToOrder) &&
     !isSeasonClosed &&
@@ -61,7 +70,7 @@ export function ProductCard({
   const mtoWhatsAppHref = whatsappNumber
     ? buildWhatsAppLink(
         whatsappNumber,
-        `Namaste First Rain Farms! I'd like to order ${product.title} (${selectedVariant.label}). Please let me know when you start accepting fresh orders next.`,
+        `Namaste First Rain Farms! I'd like to order ${product.title} (${selectedVariant.label}). Please let me know when it's back in stock.`,
       )
     : '/contact';
   const activeBatch = selectedVariant.batches[0];
@@ -95,10 +104,9 @@ export function ProductCard({
             sizes="(max-width: 640px) 92vw, 180px"
             className="object-cover object-center transition-transform duration-500 group-hover:scale-[1.03]"
           />
-          {isMtoPaused ? (
-            <span className="absolute left-2 top-2 inline-flex items-center gap-1 rounded-md bg-frf-cream/95 px-2 py-0.5 text-[10px] font-bold text-frf-forest shadow-xs backdrop-blur-xs">
-              <MessageCircle className="h-2.5 w-2.5 text-frf-terracotta" />
-              Not Taking Orders
+          {isSelectedOutOfStock ? (
+            <span className="absolute left-2 top-2 rounded-md bg-frf-cream/95 px-2 py-0.5 text-[10px] font-bold text-frf-terracotta shadow-xs backdrop-blur-xs">
+              {OUT_OF_STOCK_LABEL}
             </span>
           ) : savingsPct > 0 ? (
             <span className="absolute left-2 top-2 rounded-md bg-frf-terracotta px-1.5 py-0.5 text-[10px] font-bold text-white shadow-xs">
@@ -161,29 +169,45 @@ export function ProductCard({
           </Link>
           <p className="mt-1 line-clamp-2 text-xs text-frf-forest/70">{product.subtitle}</p>
 
-          {product.variants.length > 1 && (
+          {product.variants.length > 1 ? (
             <div className="mt-3 flex flex-wrap gap-1.5">
               {product.variants.map((v) => {
                 const active = v.id === selectedVariant.id;
+                const outOfStock = isVariantOutOfStock(v, isSeasonClosed);
                 return (
                   <button
                     key={v.id}
                     type="button"
                     onClick={() => setSelectedVariantId(v.id)}
-                    className={`min-h-10 min-w-11 rounded-lg border px-3 text-[11px] font-semibold transition-colors ${
+                    className={`min-h-10 min-w-11 rounded-lg border px-3 py-1.5 text-[11px] font-semibold transition-colors ${
                       active
                         ? 'border-frf-forest bg-frf-forest text-white'
-                        : 'border-frf-forest/15 bg-frf-ivory/70 text-frf-forest hover:border-frf-terracotta'
+                        : outOfStock
+                          ? 'border-dashed border-frf-forest/20 bg-frf-cream/45 text-frf-forest/65 hover:border-frf-terracotta/60'
+                          : 'border-frf-forest/15 bg-frf-ivory/70 text-frf-forest hover:border-frf-terracotta'
                     }`}
                   >
-                    {v.label
-                      .replace(' (Leak-Proof)', '')
-                      .replace(' Glass Jar', '')
-                      .replace(' Export Food-Grade Tin', ' Tin')}
+                    {formatCompactVariantLabel(v.label)}
+                    {outOfStock && (
+                      <span
+                        className={`ml-1 font-medium ${active ? 'text-white/85' : 'text-frf-terracotta'}`}
+                      >
+                        - {OUT_OF_STOCK_LABEL}
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </div>
+          ) : (
+            <p className="mt-2 text-xs font-medium text-frf-forest/65">
+              {selectedVariant.label}
+              {isSelectedOutOfStock && (
+                <span className="ml-1.5 font-semibold text-frf-terracotta">
+                  - {OUT_OF_STOCK_LABEL}
+                </span>
+              )}
+            </p>
           )}
         </div>
 
@@ -214,7 +238,7 @@ export function ProductCard({
               className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg bg-[#1E5631] px-4 text-xs font-bold text-white transition-colors hover:bg-frf-forest sm:w-full"
             >
               <MessageCircle className="h-3.5 w-3.5" />
-              WhatsApp Us
+              {whatsappNumber ? 'WhatsApp Us' : 'Contact Us'}
             </a>
           ) : (
             <button
@@ -228,14 +252,17 @@ export function ProductCard({
                   <Calendar className="h-3.5 w-3.5" />
                   {seasonal.closedCtaLabel ?? 'Out of Season'}
                 </>
+              ) : isBlockedInCountry ? (
+                `Unavailable in ${destinationCountry}`
+              ) : availableQty <= 0 ? (
+                OUT_OF_STOCK_LABEL
               ) : justAdded ? (
                 <>
-                  <Check className="h-3.5 w-3.5" /> Added
+                  <Check className="h-3.5 w-3.5" /> {ADDED_TO_CART_LABEL}
                 </>
               ) : (
                 <>
-                  <ShoppingBag className="h-3.5 w-3.5" />{' '}
-                  {selectedVariant.isMadeToOrder ? 'Order Fresh' : 'Add to Cart'}
+                  <ShoppingBag className="h-3.5 w-3.5" /> {ADD_TO_CART_LABEL}
                 </>
               )}
             </button>
@@ -277,10 +304,9 @@ export function ProductCard({
                 ? 'In Season'
                 : seasonal.closedCtaLabel ?? 'Seasonal'}
             </span>
-          ) : isMtoPaused ? (
-            <span className="inline-flex items-center gap-1 rounded-md bg-frf-cream/95 px-2 py-1 text-[10px] font-bold text-frf-forest shadow-xs backdrop-blur-xs">
-              <MessageCircle className="h-3 w-3 shrink-0 text-frf-terracotta" />
-              Not Taking Orders
+          ) : isSelectedOutOfStock ? (
+            <span className="rounded-md bg-frf-cream/95 px-2 py-1 text-[10px] font-bold text-frf-terracotta shadow-xs backdrop-blur-xs">
+              {OUT_OF_STOCK_LABEL}
             </span>
           ) : selectedVariant.isTrialSize ? (
             <span className="rounded-md bg-frf-forest px-2 py-1 text-[11px] font-bold text-white shadow-xs">
@@ -363,28 +389,41 @@ export function ProductCard({
           <div className="mt-3 flex flex-wrap gap-1.5">
             {product.variants.map((v) => {
               const active = v.id === selectedVariant.id;
+              const outOfStock = isVariantOutOfStock(v, isSeasonClosed);
               return (
                 <button
                   key={v.id}
                   type="button"
                   onClick={() => setSelectedVariantId(v.id)}
-                  className={`min-h-10 min-w-11 rounded-lg border px-3 text-[11px] font-semibold transition-colors ${
+                  className={`min-h-10 min-w-11 rounded-lg border px-3 py-1.5 text-[11px] font-semibold transition-colors ${
                     active
                       ? 'border-frf-forest bg-frf-forest text-white'
-                      : 'border-frf-forest/15 bg-frf-ivory/70 text-frf-forest hover:border-frf-terracotta'
+                      : outOfStock
+                        ? 'border-dashed border-frf-forest/20 bg-frf-cream/45 text-frf-forest/65 hover:border-frf-terracotta/60'
+                        : 'border-frf-forest/15 bg-frf-ivory/70 text-frf-forest hover:border-frf-terracotta'
                   }`}
                 >
-                  {v.label
-                    .replace(' (Leak-Proof)', '')
-                    .replace(' Glass Jar', '')
-                    .replace(' Export Food-Grade Tin', ' Tin')
-                    .replace(' Trial', ' Trial')}
+                  {formatCompactVariantLabel(v.label)}
+                  {outOfStock && (
+                    <span
+                      className={`ml-1 font-medium ${active ? 'text-white/85' : 'text-frf-terracotta'}`}
+                    >
+                      - {OUT_OF_STOCK_LABEL}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
         ) : (
-          <p className="mt-3 text-xs font-medium text-frf-forest/65">{selectedVariant.label}</p>
+          <p className="mt-3 text-xs font-medium text-frf-forest/65">
+            {selectedVariant.label}
+            {isSelectedOutOfStock && (
+              <span className="ml-1.5 font-semibold text-frf-terracotta">
+                - {OUT_OF_STOCK_LABEL}
+              </span>
+            )}
+          </p>
         )}
 
         <div className="mt-auto pt-4">
@@ -409,21 +448,15 @@ export function ProductCard({
           </div>
 
           {isMtoPaused ? (
-            <div className="mt-3 space-y-2">
-              <p className="rounded-lg bg-frf-cream/75 px-2.5 py-2 text-[11px] leading-snug text-frf-forest/85">
-                Currently not accepting online orders — please WhatsApp us for the next fresh
-                harvest.
-              </p>
-              <a
-                href={mtoWhatsAppHref}
-                target={whatsappNumber ? '_blank' : undefined}
-                rel={whatsappNumber ? 'noopener noreferrer' : undefined}
-                className="flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#1E5631] px-4 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-frf-forest"
-              >
-                <MessageCircle className="h-4 w-4" />
-                {whatsappNumber ? 'WhatsApp Us to Order' : 'Contact Us to Order'}
-              </a>
-            </div>
+            <a
+              href={mtoWhatsAppHref}
+              target={whatsappNumber ? '_blank' : undefined}
+              rel={whatsappNumber ? 'noopener noreferrer' : undefined}
+              className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#1E5631] px-4 text-xs font-bold text-white shadow-2xs transition-colors hover:bg-frf-forest"
+            >
+              <MessageCircle className="h-4 w-4" />
+              {whatsappNumber ? 'WhatsApp Us' : 'Contact Us'}
+            </a>
           ) : (
             <button
               type="button"
@@ -437,17 +470,17 @@ export function ProductCard({
                   {seasonal.closedCtaLabel ?? 'Out of Season'}
                 </>
               ) : isBlockedInCountry ? (
-                `Not available in ${destinationCountry}`
+                `Unavailable in ${destinationCountry}`
               ) : availableQty <= 0 ? (
-                'Out of Stock'
+                OUT_OF_STOCK_LABEL
               ) : justAdded ? (
                 <>
-                  <Check className="h-4 w-4" /> Added to Cart
+                  <Check className="h-4 w-4" /> {ADDED_TO_CART_LABEL}
                 </>
               ) : (
                 <>
                   <ShoppingBag className="h-4 w-4" />
-                  {selectedVariant.isMadeToOrder ? 'Order Fresh' : 'Add to Cart'}
+                  {ADD_TO_CART_LABEL}
                 </>
               )}
             </button>
