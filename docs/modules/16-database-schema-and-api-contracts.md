@@ -13,7 +13,7 @@ Every table below has a complete PostgreSQL DDL across registered Drizzle migrat
 | **Cart, Orders, Refunds & Tax Docs** | 8 | `carts`, `orders`, `vendor_orders`, `order_items`, `claims`, `refunds`, `invoices_and_credit_notes`, `fiscal_counters` | Modules 05, 06, 11 |
 | **Shipping & Exports** | 6 | `shipping_profiles`, `serviceable_pincodes`, `shipments`, `shipment_events`, `export_dispatch_batches`, `shipping_zone_rates` | Modules 07, 17 |
 | **Promotions & Bundles** | 5 | `campaigns`, `promotions`, `promotion_redemptions`, `bundles`, `bundle_items` | Module 09 |
-| **Customer Engagement** | 5 | `customer_wallet_entries`, `customer_addresses`, `product_reviews`, `product_review_votes`, `product_waitlists` | Module 13 |
+| **Customer Engagement** | 6 | `customer_wallet_entries`, `customer_addresses`, `product_reviews`, `product_review_votes`, `product_waitlists`, `seasonal_product_interests` | Module 13 |
 | **Platform, Media & Ops** | 6 | `uploads`, `domain_outbox_events`, `notification_logs`, `storefront_settings`, `webhook_events`, `audit_logs` | Modules 12, 14, 15 |
 
 ---
@@ -34,6 +34,9 @@ Every table below has a complete PostgreSQL DDL across registered Drizzle migrat
 | `POST /api/invitations/accept` | Verified Google OAuth | Atomically claims an open invitation (`accepted_at IS NULL`) and grants template permissions |
 | `GET/POST /api/cart` | Authenticated User or Signed `HttpOnly` `frf_guest_cart` Cookie | Server-side cart backed by `public.carts` with atomic guest→user cart merge on login, live stock caps, and DB upsell resolution |
 | `POST /api/cart/share` & `GET/POST /api/cart/share/[code]` | Public / Customer + Redis Rate Limit | Creates and loads 7-day Upstash Redis-only shareable cart links (zero DB writes, zero cached prices/PII); live-hydrates stock/prices from PostgreSQL and applies in `replace` or `merge` mode |
+| `POST /api/products/[productId]/interest` | Public + Turnstile + Redis Rate Limit | Captures customer full name and email showing interest in an approved seasonal product (idempotent pending upsert per `(product_id, email)`, sends confirmation email on new signup) |
+| `GET /api/admin/seasonal-interest/export` | `customers:read` (platform-only) | Downloads formula-safe RFC-4180 CSV of seasonal product interest signups (`?product_id`, `?status`, `?search_query`) |
+| `POST /api/admin/seasonal-interest/notify` | `promotions:manage` (platform-only) | Sends harvest-open alert emails to pending interested buyers for a seasonal product (or marks notified only) and logs `SEASONAL_INTEREST_NOTIFIED` in `audit_logs` |
 | `GET /api/products/[productId]/reviews` | Public (+ optional session) | Returns published verified reviews, star histogram, average rating, and authenticated buyer's delivered-purchase eligibility |
 | `POST /api/reviews` | Authenticated Buyer + Verified Delivery + Rate Limit | Submits 1 verified review per `DELIVERED` & `PAID` `order_item_id` (blocks non-buyers, undelivered/cancelled/refunded orders, duplicates, and vendor self-reviews); enters `PENDING` moderation |
 | `PATCH /api/reviews/[id]` | Review Author + Rate Limit | Updates buyer's own review and returns it to `PENDING` moderation |

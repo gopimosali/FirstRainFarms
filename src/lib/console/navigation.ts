@@ -23,7 +23,8 @@ export type ConsoleIconKey =
   | 'support'
   | 'payouts'
   | 'profile'
-  | 'reviews';
+  | 'reviews'
+  | 'seasonal_interest';
 
 export interface ConsoleNavItem {
   href: string;
@@ -57,6 +58,7 @@ export function buildAdminNavGroups(
     pendingApprovals?: number;
     openClaims?: number;
     pendingReviews?: number;
+    pendingSeasonalInterest?: number;
   },
 ): ConsoleNavGroup[] {
   const rawGroups: ConsoleNavGroup[] = [
@@ -135,6 +137,13 @@ export function buildAdminNavGroups(
           label: 'Customers',
           icon: 'customers',
           requiredPermission: 'customers:read',
+        },
+        {
+          href: '/admin/seasonal-interest',
+          label: 'Seasonal Interest',
+          icon: 'seasonal_interest',
+          requiredPermission: 'customers:read',
+          badgeCount: badges?.pendingSeasonalInterest,
         },
         {
           href: '/admin/inventory',

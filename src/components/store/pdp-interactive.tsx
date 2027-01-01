@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import {
   AlertTriangle,
+  Bell,
   Calendar,
   Check,
   CheckCircle2,
@@ -15,7 +16,8 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import { parseAsString, useQueryState } from 'nuqs';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import { SeasonalInterestForm } from '@/components/store/seasonal-interest-form';
 import {
   ADD_TO_CART_LABEL,
   ADDED_TO_CART_LABEL,
@@ -44,6 +46,8 @@ export function PdpInteractive({
   const [pinMessage, setPinMessage] = useState<string | null>(null);
   const [pinServiceable, setPinServiceable] = useState<boolean | null>(null);
   const [checkingPin, setCheckingPin] = useState(false);
+  const interestSectionRef = useRef<HTMLDivElement | null>(null);
+  const interestNameInputRef = useRef<HTMLInputElement | null>(null);
 
   const { destination_country_code, delivery_pincode, setDeliveryLocation } =
     useDeliveryContextStore();
@@ -71,12 +75,22 @@ export function PdpInteractive({
     !isSeasonClosed &&
     !isBlockedInCountry &&
     availableQty <= 0;
+  const showSeasonalInterest =
+    seasonal.isSeasonal &&
+    (isSeasonClosed || (!isMtoPaused && !isBlockedInCountry && availableQty <= 0));
   const mtoWhatsAppHref = whatsappNumber
     ? buildWhatsAppLink(
         whatsappNumber,
         `Namaste First Rain Farms! I'd like to order ${product.title} (${selectedVariant.label}). Please let me know when it's back in stock.`,
       )
     : '/contact';
+
+  function scrollToSeasonalInterest() {
+    interestSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    window.setTimeout(() => {
+      interestNameInputRef.current?.focus();
+    }, 250);
+  }
 
   async function handleAddToCart() {
     if (!selectedVariant || isBlockedInCountry || isSeasonClosed || availableQty <= 0) return;
@@ -264,6 +278,17 @@ export function PdpInteractive({
             <MessageCircle className="h-4 w-4 shrink-0" />
             {whatsappNumber ? 'WhatsApp Us' : 'Contact Us'}
           </a>
+        ) : showSeasonalInterest ? (
+          <button
+            type="button"
+            onClick={scrollToSeasonalInterest}
+            className="inline-flex min-h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-full bg-frf-terracotta px-6 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-frf-forest sm:w-auto sm:flex-1"
+          >
+            <Bell className="h-4 w-4 shrink-0" />
+            {isSeasonClosed
+              ? `Show Interest · ${seasonal.closedCtaLabel ?? 'Next Harvest'}`
+              : 'Show Interest · Notify Next Batch'}
+          </button>
         ) : (
           <button
             type="button"
@@ -300,6 +325,24 @@ export function PdpInteractive({
           Share on WhatsApp
         </a>
       </div>
+
+      {/* Inline Seasonal Product Interest Form (Full Name + Email) */}
+      {showSeasonalInterest && (
+        <div id="seasonal-interest" ref={interestSectionRef} className="scroll-mt-24">
+          <SeasonalInterestForm
+            productId={product.id}
+            productTitle={product.title}
+            villageOrigin={product.villageOrigin}
+            variantId={selectedVariant.id}
+            variantLabel={selectedVariant.label}
+            seasonLabel={seasonal.badgeLabel}
+            windowRangeLabel={seasonal.windowRangeLabel}
+            seasonStatus={seasonal.status}
+            source="pdp"
+            nameInputRef={interestNameInputRef}
+          />
+        </div>
+      )}
 
       {/* Delivery & Export Eligibility Card */}
       <div className="rounded-2xl border border-frf-forest/15 bg-white/75 p-4">
@@ -455,6 +498,15 @@ export function PdpInteractive({
             <MessageCircle className="h-4 w-4" />
             {whatsappNumber ? 'WhatsApp Us' : 'Contact Us'}
           </a>
+        ) : showSeasonalInterest ? (
+          <button
+            type="button"
+            onClick={scrollToSeasonalInterest}
+            className="inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-frf-terracotta px-5 py-2.5 text-xs font-semibold text-white hover:bg-frf-forest"
+          >
+            <Bell className="h-4 w-4" />
+            Show Interest
+          </button>
         ) : (
           <button
             type="button"

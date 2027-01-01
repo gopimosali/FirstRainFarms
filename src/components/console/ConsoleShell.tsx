@@ -2,6 +2,7 @@
 
 import {
   BarChart3,
+  Bell,
   BookOpen,
   Boxes,
   CheckSquare,
@@ -65,6 +66,7 @@ const ICON_MAP: Record<ConsoleIconKey, React.ComponentType<{ className?: string 
   payouts: Wallet,
   profile: Store,
   reviews: Star,
+  seasonal_interest: Bell,
 };
 
 export interface ConsoleSwitcherLink {

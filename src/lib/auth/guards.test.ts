@@ -82,6 +82,12 @@ const { PATCH: updateReview } = await import('@/app/api/reviews/[id]/route');
 const { POST: toggleHelpfulReview } = await import('@/app/api/reviews/[id]/helpful/route');
 const { POST: moderateReviewApi } = await import('@/app/api/admin/reviews/[id]/moderate/route');
 const { POST: vendorReplyReviewApi } = await import('@/app/api/vendor/reviews/[id]/reply/route');
+const { GET: exportSeasonalInterest } = await import(
+  '@/app/api/admin/seasonal-interest/export/route'
+);
+const { POST: notifySeasonalInterest } = await import(
+  '@/app/api/admin/seasonal-interest/notify/route'
+);
 
 const ORDER_ID = '00000000-0000-4000-8000-000000000001';
 const vendor: FakeAccount = { vendorId: 'vendor-1', permissions: ROLE_TEMPLATES.vendor!.permissions };
@@ -345,5 +351,75 @@ describe('Permission gates', () => {
       { params: Promise.resolve({ id: 'bad-id' }) },
     );
     expect([staffMod.status, staffVendorReply.status]).toEqual([403, 403]);
+  });
+
+  it('guards Seasonal Interest PII export (customers:read) and notifications (promotions:manage) strictly to platform staff', async () => {
+    // Sidebar nav parity: visible only with customers:read
+    const supportNav = buildAdminNavGroups(
+      new Set<Permission>(ROLE_TEMPLATES.customer_support!.permissions),
+    ).flatMap((g) => g.items.map((i) => i.href));
+    const catalogNav = buildAdminNavGroups(
+      new Set<Permission>(ROLE_TEMPLATES.catalog_manager!.permissions),
+    ).flatMap((g) => g.items.map((i) => i.href));
+    expect(supportNav).toContain('/admin/seasonal-interest');
+    expect(catalogNav).not.toContain('/admin/seasonal-interest');
+
+    // Unauthenticated gets 401 before validation
+    state.account = null;
+    const unauthExport = await exportSeasonalInterest(
+      new Request('http://test/api/admin/seasonal-interest/export?product_id=bad'),
+    );
+    const unauthNotify = await notifySeasonalInterest(
+      new Request('http://test/api/admin/seasonal-interest/notify', {
+        method: 'POST',
+        body: JSON.stringify({ product_id: 'bad' }),
+      }),
+    );
+    expect([unauthExport.status, unauthNotify.status]).toEqual([401, 401]);
+
+    // Vendor accounts are blocked from both endpoints (403 before validation)
+    state.account = vendor;
+    const vendorExport = await exportSeasonalInterest(
+      new Request('http://test/api/admin/seasonal-interest/export?product_id=bad'),
+    );
+    const vendorNotify = await notifySeasonalInterest(
+      new Request('http://test/api/admin/seasonal-interest/notify', {
+        method: 'POST',
+        body: JSON.stringify({ product_id: 'bad' }),
+      }),
+    );
+    expect([vendorExport.status, vendorNotify.status]).toEqual([403, 403]);
+
+    // Customer support (customers:read, no promotions:manage) reaches validation on export (400 on bad UUID) but is blocked on notify (403)
+    state.account = {
+      vendorId: null,
+      permissions: ROLE_TEMPLATES.customer_support!.permissions,
+    };
+    const supportExportBadId = await exportSeasonalInterest(
+      new Request('http://test/api/admin/seasonal-interest/export?product_id=bad'),
+    );
+    const supportNotify = await notifySeasonalInterest(
+      new Request('http://test/api/admin/seasonal-interest/notify', {
+        method: 'POST',
+        body: JSON.stringify({ product_id: 'bad' }),
+      }),
+    );
+    expect([supportExportBadId.status, supportNotify.status]).toEqual([400, 403]);
+
+    // Marketing manager (promotions:manage, no customers:read) is blocked on PII export (403) but reaches validation on notify (400 on bad UUID)
+    state.account = {
+      vendorId: null,
+      permissions: ROLE_TEMPLATES.marketing_manager!.permissions,
+    };
+    const marketingExport = await exportSeasonalInterest(
+      new Request('http://test/api/admin/seasonal-interest/export?product_id=bad'),
+    );
+    const marketingNotifyBadId = await notifySeasonalInterest(
+      new Request('http://test/api/admin/seasonal-interest/notify', {
+        method: 'POST',
+        body: JSON.stringify({ product_id: 'bad' }),
+      }),
+    );
+    expect([marketingExport.status, marketingNotifyBadId.status]).toEqual([403, 400]);
   });
 });

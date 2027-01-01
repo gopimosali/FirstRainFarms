@@ -3,6 +3,7 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import {
+  Bell,
   Calendar,
   Check,
   Globe,
@@ -14,6 +15,7 @@ import {
   Star,
 } from 'lucide-react';
 import { useState } from 'react';
+import { SeasonalInterestModal } from '@/components/store/seasonal-interest-form';
 import {
   ADD_TO_CART_LABEL,
   ADDED_TO_CART_LABEL,
@@ -25,6 +27,7 @@ import {
 } from '@/lib/catalog/availability';
 import { evaluateSeasonalWindow } from '@/lib/catalog/seasonal';
 import { type StorefrontProduct } from '@/lib/catalog/types';
+import type { SeasonalInterestSource } from '@/lib/seasonal-interest/validation';
 import { buildWhatsAppLink } from '@/lib/settings/payment-links';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
@@ -35,15 +38,18 @@ export function ProductCard({
   layout = 'grid',
   priority = false,
   whatsappNumber,
+  interestSource = 'product_card',
 }: {
   product: StorefrontProduct;
   layout?: 'grid' | 'list';
   priority?: boolean;
   whatsappNumber?: string;
+  interestSource?: SeasonalInterestSource;
 }) {
   const defaultVariant = getDefaultStorefrontVariant(product.variants);
   const [selectedVariantId, setSelectedVariantId] = useState(defaultVariant?.id ?? '');
   const [justAdded, setJustAdded] = useState(false);
+  const [interestModalOpen, setInterestModalOpen] = useState(false);
   const destinationCountry = useDeliveryContextStore((s) => s.destination_country_code);
   const { addItemToServer, openDrawer } = useCartDrawerStore();
 
@@ -67,6 +73,9 @@ export function ProductCard({
     !isSeasonClosed &&
     !isBlockedInCountry &&
     availableQty <= 0;
+  const canShowSeasonalInterest =
+    seasonal.isSeasonal &&
+    (isSeasonClosed || (!isMtoPaused && !isBlockedInCountry && availableQty <= 0));
   const mtoWhatsAppHref = whatsappNumber
     ? buildWhatsAppLink(
         whatsappNumber,
@@ -240,6 +249,15 @@ export function ProductCard({
               <MessageCircle className="h-3.5 w-3.5" />
               {whatsappNumber ? 'WhatsApp Us' : 'Contact Us'}
             </a>
+          ) : canShowSeasonalInterest ? (
+            <button
+              type="button"
+              onClick={() => setInterestModalOpen(true)}
+              className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-frf-terracotta/40 bg-frf-cream px-4 text-xs font-bold text-frf-forest transition-colors hover:border-frf-forest hover:bg-frf-forest hover:text-frf-cream sm:w-full"
+            >
+              <Bell className="h-3.5 w-3.5 shrink-0 text-frf-terracotta" />
+              Show Interest
+            </button>
           ) : (
             <button
               type="button"
@@ -268,6 +286,19 @@ export function ProductCard({
             </button>
           )}
         </div>
+        <SeasonalInterestModal
+          open={interestModalOpen}
+          onClose={() => setInterestModalOpen(false)}
+          productId={product.id}
+          productTitle={product.title}
+          villageOrigin={product.villageOrigin}
+          variantId={selectedVariant.id}
+          variantLabel={selectedVariant.label}
+          seasonLabel={seasonal.badgeLabel}
+          windowRangeLabel={seasonal.windowRangeLabel}
+          seasonStatus={seasonal.status}
+          source={interestSource}
+        />
       </article>
     );
   }
@@ -457,6 +488,17 @@ export function ProductCard({
               <MessageCircle className="h-4 w-4" />
               {whatsappNumber ? 'WhatsApp Us' : 'Contact Us'}
             </a>
+          ) : canShowSeasonalInterest ? (
+            <button
+              type="button"
+              onClick={() => setInterestModalOpen(true)}
+              className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-frf-terracotta/40 bg-frf-cream px-4 text-xs font-bold text-frf-forest shadow-2xs transition-colors hover:border-frf-forest hover:bg-frf-forest hover:text-frf-cream"
+            >
+              <Bell className="h-4 w-4 shrink-0 text-frf-terracotta" />
+              {isSeasonClosed
+                ? `Show Interest · ${seasonal.closedCtaLabel ?? 'Next Season'}`
+                : 'Show Interest · Notify Next Batch'}
+            </button>
           ) : (
             <button
               type="button"
@@ -487,6 +529,20 @@ export function ProductCard({
           )}
         </div>
       </div>
+
+      <SeasonalInterestModal
+        open={interestModalOpen}
+        onClose={() => setInterestModalOpen(false)}
+        productId={product.id}
+        productTitle={product.title}
+        villageOrigin={product.villageOrigin}
+        variantId={selectedVariant.id}
+        variantLabel={selectedVariant.label}
+        seasonLabel={seasonal.badgeLabel}
+        windowRangeLabel={seasonal.windowRangeLabel}
+        seasonStatus={seasonal.status}
+        source={interestSource}
+      />
     </article>
   );
 }

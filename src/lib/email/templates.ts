@@ -983,3 +983,149 @@ export function renderStaffInvitationEmail(data: StaffInvitationEmailData): stri
     subcopyHtml,
   });
 }
+
+export interface SeasonalInterestConfirmationEmailData {
+  fullName: string;
+  productTitle: string;
+  villageOrigin: string;
+  stateOrigin: string;
+  seasonLabel?: string | null;
+  windowRangeLabel?: string | null;
+  variantLabel?: string | null;
+  productUrl: string;
+  supportEmail?: string;
+}
+
+export function renderSeasonalInterestConfirmationEmail(
+  data: SeasonalInterestConfirmationEmailData,
+): string {
+  const firstName = data.fullName.trim().split(/\s+/)[0] || data.fullName;
+  const metaRows: Array<{ label: string; valueHtml: string }> = [
+    {
+      label: 'Seasonal Harvest',
+      valueHtml: `<strong>${escapeHtml(data.productTitle)}</strong>`,
+    },
+    ...(data.variantLabel
+      ? [
+          {
+            label: 'Preferred Pack',
+            valueHtml: escapeHtml(data.variantLabel),
+          },
+        ]
+      : []),
+    {
+      label: 'Village Origin',
+      valueHtml: escapeHtml(`${data.villageOrigin}, ${data.stateOrigin}`),
+    },
+    ...(data.seasonLabel || data.windowRangeLabel
+      ? [
+          {
+            label: 'Harvest Window',
+            valueHtml: escapeHtml(
+              [data.seasonLabel, data.windowRangeLabel].filter(Boolean).join(' · '),
+            ),
+          },
+        ]
+      : []),
+  ];
+
+  const bodyHtml = [
+    renderMailHeading(`Namaste ${firstName},`, {
+      subtitle: 'We have noted your interest in this upcoming village harvest.',
+    }),
+    renderMailParagraph(
+      `Thank you for sharing your interest in <strong>${escapeHtml(data.productTitle)}</strong> from ${escapeHtml(data.villageOrigin)}, ${escapeHtml(data.stateOrigin)}. Real village foods follow nature&apos;s calendar rather than factory schedules — we will email you as soon as our farmers open this seasonal batch for ordering.`,
+    ),
+    renderMailPanel(renderMailKeyValueList(metaRows), { tone: 'forest' }),
+    renderMailButton({
+      label: 'Explore the Harvest Story',
+      href: data.productUrl,
+      variant: 'primary',
+    }),
+    renderMailSignoff('With gratitude from our partner villages,', 'The First Rain Farms Team'),
+  ].join('\n');
+
+  const subcopyHtml = data.supportEmail
+    ? `Questions about this harvest? Reply anytime or write to <a href="mailto:${escapeHtml(data.supportEmail)}" style="color:${FRF_MAIL_COLORS.terracotta};">${escapeHtml(data.supportEmail)}</a>.`
+    : undefined;
+
+  return renderEmailLayout({
+    title: `You're on the Early List: ${data.productTitle} — First Rain Farms`,
+    preheader: `We've saved your interest in ${data.productTitle} from ${data.villageOrigin}. We'll write when the harvest opens.`,
+    headerTag: 'Seasonal Harvest List',
+    bodyHtml,
+    subcopyHtml,
+  });
+}
+
+export interface SeasonalHarvestOpenEmailData {
+  fullName: string;
+  productTitle: string;
+  villageOrigin: string;
+  stateOrigin: string;
+  seasonLabel?: string | null;
+  windowRangeLabel?: string | null;
+  customNote?: string | null;
+  productUrl: string;
+  supportEmail?: string;
+}
+
+export function renderSeasonalHarvestOpenEmail(data: SeasonalHarvestOpenEmailData): string {
+  const firstName = data.fullName.trim().split(/\s+/)[0] || data.fullName;
+  const metaRows: Array<{ label: string; valueHtml: string }> = [
+    {
+      label: 'Now Open',
+      valueHtml: `<strong>${escapeHtml(data.productTitle)}</strong>`,
+    },
+    {
+      label: 'Village Origin',
+      valueHtml: escapeHtml(`${data.villageOrigin}, ${data.stateOrigin}`),
+    },
+    ...(data.seasonLabel || data.windowRangeLabel
+      ? [
+          {
+            label: 'Harvest Window',
+            valueHtml: escapeHtml(
+              [data.seasonLabel, data.windowRangeLabel].filter(Boolean).join(' · '),
+            ),
+          },
+        ]
+      : []),
+  ];
+
+  const bodyHtml = [
+    renderMailHeading(`Namaste ${firstName}, the harvest is open!`, {
+      subtitle: `${data.productTitle} from ${data.villageOrigin} is ready for ordering.`,
+    }),
+    renderMailParagraph(
+      `You asked us to let you know when <strong>${escapeHtml(data.productTitle)}</strong> returned for the season. Our village partner farmers in ${escapeHtml(data.villageOrigin)}, ${escapeHtml(data.stateOrigin)} have opened the fresh harvest batch in limited quantities.`,
+    ),
+    ...(data.customNote
+      ? [
+          renderMailPanel(
+            `<p style="margin:0;font-size:13px;line-height:1.6;color:${FRF_MAIL_COLORS.bodyText};"><strong>Note from First Rain Farms:</strong> ${escapeHtml(data.customNote)}</p>`,
+            { tone: 'terracotta' },
+          ),
+        ]
+      : []),
+    renderMailPanel(renderMailKeyValueList(metaRows), { tone: 'forest' }),
+    renderMailButton({
+      label: 'Order Fresh Harvest Now',
+      href: data.productUrl,
+      variant: 'primary',
+    }),
+    renderMailSignoff('Fresh from the villages,', 'The First Rain Farms Team'),
+  ].join('\n');
+
+  const subcopyHtml = data.supportEmail
+    ? `You received this note because you asked to be notified when ${escapeHtml(data.productTitle)} opens. Need help? Contact <a href="mailto:${escapeHtml(data.supportEmail)}" style="color:${FRF_MAIL_COLORS.terracotta};">${escapeHtml(data.supportEmail)}</a>.`
+    : undefined;
+
+  return renderEmailLayout({
+    title: `${data.productTitle} Harvest Is Now Open — First Rain Farms`,
+    preheader: `${data.productTitle} from ${data.villageOrigin} is now open for ordering on First Rain Farms.`,
+    headerTag: 'Harvest Now Open',
+    bodyHtml,
+    subcopyHtml,
+  });
+}

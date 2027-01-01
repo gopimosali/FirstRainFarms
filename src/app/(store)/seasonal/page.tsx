@@ -173,7 +173,7 @@ export default async function SeasonalPage() {
 
           <div className="mt-7 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {inSeasonProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
+              <ProductCard key={product.id} product={product} interestSource="seasonal_page" />
             ))}
           </div>
         </section>
@@ -191,15 +191,16 @@ export default async function SeasonalPage() {
                 Upcoming Seasonal Harvests
               </h2>
               <p className="mt-1 text-sm text-frf-forest/70">
-                Explore the village orchard story ahead of harvest — ordering opens automatically on
-                each crop&apos;s harvest date.
+                Explore the village orchard story ahead of harvest and click{' '}
+                <strong className="font-semibold text-frf-forest">Show Interest</strong> with your
+                full name and email — we&apos;ll write to you the moment ordering opens.
               </p>
             </div>
           </div>
 
           <div className="mt-7 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {upcomingSeasonalProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
+              <ProductCard key={product.id} product={product} interestSource="seasonal_page" />
             ))}
           </div>
         </section>
@@ -244,11 +245,15 @@ export default async function SeasonalPage() {
             <h2 className="mt-1.5 font-heading text-2xl font-bold text-frf-forest sm:text-3xl">
               Returning Next Season
             </h2>
+            <p className="mt-1 text-sm text-frf-forest/70">
+              Leave your full name and email on any resting harvest to be notified first when our
+              partner villages open next season&apos;s batch.
+            </p>
           </div>
 
           <div className="mt-7 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
             {endedSeasonalProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
+              <ProductCard key={product.id} product={product} interestSource="seasonal_page" />
             ))}
           </div>
         </section>

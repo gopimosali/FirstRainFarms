@@ -17,6 +17,7 @@ import { requirePermission } from '@/lib/auth/guards';
 import { evaluateSeasonalWindow } from '@/lib/catalog/seasonal';
 import { remainingMadeToOrderCapacity } from '@/lib/checkout/made-to-order-rules';
 import { getDb, schema } from '@/lib/db';
+import { getProductSeasonalInterestCounts } from '@/lib/seasonal-interest/queries';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { addDaysIso, getTodayIstIso } from '@/lib/time/ist';
 
@@ -31,6 +32,7 @@ export default async function AdminProductDetailPage({
   const canWrite = session.permissions.has('products:write');
   const canApprove = session.permissions.has('products:approve');
   const canAdjust = session.permissions.has('inventory:adjust');
+  const canReadCustomers = session.permissions.has('customers:read');
 
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
@@ -58,7 +60,7 @@ export default async function AdminProductDetailPage({
 
   const variantIds = variants.map((v) => v.id);
   const activeMtoVariantIds = variants.filter((v) => v.isMadeToOrder && v.isActive).map((v) => v.id);
-  const [batches, openMtoWindows] = await Promise.all([
+  const [batches, openMtoWindows, seasonalInterestCounts] = await Promise.all([
     variantIds.length > 0
       ? db
           .select()
@@ -81,6 +83,9 @@ export default async function AdminProductDetailPage({
             ),
           )
       : Promise.resolve([]),
+    row.product.isSeasonal
+      ? getProductSeasonalInterestCounts(row.product.id)
+      : Promise.resolve({ total: 0, pending: 0, notified: 0 }),
   ]);
   const mtoAvailableTotal = openMtoWindows.reduce(
     (sum, w) => sum + remainingMadeToOrderCapacity(w),
@@ -281,6 +286,18 @@ export default async function AdminProductDetailPage({
                               ? 'Ordering locked until start date'
                               : 'Season ended — ordering locked'})
                         </span>
+                        <span className="rounded-full bg-frf-cream px-2.5 py-0.5 text-[11px] font-semibold text-frf-forest">
+                          {seasonalInterestCounts.pending} waiting · {seasonalInterestCounts.total}{' '}
+                          interested
+                        </span>
+                        {canReadCustomers && seasonalInterestCounts.total > 0 && (
+                          <Link
+                            href={`/admin/seasonal-interest?product_id=${row.product.id}`}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-frf-terracotta hover:underline"
+                          >
+                            View Interested Buyers →
+                          </Link>
+                        )}
                       </>
                     );
                   })()

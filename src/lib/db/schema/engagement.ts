@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -11,6 +12,7 @@ import {
   smallint,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
@@ -146,6 +148,43 @@ export const productWaitlists = pgTable(
     check('chk_waitlist_contact', sql`${t.email} IS NOT NULL OR ${t.phoneE164} IS NOT NULL`),
     index('idx_waitlists_pending')
       .on(t.variantId)
+      .where(sql`${t.notifiedAt} IS NULL`),
+  ],
+);
+
+export const seasonalProductInterests = pgTable(
+  'seasonal_product_interests',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    productId: uuid('product_id')
+      .notNull()
+      .references(() => products.id, { onDelete: 'cascade' }),
+    variantId: uuid('variant_id').references(() => productVariants.id, { onDelete: 'set null' }),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    fullName: varchar('full_name', { length: 120 }).notNull(),
+    email: varchar('email', { length: 160 }).notNull(),
+    seasonLabel: varchar('season_label', { length: 80 }),
+    seasonStartsOn: date('season_starts_on'),
+    source: varchar('source', { length: 40 }).notNull().default('pdp'),
+    notifiedAt: timestamp('notified_at', { withTimezone: true }),
+    notifiedBy: uuid('notified_by').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true })
+      .notNull()
+      .defaultNow()
+      .$onUpdate(() => new Date()),
+  },
+  (t) => [
+    check(
+      'chk_seasonal_interest_source',
+      sql`${t.source} IN ('pdp', 'product_card', 'seasonal_page')`,
+    ),
+    uniqueIndex('uq_seasonal_interest_pending_email')
+      .on(t.productId, t.email)
+      .where(sql`${t.notifiedAt} IS NULL`),
+    index('idx_seasonal_interest_product_created').on(t.productId, t.createdAt),
+    index('idx_seasonal_interest_pending')
+      .on(t.productId)
       .where(sql`${t.notifiedAt} IS NULL`),
   ],
 );
