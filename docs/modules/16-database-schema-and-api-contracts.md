@@ -46,7 +46,8 @@ Every table below has a complete PostgreSQL DDL across registered Drizzle migrat
 | `GET /api/checkout/payment-methods` | Public (No-Store) | Returns non-sensitive live Razorpay checkout availability driven by `/admin/settings` and Razorpay key configuration |
 | `POST /api/checkout/check-account` | Public Guest Pre-Check + Redis Rate Limit (`15 / 10m`) | Checks whether guest-entered mobile or deliverable email matches an existing account (returns boolean `requires_login` only, zero PII leaked) so returning shoppers sign in first with cart preserved |
 | `POST /api/checkout/create-order` | Public / Customer + Rate Limit | Re-validate cart, PIN, FSSAI & coupon scope; enforces `409 EXISTING_ACCOUNT_LOGIN_REQUIRED` for guests entering existing contact; commits short PG tx (15-min FEFO hold + wallet hold) and creates Razorpay order outside DB tx |
-| `GET /api/orders/[id]/status` | Owner / `frf_guest_order` Cookie | Non-PII order status & verified payment/fulfillment state for `/order-success/[id]` |
+| `POST /api/checkout/verify-razorpay` | Owner / `frf_guest_order` Cookie + Rate Limit | Tamper-proof instant post-checkout verification: verifies Razorpay HMAC-SHA256 signature + authoritative `GET /v1/payments/{id}` outside DB tx, then runs shared `FOR UPDATE` capture & GST invoice issuance |
+| `GET /api/orders/[id]/status` | Owner / `frf_guest_order` Cookie | Non-PII order status & verified payment/fulfillment state for `/order-success/[id]` (supports rate-limited `?sync=1` Razorpay self-healing check) |
 | `POST /api/orders/track` | Public + Rate Limit | Public Order # + mobile number lookup returning fulfillment & shipment AWB tracking for `/track` |
 | `POST /api/admin/orders/cancel-unpaid` | `payments:verify` | Releases held FEFO reservations, reverses held wallet credits, marks order cancelled |
 | `POST /api/admin/orders/dispatch` | `orders:fulfill` | Records manual courier & AWB (`provider = 'MANUAL'`) into `shipments` + `shipment_events` |

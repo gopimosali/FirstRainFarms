@@ -51,6 +51,20 @@ interface AccountAddressesPayload {
   } | null;
 }
 
+function normalizeIndiaMobileDigits(raw: string, prevDigits = ''): string {
+  // Ignore an accidental 11th keystroke while typing at the end of a 10-digit number
+  if (
+    prevDigits.length === 10 &&
+    raw.length === 11 &&
+    raw.startsWith(prevDigits) &&
+    /^\d{11}$/.test(raw)
+  ) {
+    return prevDigits;
+  }
+  const digits = raw.replace(/[^\d]/g, '');
+  return digits.length > 10 ? digits.slice(-10) : digits;
+}
+
 export default function CheckoutPage() {
   const router = useRouter();
   const { items, hydrateFromServer, gift_mode_draft, gift_message_draft, clearCartOnServer } =
@@ -103,6 +117,12 @@ export default function CheckoutPage() {
   const lastSubmittedFingerprintRef = useRef<string | null>(null);
 
   const isExport = destination_country_code !== 'IN';
+  const indianPhoneDigits = !isExport ? normalizeIndiaMobileDigits(customerPhone) : '';
+  const effectiveCustomerPhone = !isExport
+    ? indianPhoneDigits
+      ? `+91${indianPhoneDigits}`
+      : ''
+    : customerPhone.trim();
   const pincode = pincodeDraft ?? (!isExport ? (delivery_pincode ?? '') : '');
   const normalizedDomesticPin = !isExport && /^\d{6}$/.test(pincode.trim()) ? pincode.trim() : '';
   const currentQuoteKey = `${destination_country_code}|${normalizedDomesticPin}`;
@@ -118,7 +138,11 @@ export default function CheckoutPage() {
     (addr: SavedAddressDto) => {
       setSelectedAddressId(addr.id);
       setCustomerName(addr.recipient_name);
-      setCustomerPhone(addr.phone_e164);
+      setCustomerPhone(
+        destination_country_code === 'IN'
+          ? normalizeIndiaMobileDigits(addr.phone_e164)
+          : addr.phone_e164,
+      );
       setLine1(addr.line1);
       setLine2(
         [addr.line2, addr.landmark]
@@ -221,13 +245,23 @@ export default function CheckoutPage() {
           setCustomerName((prev) => prev || data.profile.name);
         }
         if (data.profile.phone_e164) {
-          setCustomerPhone((prev) => prev || data.profile.phone_e164 || '');
+          const formatted =
+            initialCountry === 'IN'
+              ? normalizeIndiaMobileDigits(data.profile.phone_e164)
+              : data.profile.phone_e164;
+          setCustomerPhone((prev) => prev || formatted);
         }
 
         const last = data.last_order_shipping;
         if (last && last.destination_country_code === initialCountry) {
           if (last.recipient_name) setCustomerName((prev) => prev || last.recipient_name);
-          if (last.phone_e164) setCustomerPhone((prev) => prev || last.phone_e164);
+          if (last.phone_e164) {
+            const formattedLast =
+              initialCountry === 'IN'
+                ? normalizeIndiaMobileDigits(last.phone_e164)
+                : last.phone_e164;
+            setCustomerPhone((prev) => prev || formattedLast);
+          }
           setLine1((prev) => prev || last.line1);
           setLine2((prev) => prev || last.line2 || '');
           if (last.city) setCity((prev) => prev || last.city);
@@ -332,20 +366,29 @@ export default function CheckoutPage() {
       .join(', ');
     return (
       customerName.trim() !== selectedAddress.recipient_name.trim() ||
-      customerPhone.trim() !== selectedAddress.phone_e164.trim() ||
+      effectiveCustomerPhone !== selectedAddress.phone_e164.trim() ||
       line1.trim() !== selectedAddress.line1.trim() ||
       line2.trim() !== savedLine2 ||
       city.trim() !== selectedAddress.city.trim() ||
       stateName.trim() !== selectedAddress.state.trim() ||
       pincode.trim() !== selectedAddress.pincode.trim()
     );
-  }, [selectedAddress, customerName, customerPhone, line1, line2, city, stateName, pincode]);
+  }, [
+    selectedAddress,
+    customerName,
+    effectiveCustomerPhone,
+    line1,
+    line2,
+    city,
+    stateName,
+    pincode,
+  ]);
 
   async function persistCurrentAddress(): Promise<SavedAddressDto | null> {
     if (!isAuthenticated) return null;
     if (
       customerName.trim().length < 2 ||
-      customerPhone.trim().length < 8 ||
+      effectiveCustomerPhone.length < 8 ||
       line1.trim().length < 3 ||
       city.trim().length < 2 ||
       stateName.trim().length < 2 ||
@@ -362,7 +405,7 @@ export default function CheckoutPage() {
         body: JSON.stringify({
           label: selectedAddress?.label ?? 'Home',
           recipient_name: customerName.trim(),
-          phone: customerPhone.trim(),
+          phone: effectiveCustomerPhone,
           line1: line1.trim(),
           line2: line2.trim() || null,
           city: city.trim(),
@@ -453,10 +496,17 @@ export default function CheckoutPage() {
   useEffect(() => {
     if (!authLoaded || isAuthenticated) return;
     const timer = setTimeout(() => {
-      void checkGuestContactExists(customerPhone, customerEmail, destination_country_code);
+      void checkGuestContactExists(effectiveCustomerPhone, customerEmail, destination_country_code);
     }, 450);
     return () => clearTimeout(timer);
-  }, [authLoaded, isAuthenticated, customerPhone, customerEmail, destination_country_code, checkGuestContactExists]);
+  }, [
+    authLoaded,
+    isAuthenticated,
+    effectiveCustomerPhone,
+    customerEmail,
+    destination_country_code,
+    checkGuestContactExists,
+  ]);
 
   async function loadRazorpayScript(): Promise<boolean> {
     if (window.Razorpay) return true;
@@ -475,12 +525,23 @@ export default function CheckoutPage() {
     setError(null);
     if (items.length === 0) return;
 
+    if (!isExport && !/^[6-9]\d{9}$/.test(indianPhoneDigits)) {
+      setError('Please enter a valid 10-digit Indian mobile number.');
+      contactSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+    if (isExport && effectiveCustomerPhone.replace(/[^\d]/g, '').length < 8) {
+      setError('Please enter a valid mobile number with country code.');
+      contactSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return;
+    }
+
     const fingerprint = JSON.stringify({
       items: items.map((i) => [i.variant_id, i.quantity]),
       coupon: couponCode.trim().toUpperCase(),
       country: destination_country_code,
       name: customerName.trim(),
-      phone: customerPhone.trim(),
+      phone: effectiveCustomerPhone,
       email: customerEmail.trim().toLowerCase(),
       line1: line1.trim(),
       line2: line2.trim(),
@@ -513,7 +574,7 @@ export default function CheckoutPage() {
           idempotency_key: key,
           customer_name: customerName,
           customer_email: customerEmail || null,
-          customer_phone: customerPhone,
+          customer_phone: effectiveCustomerPhone,
           destination_country_code,
           shipping_address: {
             line1,
@@ -593,7 +654,7 @@ export default function CheckoutPage() {
         prefill: {
           name: customerName,
           email: customerEmail || undefined,
-          contact: customerPhone,
+          contact: effectiveCustomerPhone,
         },
         theme: { color: '#1E3F32' },
         modal: {
@@ -601,11 +662,34 @@ export default function CheckoutPage() {
             setIsSubmitting(false);
           },
         },
-        handler: async () => {
+        handler: async (response?: {
+          razorpay_order_id?: string;
+          razorpay_payment_id?: string;
+          razorpay_signature?: string;
+        }) => {
+          setIsSubmitting(true);
           lastSubmittedFingerprintRef.current = null;
+          // Tamper-proof instant server verification (HMAC signature + direct Razorpay API lookup).
+          // Even if the network hiccups here, /order-success polls webhook + ?sync=1 recovery.
+          if (
+            response?.razorpay_order_id &&
+            response?.razorpay_payment_id &&
+            response?.razorpay_signature
+          ) {
+            await fetch('/api/checkout/verify-razorpay', {
+              method: 'POST',
+              credentials: 'include',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                order_id: data.order_id,
+                razorpay_order_id: response.razorpay_order_id,
+                razorpay_payment_id: response.razorpay_payment_id,
+                razorpay_signature: response.razorpay_signature,
+              }),
+            }).catch(() => null);
+          }
           await clearCartOnServer();
           resetCheckout();
-          // Never trust browser redirect as payment truth — /order-success polls verified webhook DB status
           router.push(`/order-success/${data.order_id}`);
         },
       });
@@ -704,6 +788,13 @@ export default function CheckoutPage() {
                   const validIndianPin = /^\d{6}$/.test(pincode.trim()) ? pincode.trim() : null;
                   setSelectedAddressId(null);
                   setPincodeDraft(nextCountry === 'IN' ? null : '');
+                  setCustomerPhone((prev) =>
+                    nextCountry === 'IN'
+                      ? normalizeIndiaMobileDigits(prev)
+                      : prev && /^\d{10}$/.test(prev)
+                        ? `+91${prev}`
+                        : prev,
+                  );
                   setAccountCheckStatus('idle');
                   lastCheckedContactRef.current = null;
                   setDeliveryLocation({
@@ -741,28 +832,67 @@ export default function CheckoutPage() {
                 placeholder="Full name"
                 className="h-11 rounded-xl border border-frf-forest/20 bg-white px-3.5 text-sm text-frf-forest focus:border-frf-terracotta focus:outline-none"
               />
-              <input
-                required
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
-                value={customerPhone}
-                onChange={(e) => {
-                  userTouchedFormRef.current = true;
-                  setCustomerPhone(e.target.value);
-                  setAccountCheckStatus('idle');
-                  lastCheckedContactRef.current = null;
-                }}
-                onBlur={() =>
-                  void checkGuestContactExists(
-                    customerPhone,
-                    customerEmail,
-                    destination_country_code,
-                  )
-                }
-                placeholder={isExport ? '+1 555 123 4567' : '10-digit Indian mobile'}
-                className="h-11 rounded-xl border border-frf-forest/20 bg-white px-3.5 text-sm text-frf-forest focus:border-frf-terracotta focus:outline-none"
-              />
+              {!isExport ? (
+                <div className="flex h-11 items-center overflow-hidden rounded-xl border border-frf-forest/20 bg-white focus-within:border-frf-terracotta">
+                  <span
+                    aria-hidden="true"
+                    className="flex h-full shrink-0 select-none items-center border-r border-frf-forest/15 bg-frf-cream/65 px-3 font-mono text-sm font-semibold text-frf-forest"
+                  >
+                    +91
+                  </span>
+                  <input
+                    required
+                    type="tel"
+                    inputMode="numeric"
+                    autoComplete="tel-national"
+                    maxLength={16}
+                    pattern="[6-9][0-9]{9}"
+                    title="Enter a 10-digit Indian mobile number"
+                    aria-label="10-digit Indian mobile number"
+                    value={indianPhoneDigits}
+                    onChange={(e) => {
+                      userTouchedFormRef.current = true;
+                      const digits = normalizeIndiaMobileDigits(e.target.value, indianPhoneDigits);
+                      setCustomerPhone(digits);
+                      setAccountCheckStatus('idle');
+                      lastCheckedContactRef.current = null;
+                    }}
+                    onBlur={() =>
+                      void checkGuestContactExists(
+                        effectiveCustomerPhone,
+                        customerEmail,
+                        destination_country_code,
+                      )
+                    }
+                    placeholder="10-digit mobile *"
+                    className="h-full min-w-0 flex-1 bg-transparent px-3 text-sm text-frf-forest focus:outline-none"
+                  />
+                </div>
+              ) : (
+                <input
+                  required
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  aria-label="Mobile number with country code"
+                  value={customerPhone}
+                  onChange={(e) => {
+                    userTouchedFormRef.current = true;
+                    setCustomerPhone(e.target.value);
+                    setAccountCheckStatus('idle');
+                    lastCheckedContactRef.current = null;
+                  }}
+                  onBlur={() =>
+                    void checkGuestContactExists(
+                      effectiveCustomerPhone,
+                      customerEmail,
+                      destination_country_code,
+                    )
+                  }
+                  placeholder="+1 555 123 4567 *"
+                  className="h-11 rounded-xl border border-frf-forest/20 bg-white px-3.5 text-sm text-frf-forest focus:border-frf-terracotta focus:outline-none"
+                />
+              )}
             </div>
             <input
               type="email"
@@ -776,7 +906,7 @@ export default function CheckoutPage() {
               }}
               onBlur={() =>
                 void checkGuestContactExists(
-                  customerPhone,
+                  effectiveCustomerPhone,
                   customerEmail,
                   destination_country_code,
                 )

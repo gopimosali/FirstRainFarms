@@ -79,7 +79,7 @@ export default function OrderSuccessPage() {
   async function refreshOrderStatus(id: string) {
     setRefreshingStatus(true);
     try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(id)}/status`, {
+      const res = await fetch(`/api/orders/${encodeURIComponent(id)}/status?sync=1`, {
         credentials: 'include',
         cache: 'no-store',
       });
@@ -101,10 +101,15 @@ export default function OrderSuccessPage() {
 
     async function poll() {
       try {
-        const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/status`, {
-          credentials: 'include',
-          cache: 'no-store',
-        });
+        // Trigger authoritative Razorpay server sync on attempt 1 and attempt 4 if still PENDING
+        const syncParam = attempts === 1 || attempts === 4 ? '?sync=1' : '';
+        const res = await fetch(
+          `/api/orders/${encodeURIComponent(orderId)}/status${syncParam}`,
+          {
+            credentials: 'include',
+            cache: 'no-store',
+          },
+        );
         if (!res.ok) {
           if (active) setError('We could not find this order confirmation.');
           return;

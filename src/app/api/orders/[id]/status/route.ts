@@ -3,13 +3,21 @@ import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
 import { getFreshSessionWithPermissions, verifyGuestCookieValue } from '@/lib/auth/guards';
 import { buildOrderShareContext } from '@/lib/brand/harvest-share';
+import { isRazorpayConfigured } from '@/lib/checkout/engine';
+import {
+  fetchRazorpayOrderPaymentsFromApi,
+  finalizeCapturedRazorpayPaymentInTx,
+  findCapturedPaymentForOrder,
+} from '@/lib/checkout/razorpay-capture';
 import { getDb, schema } from '@/lib/db';
 import { getGuestCookieSecrets } from '@/lib/env';
+import { scheduleOutboxFlush } from '@/lib/notifications/outbox-dispatcher';
+import { checkSlidingLimit } from '@/lib/security/rate-limit';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
   const { id } = await context.params;
@@ -23,7 +31,7 @@ export async function GET(
   const guestOrderId = guestRaw ? verifyGuestCookieValue(guestRaw, getGuestCookieSecrets()) : null;
 
   const db = getDb();
-  const [order] = await db
+  let [order] = await db
     .select()
     .from(schema.orders)
     .where(eq(schema.orders.id, id))
@@ -40,6 +48,58 @@ export async function GET(
 
   if (!isOwner) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
+  // Self-healing fallback: when `?sync=1` is requested for a PENDING Razorpay order
+  // (e.g., delayed webhook or browser reload mid-checkout), check Razorpay's authoritative
+  // server API outside DB tx (rate-limited per order) and finalize atomically if captured.
+  const url = new URL(request.url);
+  const shouldSyncRazorpay =
+    url.searchParams.get('sync') === '1' &&
+    order.paymentStatus === 'PENDING' &&
+    order.fulfillmentStatus !== 'CANCELLED' &&
+    Boolean(order.razorpayOrderId) &&
+    isRazorpayConfigured();
+
+  if (shouldSyncRazorpay && order.razorpayOrderId) {
+    const rzpOrderId = order.razorpayOrderId;
+    const rl = await checkSlidingLimit({
+      prefix: 'order:rzp-sync',
+      identifier: order.id,
+      requests: 3,
+      window: '1 m',
+    }).catch(() => ({ allowed: false }));
+
+    if (rl.allowed) {
+      const payments = await fetchRazorpayOrderPaymentsFromApi(rzpOrderId).catch(() => []);
+      const captured = findCapturedPaymentForOrder(payments, rzpOrderId);
+      if (captured) {
+        const outcome = await db
+          .transaction((tx) =>
+            finalizeCapturedRazorpayPaymentInTx(tx, {
+              razorpayOrderId: rzpOrderId,
+              razorpayPaymentId: captured.id,
+              amountPaise: captured.amount,
+              currency: captured.currency,
+              paymentMethod: captured.method,
+            }),
+          )
+          .catch(() => null);
+
+        if (outcome?.outboxEventId) {
+          scheduleOutboxFlush([outcome.outboxEventId]);
+        }
+
+        const [refreshed] = await db
+          .select()
+          .from(schema.orders)
+          .where(eq(schema.orders.id, order.id))
+          .limit(1);
+        if (refreshed) {
+          order = refreshed;
+        }
+      }
+    }
   }
 
   const itemRows = await db
