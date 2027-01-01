@@ -1,5 +1,5 @@
 import { desc, inArray } from 'drizzle-orm';
-import { AlertTriangle, ArrowRight, Search } from 'lucide-react';
+import { ArrowRight, Search } from 'lucide-react';
 import Link from 'next/link';
 import {
   ConsolePageHeader,
@@ -135,13 +135,11 @@ export default async function AdminOrdersPage({
     if (countryFilter === 'IN' && o.destinationCountryCode !== 'IN') return false;
     if (countryFilter === 'EXPORT' && !o.isExport) return false;
     if (q) {
-      const attr = (o.attributionJson ?? {}) as Record<string, unknown>;
       const hay = [
         o.orderNumber,
         o.customerName,
         o.customerPhoneE164,
         o.razorpayPaymentId ?? '',
-        String(attr.manual_utr_submitted ?? ''),
       ]
         .join(' ')
         .toLowerCase();
@@ -153,22 +151,6 @@ export default async function AdminOrdersPage({
   const totalItems = filtered.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
   const paged = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
-  const utrToVerifyOrders = rows.filter((o) => {
-    if (
-      o.fulfillmentStatus === 'CANCELLED' ||
-      (o.paymentStatus !== 'PENDING' && o.paymentStatus !== 'EXPIRED')
-    ) {
-      return false;
-    }
-    const attr = (o.attributionJson ?? {}) as Record<string, unknown>;
-    return (
-      attr.manual_payment_marked_paid === true ||
-      (typeof attr.manual_utr_submitted === 'string' && attr.manual_utr_submitted.length > 0)
-    );
-  });
-
-  const singleUtrOrder = utrToVerifyOrders.length === 1 ? (utrToVerifyOrders[0] ?? null) : null;
 
   const tabs: Array<{ key: QueueKey; label: string; count: number }> = [
     { key: 'pending_payment', label: 'Pending Payment', count: counts.pending_payment },
@@ -183,7 +165,7 @@ export default async function AdminOrdersPage({
     <div className="space-y-5">
       <ConsolePageHeader
         title="Sales & Orders"
-        description="Open any order to confirm UPI payments, enter courier tracking, print invoices, or issue refunds."
+        description="Open any order to assign delivery or courier tracking, print GST invoices, or issue refunds."
         actions={
           <>
             <Link
@@ -196,52 +178,11 @@ export default async function AdminOrdersPage({
               href="/admin/settings"
               className="inline-flex h-9 items-center rounded-lg bg-frf-forest px-3.5 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
             >
-              UPI Settings
+              Payment Settings
             </Link>
           </>
         }
       />
-
-      {/* Eye-Catching Alert when Customers Have Submitted UPI References */}
-      {utrToVerifyOrders.length > 0 && (
-        <div
-          role="alert"
-          className="flex flex-col gap-3 rounded-xl border-2 border-amber-500 border-l-[6px] bg-gradient-to-r from-amber-50 to-orange-50/80 px-4 py-3.5 shadow-2xs sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" />
-            <div className="space-y-0.5">
-              <p className="text-xs font-bold text-amber-950 sm:text-sm">
-                {utrToVerifyOrders.length === 1
-                  ? '1 order has a customer-confirmed UPI payment waiting for verification'
-                  : `${utrToVerifyOrders.length} orders have customer-confirmed UPI payments waiting for verification`}
-              </p>
-              <p className="text-[11px] font-medium text-amber-900/80">
-                Highlighted in amber below — check your UPI app for the matching amount before confirming paid.
-              </p>
-            </div>
-          </div>
-          {singleUtrOrder ? (
-            <Link
-              href={`/admin/orders/${singleUtrOrder.id}`}
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-frf-forest px-3.5 text-xs font-bold text-frf-cream transition-colors hover:bg-frf-terracotta"
-            >
-              Verify {singleUtrOrder.orderNumber}
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          ) : (
-            activeQueue !== 'pending_payment' && (
-              <Link
-                href="/admin/orders?queue=pending_payment"
-                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg bg-frf-forest px-3.5 text-xs font-bold text-frf-cream transition-colors hover:bg-frf-terracotta"
-              >
-                Review Pending Payments
-                <ArrowRight className="h-3.5 w-3.5" />
-              </Link>
-            )
-          )}
-        </div>
-      )}
 
       {/* Queue Tabs */}
       <div className="flex flex-wrap items-center gap-1.5">
@@ -317,7 +258,7 @@ export default async function AdminOrdersPage({
       {paged.length === 0 ? (
         <EmptyState
           title="No orders found in this queue"
-          description="New customer orders placed by UPI, bank transfer, or online payment will appear here."
+          description="New prepaid customer orders placed through Razorpay or First Rain Wallet will appear here."
         />
       ) : (
         <>
@@ -341,33 +282,10 @@ export default async function AdminOrdersPage({
                   const items = itemsByOrder.get(o.id) ?? [];
                   const shipment = latestShipmentByOrder.get(o.id);
                   const invoice = latestInvoiceByOrder.get(o.id);
-                  const attr = (o.attributionJson ?? {}) as Record<string, unknown>;
-                  const submittedUtr =
-                    typeof attr.manual_utr_submitted === 'string' &&
-                    attr.manual_utr_submitted.length > 0
-                      ? attr.manual_utr_submitted
-                      : null;
-                  const markedPaid = attr.manual_payment_marked_paid === true || Boolean(submittedUtr);
-                  const needsUtrVerification = Boolean(
-                    markedPaid &&
-                      (o.paymentStatus === 'PENDING' || o.paymentStatus === 'EXPIRED') &&
-                      o.fulfillmentStatus !== 'CANCELLED',
-                  );
 
                   return (
-                    <tr
-                      key={o.id}
-                      className={
-                        needsUtrVerification
-                          ? 'bg-amber-50/75 hover:bg-amber-100/60'
-                          : 'hover:bg-frf-cream/30'
-                      }
-                    >
-                      <td
-                        className={`px-4 py-3 ${
-                          needsUtrVerification ? 'border-l-4 border-l-amber-500' : ''
-                        }`}
-                      >
+                    <tr key={o.id} className="hover:bg-frf-cream/30">
+                      <td className="px-4 py-3">
                         <Link
                           href={`/admin/orders/${o.id}`}
                           className="font-mono font-bold text-frf-forest hover:text-frf-terracotta hover:underline"
@@ -399,22 +317,6 @@ export default async function AdminOrdersPage({
                       </td>
                       <td className="px-4 py-3">
                         <StatusBadge status={o.paymentStatus} />
-                        {needsUtrVerification && (
-                          <span className="mt-1.5 inline-flex items-center gap-1.5 rounded-md border border-amber-400 bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-950 shadow-2xs">
-                            <span className="relative flex h-2 w-2 shrink-0">
-                              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-amber-500 opacity-75" />
-                              <span className="relative inline-flex h-2 w-2 rounded-full bg-amber-600" />
-                            </span>
-                            {submittedUtr ? (
-                              <>
-                                <span>Verify UTR:</span>
-                                <code className="font-mono tracking-wide">{submittedUtr}</code>
-                              </>
-                            ) : (
-                              <span>Marked Paid · Verify UPI</span>
-                            )}
-                          </span>
-                        )}
                       </td>
                       <td className="px-4 py-3">
                         <StatusBadge status={o.fulfillmentStatus} />

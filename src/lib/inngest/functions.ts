@@ -122,33 +122,6 @@ export const releaseExpiredReservationsCron = inngest.createFunction(
           .set({ paymentStatus: 'EXPIRED', fulfillmentStatus: 'CANCELLED' })
           .where(eq(schema.vendorOrders.orderId, orderId));
 
-        const attr = (order.attributionJson ?? null) as {
-          manual_utr_submitted?: string;
-          manual_payment_marked_paid?: boolean;
-        } | null;
-        const submittedUtr = attr?.manual_utr_submitted ?? null;
-        const isManualOrder =
-          order.paymentMethod === 'MANUAL_UPI' ||
-          order.paymentMethod === 'MANUAL_BANK' ||
-          Boolean(submittedUtr) ||
-          attr?.manual_payment_marked_paid === true;
-
-        if (isManualOrder) {
-          await tx.insert(schema.domainOutboxEvents).values({
-            eventName: 'order/cancelled',
-            aggregateType: 'ORDER',
-            aggregateId: order.id,
-            payloadJson: {
-              order_id: order.id,
-              order_number: order.orderNumber,
-              reason: '24-hour UPI payment reservation window expired',
-              expired_automatically: true,
-              submitted_utr: submittedUtr,
-              marked_paid: attr?.manual_payment_marked_paid === true,
-            },
-          });
-        }
-
         released += 1;
       });
     }

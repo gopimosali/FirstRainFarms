@@ -8,9 +8,8 @@ import {
 export const dynamic = 'force-dynamic';
 
 /**
- * Returns non-sensitive live checkout payment method availability
- * (`RAZORPAY` and/or `MANUAL_UPI`) based on Admin Store Settings toggles
- * and whether Razorpay API keys are configured.
+ * Returns non-sensitive live checkout payment availability (`RAZORPAY`)
+ * based on Admin Store Settings and whether Razorpay API keys are configured.
  */
 export async function GET() {
   const settings = await getPaymentSupportSettings();
@@ -25,7 +24,6 @@ export async function GET() {
       methods: availability.methods,
       default_method: availability.defaultMethod,
       razorpay_enabled: availability.razorpayEnabled,
-      manual_upi_enabled: availability.manualUpiEnabled,
     },
     {
       headers: {

@@ -87,29 +87,7 @@ A daily Inngest cron (`cron.reconcile_razorpay`, 02:00 IST) fetches captured pay
 
 ---
 
-## 5. Direct Manual UPI & Dynamic UPI QR Codes
-
-When `RAZORPAY_KEY_SECRET` is not configured (or when staff generate custom-amount payment QR cards from `/admin/payments` or `/admin/settings`), First Rain Farms generates dynamic UPI QR codes and deep links (`buildUpiDeepLink` in `src/lib/settings/payment-links.ts`) using the store's configurable UPI ID persisted in `storefront_settings` (`manual_payment_and_support`).
-
-### UPI Deep-Link / QR URI Parameters (`upi://pay?...`)
-
-- **`pa`**: Your UPI ID / VPA (required, validated against `UPI_ID_REGEX`, e.g., `firstrainfarms@okhdfcbank`).
-- **`pn`**: Payee or business name (URL-encoded with `%20`, e.g., `First%20Rain%20Farms`).
-- **`am`**: Exact transaction amount in INR formatted from integer paise (`1299.00`, locks the amount on most UPI apps; omitted for open-amount QRs; standard UPI cap ₹1,00,000).
-- **`cu`**: Currency code (`INR`).
-- **`tn`**: Optional transaction note or order ID (URL-encoded, max 50 chars — e.g., `First%20Rain%20Farms%20FRF-2026-000104` on `/order-success/[id]`, or custom reference in the Admin QR generator).
-
-### Operational Notes & Webhooks
-
-- **No Automatic Callback Webhooks on Raw UPI Links:** Direct `upi://pay?...` transfers occur strictly between the buyer's bank and the store's bank over NPCI rails without notifying our server. Orders placed in direct UPI mode hold FEFO stock for **24 hours**, let shoppers tap **I Have Paid** (or **Reset to Pay** while pending) via `POST /api/orders/[id]/manual-payment`, and require staff (`payments:verify`) to verify funds in their UPI app and click **Confirm Paid** in `/admin/orders/[id]`.
-- **No Unsigned Mobile Browser Deep Links:** PhonePe, GPay, and Paytm block unsigned browser-launched `upi://` / `phonepe://` / `gpay://` links as a security risk under NPCI anti-fraud rules. Direct Manual UPI therefore leads with 1-tap **Copy UPI ID** + **Copy ₹Amount** alongside the scannable QR code and **Save QR Image**. Use Razorpay (Section 6) for NPCI-signed 1-tap UPI app intent checkout.
-- **Automatic Webhooks via Razorpay:** Setting `NEXT_PUBLIC_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` enables Razorpay in `/admin/settings` and `/checkout` with HMAC-verified `POST /api/webhooks/razorpay` auto-confirmation.
-- **No `tr` / `mc` Params on Direct VPAs:** `tr` and `mc` are intentionally omitted from direct `upi://pay` links so both personal and merchant UPI IDs scan reliably across GPay, PhonePe, Paytm, and BHIM.
-- **References:** [DaySchedule UPI QR Generator](https://dayschedule.com/tools/upi-qr-generator) · [Sycago UPI QR Code Generator](https://sycago.com/tools/upi-qr-code-generator/)
-
----
-
-## 6. Razorpay Setup, Webhooks & Test Credentials
+## 5. Razorpay Setup, Webhooks & Test Credentials
 
 ### Environment Variables
 Configure these in `.env.local` (for local testing with `rzp_test_...`) and **Vercel → Environment Variables** (use `rzp_live_...` for production):

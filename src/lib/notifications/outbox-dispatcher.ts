@@ -9,7 +9,6 @@ import {
   renderOrderConfirmedEmail,
   renderOrderDeliveredEmail,
   renderOrderManagerUpdateEmail,
-  renderOrderPlacedAwaitingPaymentEmail,
   renderOrderShippedEmail,
   renderRefundProcessedEmail,
   renderVendorOrderAlertEmail,
@@ -32,11 +31,8 @@ import {
   type OrderNotificationSettings,
 } from '@/lib/settings/storefront-settings';
 import { putPrivateDocumentBuffer } from '@/lib/storage/r2';
-import { formatInrFromPaise } from '@/lib/tax/gst';
 
 export type OrderLifecycleEventName =
-  | 'order/created'
-  | 'order/manual_utr_submitted'
   | 'order/paid'
   | 'order/cancelled'
   | 'vendor_order/ready_to_ship'
@@ -51,8 +47,6 @@ export type OrderLifecycleEventName =
  * permissions for an event receive that lifecycle update.
  */
 export const ORDER_MANAGER_EVENT_PERMISSIONS: Record<OrderLifecycleEventName, Permission[]> = {
-  'order/created': ['payments:verify', 'orders:fulfill'],
-  'order/manual_utr_submitted': ['payments:verify'],
   'order/paid': ['orders:fulfill', 'payments:verify'],
   'order/cancelled': ['payments:verify', 'orders:fulfill'],
   'vendor_order/ready_to_ship': ['orders:fulfill', 'shipping:manage'],
@@ -152,7 +146,6 @@ export async function resolveOrderManagerEmailsForEvent(
 
 export interface OrderManagerRecipientPreview {
   newOrderAndPayments: string[];
-  utrVerification: string[];
   shippingAndDelivery: string[];
   refunds: string[];
 }
@@ -164,15 +157,13 @@ export async function getResolvedOrderManagerPreview(
   settings: OrderNotificationSettings,
 ): Promise<OrderManagerRecipientPreview> {
   const env = getEnv();
-  const [newOrderAndPayments, utrVerification, shippingAndDelivery, refunds] = await Promise.all([
+  const [newOrderAndPayments, shippingAndDelivery, refunds] = await Promise.all([
     resolveOrderManagerEmailsForEvent('order/paid', settings, env),
-    resolveOrderManagerEmailsForEvent('order/manual_utr_submitted', settings, env),
     resolveOrderManagerEmailsForEvent('shipment/dispatched', settings, env),
     resolveOrderManagerEmailsForEvent('order/refund_completed', settings, env),
   ]);
   return {
     newOrderAndPayments,
-    utrVerification,
     shippingAndDelivery,
     refunds,
   };
@@ -292,10 +283,6 @@ function formatDestinationSummary(order: typeof schema.orders.$inferSelect): str
 
 function getOrderManagerSubject(stage: OrderManagerEventStage, orderNumber: string): string {
   switch (stage) {
-    case 'NEW_ORDER_PENDING_UPI':
-      return `[New Order · UPI Pending] ${orderNumber} — First Rain Farms`;
-    case 'MANUAL_UTR_SUBMITTED':
-      return `[Verify UPI UTR] ${orderNumber} — First Rain Farms`;
     case 'PAYMENT_CONFIRMED':
       return `[Order Paid · Ready to Pack] ${orderNumber} — First Rain Farms`;
     case 'VENDOR_READY_TO_SHIP':
@@ -550,112 +537,10 @@ export async function dispatchPendingOutboxEvents(options?: {
 
     try {
       switch (ev.eventName) {
-        case 'order/created': {
-          const [order] = await db
-            .select()
-            .from(schema.orders)
-            .where(eq(schema.orders.id, ev.aggregateId))
-            .limit(1);
-          if (!order) throw new Error(`ORDER_NOT_FOUND:${ev.aggregateId}`);
-
-          // Stale-event guard: if order is already PAID / CANCELLED / EXPIRED, skip awaiting-UPI alerts
-          if (order.paymentStatus !== 'PENDING' || order.fulfillmentStatus === 'CANCELLED') {
-            break;
-          }
-
-          const items = await db
-            .select()
-            .from(schema.orderItems)
-            .where(eq(schema.orderItems.orderId, order.id));
-
-          if (notificationSettings.notify_customer_on_manual_order && order.amountDuePaise > 0) {
-            await tracker.runEmailStep('customer', () =>
-              sendGuardedTransactionalEmail({
-                to: order.customerEmail,
-                subject: `Order Received — Awaiting UPI Payment (${order.orderNumber}) — First Rain Farms`,
-                html: renderOrderPlacedAwaitingPaymentEmail({
-                  orderNumber: order.orderNumber,
-                  customerName: order.customerName,
-                  amountDuePaise: order.amountDuePaise,
-                  grandTotalPaise: order.grandTotalPaise,
-                  upiId: paymentSupport.upi_id,
-                  upiPayeeName: paymentSupport.upi_payee_name,
-                  paymentNote: paymentSupport.payment_note,
-                  items: items.map((i) => ({
-                    title: i.productTitleSnapshot,
-                    variant: i.variantLabelSnapshot,
-                    quantity: i.quantity,
-                    lineTotalPaise: i.lineTotalPaise,
-                  })),
-                  orderUrl: `${appUrl}/order-success/${order.id}`,
-                  trackUrl: buildOrderTrackUrl(appUrl, order.orderNumber),
-                  supportEmail: paymentSupport.support_email,
-                }),
-                templateKey: 'order_placed_awaiting_payment',
-                referenceType: 'ORDER',
-                referenceId: order.id,
-                replyTo: paymentSupport.support_email,
-              }),
-            );
-          }
-
-          await notifyOrderManagers({
-            tracker,
-            eventName: 'order/created',
-            stage: 'NEW_ORDER_PENDING_UPI',
-            order,
-            items,
-            appUrl,
-            settings: notificationSettings,
-            env,
-          });
+        // Retired manual-UPI outbox events: mark cleanly dispatched as no-op during rolling deploys
+        case 'order/created':
+        case 'order/manual_utr_submitted':
           break;
-        }
-
-        case 'order/manual_utr_submitted': {
-          const [order] = await db
-            .select()
-            .from(schema.orders)
-            .where(eq(schema.orders.id, ev.aggregateId))
-            .limit(1);
-          if (!order) throw new Error(`ORDER_NOT_FOUND:${ev.aggregateId}`);
-
-          // Stale-event guard: skip alert if order is no longer pending, or if customer clicked
-          // "Reset to Pay" before the outbox event was dispatched.
-          if (order.paymentStatus !== 'PENDING' || order.fulfillmentStatus === 'CANCELLED') {
-            break;
-          }
-          const orderAttr = (order.attributionJson ?? {}) as Record<string, unknown>;
-          const payload = basePayload as { utr_reference?: string; marked_paid?: boolean };
-          if (
-            payload.marked_paid === true &&
-            orderAttr.manual_payment_marked_paid !== true &&
-            !(
-              typeof orderAttr.manual_utr_submitted === 'string' &&
-              orderAttr.manual_utr_submitted.length > 0
-            )
-          ) {
-            break;
-          }
-
-          const items = await db
-            .select()
-            .from(schema.orderItems)
-            .where(eq(schema.orderItems.orderId, order.id));
-
-          await notifyOrderManagers({
-            tracker,
-            eventName: 'order/manual_utr_submitted',
-            stage: 'MANUAL_UTR_SUBMITTED',
-            order,
-            items,
-            appUrl,
-            settings: notificationSettings,
-            env,
-            paymentRef: payload.utr_reference ?? null,
-          });
-          break;
-        }
 
         case 'order/paid': {
           const [order] = await db
@@ -726,7 +611,6 @@ export async function dispatchPendingOutboxEvents(options?: {
             }),
           );
 
-          const payload = basePayload as { utr_reference?: string };
           await notifyOrderManagers({
             tracker,
             eventName: 'order/paid',
@@ -736,7 +620,7 @@ export async function dispatchPendingOutboxEvents(options?: {
             appUrl,
             settings: notificationSettings,
             env,
-            paymentRef: payload.utr_reference ?? order.razorpayPaymentId ?? null,
+            paymentRef: order.razorpayPaymentId ?? null,
             invoiceNumber: invoice?.documentNumber ?? null,
           });
 
@@ -768,8 +652,6 @@ export async function dispatchPendingOutboxEvents(options?: {
           const payload = basePayload as {
             reason?: string;
             expired_automatically?: boolean;
-            submitted_utr?: string | null;
-            marked_paid?: boolean;
           };
           const reason =
             payload.reason?.trim() ||
@@ -796,15 +678,6 @@ export async function dispatchPendingOutboxEvents(options?: {
             }),
           );
 
-          const orderAttr = (order.attributionJson ?? {}) as {
-            manual_utr_submitted?: string;
-            manual_payment_marked_paid?: boolean;
-          };
-          const submittedUtr = payload.submitted_utr ?? (orderAttr.manual_utr_submitted ?? null);
-          const customerMarkedPaid = Boolean(
-            payload.marked_paid === true || orderAttr.manual_payment_marked_paid === true,
-          );
-
           await notifyOrderManagers({
             tracker,
             eventName: 'order/cancelled',
@@ -814,12 +687,7 @@ export async function dispatchPendingOutboxEvents(options?: {
             appUrl,
             settings: notificationSettings,
             env,
-            paymentRef: submittedUtr,
-            alertNote: submittedUtr
-              ? `Customer had submitted UPI UTR ${submittedUtr} before cancellation/expiry. Verify bank statement before closing — confirm payment or refund if funds arrived. Reason: ${reason}`
-              : customerMarkedPaid
-                ? `URGENT: Customer had clicked "I Have Paid" (UPI) before this order expired/cancelled. Verify your UPI/bank app for ${formatInrFromPaise(order.amountDuePaise)} before closing — recover & confirm payment or refund if funds arrived. Reason: ${reason}`
-                : `Cancellation reason: ${reason}`,
+            alertNote: `Cancellation reason: ${reason}`,
           });
           break;
         }

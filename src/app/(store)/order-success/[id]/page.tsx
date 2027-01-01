@@ -11,7 +11,6 @@ import {
   Globe,
   Package,
   QrCode,
-  RotateCcw,
   ShieldCheck,
   Sprout,
   Star,
@@ -19,7 +18,6 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { UpiQrCard } from '@/components/payments/UpiQrCard';
 import { VillageHarvestShareCard } from '@/components/store/VillageHarvestShareCard';
 import { canShowOrderSharePrompt, type OrderShareContext } from '@/lib/brand/harvest-share';
 import { getOrderJourneyStepLabel, getOrderJourneyStepState } from '@/lib/orders/journey';
@@ -31,7 +29,8 @@ interface OrderStatusPayload {
   created_at?: string;
   payment_status: string;
   payment_method: string | null;
-  payment_mode: 'RAZORPAY' | 'MANUAL_UPI' | 'WALLET';
+  payment_mode: 'RAZORPAY' | 'WALLET';
+  has_razorpay_order?: boolean;
   fulfillment_status: string;
   is_export: boolean;
   destination_country_code: string;
@@ -46,18 +45,6 @@ interface OrderStatusPayload {
   paid_at?: string | null;
   shipping_carrier_label?: string | null;
   shipping_distance_km?: number | null;
-  manual_utr_submitted: string | null;
-  manual_payment_marked_paid?: boolean;
-  reservation_expired?: boolean;
-  guest_account_requested?: boolean;
-  is_signed_in_owner?: boolean;
-  manual_payment_info: {
-    upi_id: string;
-    upi_payee_name: string;
-    upi_deep_link: string;
-    whatsapp_number: string;
-    payment_note: string;
-  } | null;
   share_context?: OrderShareContext | null;
   items: Array<{
     id: string;
@@ -87,13 +74,6 @@ export default function OrderSuccessPage() {
   const [order, setOrder] = useState<OrderStatusPayload | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [refreshingStatus, setRefreshingStatus] = useState(false);
-  const [paymentActionBusy, setPaymentActionBusy] = useState<'mark_paid' | 'reset_to_pay' | null>(
-    null,
-  );
-  const [paymentFeedback, setPaymentFeedback] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
   const [copiedOrderNo, setCopiedOrderNo] = useState(false);
 
   async function refreshOrderStatus(id: string) {
@@ -136,6 +116,7 @@ export default function OrderSuccessPage() {
         if (
           data.payment_status === 'PENDING' &&
           data.payment_mode === 'RAZORPAY' &&
+          data.has_razorpay_order !== false &&
           attempts < 12 &&
           active
         ) {
@@ -152,109 +133,6 @@ export default function OrderSuccessPage() {
       active = false;
     };
   }, [orderId]);
-
-  const isAwaitingManualVerification = Boolean(
-    order &&
-      order.payment_mode === 'MANUAL_UPI' &&
-      order.payment_status === 'PENDING' &&
-      order.fulfillment_status !== 'CANCELLED' &&
-      (order.manual_payment_marked_paid || order.manual_utr_submitted),
-  );
-
-  // Gentle live polling while customer waits on the page after tapping "I Have Paid" (max 5 min)
-  useEffect(() => {
-    if (!orderId || !isAwaitingManualVerification) return;
-    let active = true;
-    let ticks = 0;
-
-    const timer = window.setInterval(async () => {
-      if (!active || ticks >= 20) {
-        window.clearInterval(timer);
-        return;
-      }
-      ticks += 1;
-      try {
-        const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/status`, {
-          credentials: 'include',
-          cache: 'no-store',
-        });
-        if (!res.ok || !active) return;
-        const data = (await res.json()) as OrderStatusPayload;
-        if (active) {
-          setOrder(data);
-          if (data.payment_status !== 'PENDING' || data.fulfillment_status === 'CANCELLED') {
-            window.clearInterval(timer);
-          }
-        }
-      } catch {
-        // Ignore transient poll errors
-      }
-    }, 15_000);
-
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
-  }, [orderId, isAwaitingManualVerification]);
-
-  async function handleManualPaymentAction(action: 'mark_paid' | 'reset_to_pay') {
-    if (!order) return;
-    setPaymentActionBusy(action);
-    setPaymentFeedback(null);
-    try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(order.id)}/manual-payment`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(
-          action === 'mark_paid'
-            ? { action: 'mark_paid', payment_channel: 'MANUAL_UPI' }
-            : { action: 'reset_to_pay' },
-        ),
-      });
-      const json = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        error?: string;
-        code?: string;
-      };
-      if (!res.ok || !json.ok) {
-        if (
-          json.code === 'PAYMENT_STATUS_LOCKED' ||
-          json.code === 'ORDER_CANCELLED' ||
-          json.code === 'RESERVATION_EXPIRED'
-        ) {
-          await refreshOrderStatus(order.id);
-          return;
-        }
-        setPaymentFeedback({
-          type: 'error',
-          text:
-            json.error ??
-            (action === 'mark_paid'
-              ? 'Could not confirm right now. Please try again.'
-              : 'Could not reset payment right now. Please try again.'),
-        });
-        return;
-      }
-
-      if (action === 'mark_paid') {
-        setOrder((prev) => (prev ? { ...prev, manual_payment_marked_paid: true } : prev));
-      } else {
-        setOrder((prev) =>
-          prev
-            ? { ...prev, manual_payment_marked_paid: false, manual_utr_submitted: null }
-            : prev,
-        );
-      }
-    } catch {
-      setPaymentFeedback({
-        type: 'error',
-        text: 'Network error updating payment status. Please try again.',
-      });
-    } finally {
-      setPaymentActionBusy(null);
-    }
-  }
 
   function handleCopyOrderNumber(orderNumber: string) {
     void navigator.clipboard?.writeText(orderNumber);
@@ -319,11 +197,8 @@ export default function OrderSuccessPage() {
     (order.payment_status === 'PAID' || order.payment_status === 'PARTIALLY_REFUNDED');
   const isClosedUnpaid = isCancelled || isExpired || isFailed;
   const isPendingPayment = !isCancelled && order.payment_status === 'PENDING';
-  const isManualPendingOrder = isPendingPayment && order.payment_mode === 'MANUAL_UPI';
-  const isManualWindowExpired = isManualPendingOrder && (Boolean(order.reservation_expired) || !order.manual_payment_info);
-  const showManualPaymentBox = isManualPendingOrder && Boolean(order.manual_payment_info);
-  const hasMarkedPaid = Boolean(order.manual_payment_marked_paid || order.manual_utr_submitted);
-  const info = order.manual_payment_info;
+  const isPendingRazorpay = isPendingPayment && order.has_razorpay_order !== false;
+  const isUnpaidLegacyOrder = isPendingPayment && order.has_razorpay_order === false;
 
   const placedDateLabel = order.created_at
     ? new Date(order.created_at).toLocaleDateString('en-IN', {
@@ -411,38 +286,22 @@ export default function OrderSuccessPage() {
                       badgeClass: 'bg-emerald-400/20 text-emerald-100 border-emerald-300/30',
                       badgeText: 'Paid & Confirmed',
                     }
-            : isManualPendingOrder && hasMarkedPaid
-              ? {
-                  title: 'Payment Submitted',
-                  subtitle:
-                    'No extra step needed — our team verifies your UPI payment and confirms your order shortly.',
-                  bgClass: 'bg-frf-forest text-frf-cream',
-                  badgeClass: 'bg-emerald-400/20 text-emerald-100 border-emerald-300/30',
-                  badgeText: 'Awaiting Verification',
-                }
-            : isManualWindowExpired
-              ? {
-                  title: 'Payment Window Closed',
-                  subtitle: 'This order closed before payment was completed — please place a fresh order.',
-                  bgClass: 'bg-[#3B1F1E] text-frf-cream',
-                  badgeClass: 'bg-rose-500/20 text-rose-100 border-rose-300/30',
-                  badgeText: 'Window Closed',
-                }
-            : showManualPaymentBox
-              ? {
-                  title: 'Complete UPI Payment',
-                  subtitle: `Pay ${formatInrFromPaise(order.amount_due_paise)} below using any UPI app to confirm your order.`,
-                  bgClass: 'bg-frf-forest text-frf-cream',
-                  badgeClass: 'bg-frf-ochre/25 text-frf-cream border-frf-ochre/45',
-                  badgeText: 'Awaiting Payment',
-                }
-              : {
-                  title: 'Checking Payment Status…',
-                  subtitle: 'Waiting for verified confirmation. This page updates automatically.',
-                  bgClass: 'bg-frf-forest text-frf-cream',
-                  badgeClass: 'bg-frf-ochre/25 text-frf-cream border-frf-ochre/45',
-                  badgeText: 'Processing',
-                };
+                  : isUnpaidLegacyOrder
+                    ? {
+                        title: 'Payment Not Completed',
+                        subtitle:
+                          'This order was not completed. Place a fresh order anytime to pay securely with Razorpay.',
+                        bgClass: 'bg-[#3B1F1E] text-frf-cream',
+                        badgeClass: 'bg-rose-500/20 text-rose-100 border-rose-300/30',
+                        badgeText: 'Unpaid',
+                      }
+                    : {
+                        title: 'Checking Payment Status…',
+                        subtitle: 'Waiting for verified confirmation. This page updates automatically.',
+                        bgClass: 'bg-frf-forest text-frf-cream',
+                        badgeClass: 'bg-frf-ochre/25 text-frf-cream border-frf-ochre/45',
+                        badgeText: 'Processing',
+                      };
 
   return (
     <div className="bg-frf-ivory pb-16">
@@ -489,26 +348,26 @@ export default function OrderSuccessPage() {
       {/* Main 2-Column Content */}
       <div className="mx-auto max-w-5xl px-4 pt-5 sm:px-6 sm:pt-7 lg:px-8">
         <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-          {/* LEFT COLUMN (7 cols): Primary Action / Payment / Journey */}
+          {/* LEFT COLUMN (7 cols): Primary Status / Journey */}
           <div className="space-y-6 lg:col-span-7">
             {/* CASE 1: Cancelled / Expired / Failed */}
             {isClosedUnpaid && (
               <div className="frf-paper-card overflow-hidden rounded-3xl">
                 <div className="border-b border-rose-200/70 bg-rose-50/75 px-6 py-4">
                   <p className="text-xs font-bold uppercase tracking-wider text-rose-800">
-                    Do Not Send Payment
+                    Order Closed
                   </p>
                 </div>
                 <div className="space-y-4 p-6">
                   <p className="text-sm leading-relaxed text-frf-forest/85">
                     {isCancelled
-                      ? 'This order was cancelled and will not be packed or dispatched. Please do not transfer any UPI payment for this order number.'
-                      : 'This order expired before payment was completed. Please do not transfer funds against this expired order.'}
+                      ? 'This order was cancelled and will not be packed or dispatched.'
+                      : 'This order expired before payment was completed.'}
                   </p>
                   <p className="text-xs leading-relaxed text-frf-forest/70">
                     Any First Rain Wallet credit applied to this order has been automatically
-                    restored. If you already transferred money by mistake, write to our farm desk
-                    with your order number and 12-digit UPI UTR so we can help right away.
+                    restored. If your bank account was debited, write to our farm desk with your
+                    order number and payment reference so we can help right away.
                   </p>
                   <div className="flex flex-wrap gap-3 pt-2">
                     <Link
@@ -561,188 +420,7 @@ export default function OrderSuccessPage() {
               </div>
             )}
 
-            {/* CASE 3a: Customer clicked "I Have Paid" — protect against accidental double-payment */}
-            {isManualPendingOrder && hasMarkedPaid && (
-              <section className="frf-paper-card overflow-hidden rounded-3xl">
-                <div className="border-b border-emerald-200/80 bg-emerald-50/75 px-5 py-4 sm:px-6">
-                  <div className="flex items-start gap-3">
-                    <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
-                    <div className="min-w-0">
-                      <h2 className="font-heading text-base font-bold text-emerald-950">
-                        Payment Submitted — Awaiting Verification
-                      </h2>
-                      <p className="mt-1 text-xs leading-relaxed text-emerald-900/90 sm:text-sm">
-                        No extra step needed — our team verifies your UPI payment and confirms your
-                        order shortly.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="space-y-4 p-5 sm:p-6">
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-frf-forest/10 bg-frf-ivory/80 px-4 py-3 text-xs">
-                    <span className="text-frf-forest/70">Amount marked paid</span>
-                    <span className="font-heading text-base font-bold tabular-nums text-frf-forest">
-                      {formatInrFromPaise(order.amount_due_paise)}
-                    </span>
-                  </div>
-
-                  {paymentFeedback && (
-                    <p
-                      role="alert"
-                      className={`text-xs font-medium ${
-                        paymentFeedback.type === 'error' ? 'text-rose-700' : 'text-frf-forest/80'
-                      }`}
-                    >
-                      {paymentFeedback.text}
-                    </p>
-                  )}
-
-                  <div className="flex flex-col gap-3 border-t border-frf-forest/10 pt-4 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="text-xs text-frf-forest/65">
-                      {info && !order.reservation_expired
-                        ? "Haven't completed the UPI transfer yet or want to pay again?"
-                        : 'This page updates automatically once our team confirms your payment.'}
-                    </p>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={refreshingStatus}
-                        onClick={() => void refreshOrderStatus(order.id)}
-                        className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-frf-forest/20 bg-frf-ivory px-4 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-forest disabled:opacity-50"
-                      >
-                        {refreshingStatus ? 'Checking…' : 'Refresh Status'}
-                      </button>
-                      {info && !order.reservation_expired && (
-                        <button
-                          type="button"
-                          disabled={paymentActionBusy !== null}
-                          onClick={() => void handleManualPaymentAction('reset_to_pay')}
-                          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full border border-frf-forest/25 bg-white px-5 text-xs font-bold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta disabled:opacity-50"
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          {paymentActionBusy === 'reset_to_pay' ? 'Resetting…' : 'Reset to Pay'}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </section>
-            )}
-
-            {/* CASE 3c: Manual UPI payment window closed before customer marked paid */}
-            {isManualWindowExpired && !hasMarkedPaid && (
-              <section className="frf-paper-card overflow-hidden rounded-3xl">
-                <div className="border-b border-amber-200/80 bg-amber-50/80 px-6 py-4">
-                  <p className="text-xs font-bold uppercase tracking-wider text-amber-900">
-                    Payment Window Closed
-                  </p>
-                </div>
-                <div className="space-y-4 p-6">
-                  <p className="text-sm leading-relaxed text-frf-forest/85">
-                    The payment window for this order has closed. Please do not send a new UPI
-                    payment for this order — you can place a fresh order from our shop anytime.
-                  </p>
-                  <p className="text-xs leading-relaxed text-frf-forest/70">
-                    Already completed the UPI transfer? Contact our farm desk with your order number{' '}
-                    <strong className="font-mono">{order.order_number}</strong> and our team will
-                    verify and help right away.
-                  </p>
-                  <div className="flex flex-wrap gap-3 pt-1">
-                    <Link
-                      href="/shop"
-                      className="inline-flex min-h-11 items-center gap-2 rounded-full bg-frf-forest px-6 text-xs font-semibold text-frf-cream transition-colors hover:bg-frf-terracotta"
-                    >
-                      Place a Fresh Order
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                    <Link
-                      href="/contact"
-                      className="inline-flex min-h-11 items-center gap-2 rounded-full border border-frf-forest/20 bg-white px-5 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
-                    >
-                      Contact Farm Desk
-                    </Link>
-                  </div>
-                </div>
-              </section>
-            )}
-
-            {/* CASE 3b: Active Manual UPI Payment — Clean 2-Step Guided Flow */}
-            {showManualPaymentBox && info && !hasMarkedPaid && (
-              <>
-                {/* Step 1: Pay via UPI */}
-                <section className="frf-paper-card overflow-hidden rounded-3xl">
-                  <div className="flex items-center justify-between gap-3 border-b border-frf-forest/10 bg-frf-cream/70 px-5 py-3.5 sm:px-6">
-                    <div className="flex items-center gap-2.5">
-                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-frf-forest font-mono text-xs font-bold text-frf-cream">
-                        1
-                      </span>
-                      <h2 className="font-heading text-base font-bold text-frf-forest">
-                        Pay via UPI
-                      </h2>
-                    </div>
-                    <p className="font-heading text-lg font-bold tabular-nums text-frf-forest">
-                      {formatInrFromPaise(order.amount_due_paise)}
-                    </p>
-                  </div>
-
-                  <div className="p-4 sm:p-6">
-                    <UpiQrCard
-                      upiId={info.upi_id}
-                      payeeName={info.upi_payee_name}
-                      amountPaise={order.amount_due_paise}
-                      orderNumber={order.order_number}
-                      upiDeepLink={info.upi_deep_link}
-                      paymentNote={info.payment_note}
-                    />
-                  </div>
-                </section>
-
-                {/* Step 2: 1-Tap Confirm Payment */}
-                <section className="frf-paper-card overflow-hidden rounded-3xl">
-                  <div className="flex items-center gap-2.5 border-b border-frf-forest/10 bg-frf-cream/45 px-5 py-4 sm:px-6">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-frf-terracotta font-mono text-xs font-bold text-white">
-                      2
-                    </span>
-                    <div>
-                      <h2 className="font-heading text-base font-bold text-frf-forest">
-                        Done Paying? Let Us Know
-                      </h2>
-                      <p className="text-[11px] text-frf-forest/65">
-                        Tap once after completing your UPI transfer — no UTR entry needed
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-3 p-5 sm:p-6">
-                    <button
-                      type="button"
-                      disabled={paymentActionBusy !== null}
-                      onClick={() => void handleManualPaymentAction('mark_paid')}
-                      className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-frf-terracotta px-6 text-sm font-bold text-white shadow-2xs transition-colors hover:bg-frf-forest disabled:opacity-50"
-                    >
-                      <CheckCircle2 className="h-4 w-4" />
-                      {paymentActionBusy === 'mark_paid'
-                        ? 'Confirming…'
-                        : `I Have Paid ${formatInrFromPaise(order.amount_due_paise)}`}
-                    </button>
-
-                    {paymentFeedback && (
-                      <p
-                        role="alert"
-                        className={`text-center text-xs font-medium ${
-                          paymentFeedback.type === 'error' ? 'text-rose-700' : 'text-frf-forest/80'
-                        }`}
-                      >
-                        {paymentFeedback.text}
-                      </p>
-                    )}
-                  </div>
-                </section>
-              </>
-            )}
-
-            {/* CASE 4: Paid Order — Harvest-to-Home Journey Stepper */}
+            {/* CASE 3: Paid Order — Harvest-to-Home Journey Stepper */}
             {isPaid && !isRto && (
               <section className="frf-paper-card overflow-hidden rounded-3xl">
                 <div className="border-b border-frf-forest/10 bg-frf-cream/60 px-6 py-4">
@@ -833,8 +511,8 @@ export default function OrderSuccessPage() {
               </section>
             )}
 
-            {/* CASE 5: Razorpay Pending Polling */}
-            {isPendingPayment && order.payment_mode === 'RAZORPAY' && (
+            {/* CASE 4: Razorpay Pending Polling */}
+            {isPendingRazorpay && (
               <section className="frf-paper-card rounded-3xl p-6 text-center">
                 <Clock className="mx-auto h-9 w-9 animate-pulse text-frf-ochre" />
                 <h2 className="mt-3 font-heading text-lg font-bold text-frf-forest">
@@ -844,16 +522,52 @@ export default function OrderSuccessPage() {
                   We are waiting for your bank&apos;s verified confirmation webhook. Please keep
                   this page open for a few seconds — do not refresh or pay twice.
                 </p>
+                <div className="mt-4">
+                  <button
+                    type="button"
+                    disabled={refreshingStatus}
+                    onClick={() => void refreshOrderStatus(order.id)}
+                    className="inline-flex min-h-10 items-center justify-center rounded-full border border-frf-forest/20 bg-frf-ivory px-4 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-forest disabled:opacity-50"
+                  >
+                    {refreshingStatus ? 'Checking…' : 'Refresh Status'}
+                  </button>
+                </div>
               </section>
             )}
 
-            {/* Polite Word-of-Mouth Sharing: ONLY after payment marked paid or PAID (never before payment or on cancelled/expired orders) */}
+            {/* CASE 5: Legacy Unpaid Order Without Gateway Reference */}
+            {isUnpaidLegacyOrder && (
+              <section className="frf-paper-card rounded-3xl p-6">
+                <p className="text-xs font-bold uppercase tracking-wider text-frf-terracotta">
+                  Order Not Paid
+                </p>
+                <p className="mt-2 text-sm leading-relaxed text-frf-forest/80">
+                  This order does not have a completed online payment. Place a fresh order from our
+                  shop to pay securely via UPI, cards, or netbanking.
+                </p>
+                <div className="mt-5 flex flex-wrap gap-3">
+                  <Link
+                    href="/shop"
+                    className="inline-flex min-h-11 items-center gap-2 rounded-full bg-frf-forest px-6 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
+                  >
+                    Place a Fresh Order
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                  <Link
+                    href="/contact"
+                    className="inline-flex min-h-11 items-center rounded-full border border-frf-forest/20 bg-white px-5 text-xs font-semibold text-frf-forest hover:border-frf-terracotta"
+                  >
+                    Contact Farm Desk
+                  </Link>
+                </div>
+              </section>
+            )}
+
+            {/* Polite Word-of-Mouth Sharing: ONLY after payment is confirmed (PAID) */}
             {order.share_context &&
               canShowOrderSharePrompt({
                 paymentStatus: order.payment_status,
                 fulfillmentStatus: order.fulfillment_status,
-                manualUtrSubmitted: order.manual_utr_submitted,
-                manualPaymentMarkedPaid: hasMarkedPaid,
               }) && <VillageHarvestShareCard share={order.share_context} />}
           </div>
 
@@ -879,7 +593,10 @@ export default function OrderSuccessPage() {
               <div className="p-5">
                 <ul className="divide-y divide-frf-forest/10">
                   {order.items.map((item) => (
-                    <li key={item.id} className="flex items-start justify-between gap-3 py-3.5 first:pt-0">
+                    <li
+                      key={item.id}
+                      className="flex items-start justify-between gap-3 py-3.5 first:pt-0"
+                    >
                       <div className="min-w-0">
                         <p className="text-sm font-semibold text-frf-forest">{item.title}</p>
                         <p className="mt-0.5 text-xs text-frf-forest/65">
@@ -1003,26 +720,6 @@ export default function OrderSuccessPage() {
                     </span>
                   </div>
                 </div>
-
-                {/* Guest Account Activation Card (when shopper opted in at checkout) */}
-                {order.guest_account_requested && !order.is_signed_in_owner && !isClosedUnpaid && (
-                  <div className="mt-5 rounded-2xl border border-frf-terracotta/25 bg-frf-cream/65 p-4">
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-frf-terracotta">
-                      Account Ready — No Password Needed
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-frf-forest/80">
-                      Verify once via Mobile OTP, Email OTP, or Google to automatically link this
-                      order and save your delivery address for faster future checkouts.
-                    </p>
-                    <Link
-                      href="/login?next=/account"
-                      className="mt-3 inline-flex min-h-10 w-full items-center justify-center gap-1.5 rounded-full bg-frf-forest px-4 text-xs font-semibold text-frf-cream transition hover:bg-frf-terracotta"
-                    >
-                      Verify &amp; Open My Account
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                  </div>
-                )}
 
                 {/* Quick Utility Links */}
                 {!isClosedUnpaid && !isRefunded && (

@@ -96,7 +96,7 @@ export const MODULE_GUIDE_DOCS: readonly GuideDocEntry[] = [
     title: '05 · Cart, Checkout & Payments',
     shortTitle: '05 · Checkout & Payments',
     audience: 'Module Spec',
-    summary: 'Cart, Manual UPI, Razorpay, webhooks, late-payment recovery.',
+    summary: 'Cart, Razorpay prepaid checkout, webhooks, late-payment recovery.',
     relativePath: 'modules/05-cart-checkout-and-payments.md',
     group: 'modules',
   },

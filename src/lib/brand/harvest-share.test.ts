@@ -12,7 +12,7 @@ import {
 } from './harvest-share';
 
 describe('Post-Order Village Harvest Sharing', () => {
-  it('only enables sharing on PAID orders or PENDING orders after UTR submission', () => {
+  it('only enables sharing on PAID non-cancelled orders', () => {
     expect(
       canShowOrderSharePrompt({
         paymentStatus: 'PAID',
@@ -20,29 +20,11 @@ describe('Post-Order Village Harvest Sharing', () => {
       }),
     ).toBe(true);
 
+    // Must NOT distract before payment is confirmed
     expect(
       canShowOrderSharePrompt({
         paymentStatus: 'PENDING',
         fulfillmentStatus: 'UNFULFILLED',
-        manualUtrSubmitted: '412345678901',
-      }),
-    ).toBe(true);
-
-    expect(
-      canShowOrderSharePrompt({
-        paymentStatus: 'PENDING',
-        fulfillmentStatus: 'UNFULFILLED',
-        manualPaymentMarkedPaid: true,
-      }),
-    ).toBe(true);
-
-    // Must NOT distract before payment is submitted
-    expect(
-      canShowOrderSharePrompt({
-        paymentStatus: 'PENDING',
-        fulfillmentStatus: 'UNFULFILLED',
-        manualUtrSubmitted: null,
-        manualPaymentMarkedPaid: false,
       }),
     ).toBe(false);
 
@@ -57,7 +39,6 @@ describe('Post-Order Village Harvest Sharing', () => {
       canShowOrderSharePrompt({
         paymentStatus: 'EXPIRED',
         fulfillmentStatus: 'CANCELLED',
-        manualUtrSubmitted: '412345678901',
       }),
     ).toBe(false);
     expect(

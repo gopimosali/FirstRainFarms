@@ -25,7 +25,7 @@ All staff and vendor logins require **Google Sign-In** at `/login` (Phone OTP is
 | Term | What It Means in First Rain Farms |
 | :--- | :--- |
 | **Batch Code** | Unique lot ID for one harvest or production batch (e.g., `FRF-GHEE-261227` or `FRF-AMBA-DRUM-261225-002`). Tracks harvest date, best-before date, stock count, and generates a live customer traceability page at `/batch/<BATCH_CODE>`. |
-| **UTR / UPI Reference** | The 12-digit transaction reference number from Google Pay, PhonePe, Paytm, or BHIM when a customer pays via Manual UPI. **Never trust a submitted UTR until you see the exact ₹ amount credited in your own UPI/bank app.** |
+| **UTR / Payout Reference** | Bank or UPI transfer reference number recorded when Finance settles a village producer payout batch in `/admin/vendors`. |
 | **FEFO** | *First-Expired, First-Out.* When multiple batches exist for a product, checkout automatically reserves stock from the earliest-expiring valid batch first and blocks expired or near-expiry lots. |
 | **Made-to-Order (MTO)** | Fresh produce picked after an order is paid (instead of pre-packed stock). The harvest batch code and harvest/expiry dates are stamped when dispatching the order. |
 | **Seasonal Window** | Optional start & end dates (IST) for seasonal harvests (e.g., summer mangoes or winter jaggery). Outside the window, the storefront marks the item as seasonal/upcoming and prevents checkout. |
@@ -40,20 +40,11 @@ All staff and vendor logins require **Google Sign-In** at `/login` (Phone OTP is
 
 ## 3. Daily Order & Payment Playbook
 
-### Step A: Check Pending UPI Payments (`/admin/orders`)
+### Step A: Check Paid & Pending Orders (`/admin/orders`)
 
 1. Open **Sales & Orders** (`/admin/orders`) or the **Dashboard** (`/admin`).
-2. Look for **amber-highlighted rows** and the **top amber alert banner** — these are orders where the customer already submitted a UPI reference (`Verify UTR: ...`).
-3. Click the order to open `/admin/orders/<id>`:
-   - **Bright Amber Banner (`Action Required · Verify UPI Payment`):** Customer shared a UTR.
-     1. Click **Copy** next to the UTR code and check the **Amount to Match** (e.g., `₹840.00`).
-     2. Open your UPI / bank app and confirm **both the UTR and exact rupee amount** arrived.
-     3. Click **Verify & Confirm Paid**, verify the pre-filled UTR, and click **Confirm PAID & Issue GST Invoice**.
-     4. Payment is marked `PAID` and the statutory GST/Export invoice is generated automatically.
-   - **Muted Grey Strip (`No UPI reference shared yet`):** Customer hasn't shared payment proof yet. Use the **WhatsApp** button to send a 1-click reminder, or click **Cancel** if the customer confirms they are not paying (this releases held stock immediately).
-   - **Expired Order with Late Payment:** If a customer paid after the hold expired, open the order and click **Verify & Recover Payment** / **Recover Late Payment** after confirming the money in your UPI app.
-
-> **Need to collect payment for a phone/WhatsApp order?** Go to **Payments & Invoices** (`/admin/payments`) and use the **Dynamic UPI QR Generator** to create a custom-amount QR code.
+2. Prepaid customer orders are confirmed automatically via **Razorpay** webhooks (`payment.captured`), which mark the order `PAID`, commit stock, and issue the statutory GST/Export invoice automatically.
+3. For any abandoned `PENDING` order that hasn't auto-expired yet (15-minute checkout hold), you can open `/admin/orders/<id>` and click **Cancel Unpaid Order** to release reserved stock immediately.
 
 ---
 
@@ -107,7 +98,7 @@ Keep batch codes short, uppercase, and unique per harvest/production lot:
 | **Vendors & Payouts** | `/admin/vendors` | Onboard village farmers, set commission %, view settled balances, and record bank/UPI payout UTRs (`payouts:execute` + fresh sign-in). |
 | **Coupons & Reviews** | `/admin/marketing` | Create non-stackable discount coupons (platform or vendor funded) and approve/hide customer reviews. |
 | **Sales & GST Reports** | `/admin/reports` | View revenue, AOV, vendor performance, GST HSN Table 12 summary, and export CSVs for orders and GST filing. |
-| **Store Settings** | `/admin/settings` | Update the live storefront announcement bar, platform FSSAI license, UPI ID / Bank details, and WhatsApp support number. |
+| **Store Settings** | `/admin/settings` | Update the live storefront announcement bar, platform FSSAI license, Razorpay checkout toggle, order email alerts, and WhatsApp support number. |
 | **Team & Activity Log** | `/admin/staff`, `/admin/audit` | Invite staff/vendors with a role template, customize granular permissions, revoke sessions, and audit privileged actions. |
 
 ---

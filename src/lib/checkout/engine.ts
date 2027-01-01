@@ -54,7 +54,6 @@ export const createOrderInputSchema = z.object({
   gift_message: z.string().trim().max(300).optional().nullable(),
   create_account: z.boolean().optional().default(false),
   save_address_label: z.string().trim().min(1).max(40).optional().nullable(),
-  payment_method_choice: z.enum(['RAZORPAY', 'MANUAL_UPI']).optional(),
   items: z
     .array(
       z.object({
@@ -72,7 +71,7 @@ export interface CreateOrderResult {
   order_id: string;
   order_number: string;
   payment_status: string;
-  payment_mode: 'RAZORPAY' | 'MANUAL_UPI' | 'WALLET';
+  payment_mode: 'RAZORPAY' | 'WALLET';
   grand_total_paise: number;
   wallet_used_paise: number;
   amount_due_paise: number;
@@ -306,48 +305,42 @@ export async function createPrepaidOrder(
   });
 
   if (existingOrder) {
-    // Never return a closed/failed/cancelled order on idempotent retry — force a fresh attempt
+    // Never return a closed/failed/cancelled or retired legacy manual-UPI order on idempotent retry
     if (
       existingOrder.paymentStatus === 'FAILED' ||
       existingOrder.paymentStatus === 'EXPIRED' ||
-      existingOrder.fulfillmentStatus === 'CANCELLED'
+      existingOrder.fulfillmentStatus === 'CANCELLED' ||
+      existingOrder.paymentMethod === 'MANUAL_UPI' ||
+      existingOrder.paymentMethod === 'MANUAL_BANK'
     ) {
       throw new Error('ORDER_IDEMPOTENCY_CLOSED: Previous checkout attempt expired or failed. Please try again.');
     }
 
-    const existingIsManual =
-      existingOrder.paymentMethod === 'MANUAL_UPI' || existingOrder.paymentMethod === 'MANUAL_BANK';
     let rzpId = existingOrder.razorpayOrderId;
-    if (
-      !existingIsManual &&
-      razorpayConfigured &&
-      existingOrder.paymentStatus === 'PENDING' &&
-      existingOrder.amountDuePaise > 0 &&
-      !rzpId
-    ) {
-      rzpId = await createRazorpayOrderOutsideTx({
-        amountPaise: existingOrder.amountDuePaise,
-        currency: existingOrder.presentmentCurrency,
-        receipt: existingOrder.orderNumber,
-        orderId: existingOrder.id,
-      });
-      await db
-        .update(schema.orders)
-        .set({ razorpayOrderId: rzpId })
-        .where(eq(schema.orders.id, existingOrder.id));
+    if (existingOrder.paymentStatus === 'PENDING' && existingOrder.amountDuePaise > 0) {
+      if (!paymentAvailability.razorpayEnabled) {
+        throw new Error(
+          'NO_PAYMENT_METHODS_ENABLED: Online checkout payments are temporarily paused. Please contact support.',
+        );
+      }
+      if (!rzpId) {
+        rzpId = await createRazorpayOrderOutsideTx({
+          amountPaise: existingOrder.amountDuePaise,
+          currency: existingOrder.presentmentCurrency,
+          receipt: existingOrder.orderNumber,
+          orderId: existingOrder.id,
+        });
+        await db
+          .update(schema.orders)
+          .set({ razorpayOrderId: rzpId })
+          .where(eq(schema.orders.id, existingOrder.id));
+      }
     }
     return {
       order_id: existingOrder.id,
       order_number: existingOrder.orderNumber,
       payment_status: existingOrder.paymentStatus,
-      payment_mode:
-        existingOrder.amountDuePaise === 0
-          ? 'WALLET'
-          : existingIsManual
-            ? 'MANUAL_UPI'
-            : razorpayConfigured
-              ? 'RAZORPAY'
-              : 'MANUAL_UPI',
+      payment_mode: existingOrder.amountDuePaise === 0 ? 'WALLET' : 'RAZORPAY',
       grand_total_paise: existingOrder.grandTotalPaise,
       wallet_used_paise: existingOrder.walletUsedPaise,
       amount_due_paise: existingOrder.amountDuePaise,
@@ -358,12 +351,8 @@ export async function createPrepaidOrder(
     };
   }
 
-  // Strictly enforce admin-configured checkout payment method toggles on server
-  const selectedPaymentMode = resolveSelectedPaymentMode({
-    requestedMethod: input.payment_method_choice ?? null,
-    availability: paymentAvailability,
-  });
-  const useRazorpay = selectedPaymentMode === 'RAZORPAY';
+  // Strictly enforce Razorpay availability on server
+  resolveSelectedPaymentMode({ availability: paymentAvailability });
 
   // Validate domestic GST state before opening transaction
   if (!isExport && !resolveGstStateCode(input.shipping_address.state)) {
@@ -934,11 +923,7 @@ export async function createPrepaidOrder(
         grandTotalPaise,
         amountDuePaise,
         couponCodeSnapshot: appliedPromo?.code ?? null,
-        paymentMethod: isZeroDueWalletOrder
-          ? 'WALLET'
-          : useRazorpay
-            ? null
-            : 'MANUAL_UPI',
+        paymentMethod: isZeroDueWalletOrder ? 'WALLET' : null,
         paymentStatus: isZeroDueWalletOrder ? 'PAID' : 'PENDING',
         fulfillmentStatus:
           isZeroDueWalletOrder && isExport ? 'BATCHED_FOR_EXPORT' : 'UNFULFILLED',
@@ -1031,8 +1016,8 @@ export async function createPrepaidOrder(
       }
     }
 
-    // 2j. Persist reservations + movements (24h hold for Manual UPI/Bank; 15m for Razorpay)
-    const holdDurationMs = useRazorpay ? 15 * 60 * 1000 : 24 * 60 * 60 * 1000;
+    // 2j. Persist 15-min checkout inventory reservations + movements
+    const holdDurationMs = 15 * 60 * 1000;
     const expiresAt = new Date(Date.now() + holdDurationMs);
     for (const [batchId, qty] of sortedBatchEntries) {
       await tx.insert(schema.inventoryReservations).values({
@@ -1069,9 +1054,7 @@ export async function createPrepaidOrder(
           reasonCode: 'RESERVE',
           referenceType: 'ORDER',
           referenceId: createdOrder.id,
-          note: useRazorpay
-            ? '15-min checkout reservation hold'
-            : '24-hour manual UPI/Bank reservation hold',
+          note: '15-min checkout reservation hold',
         });
       }
     }
@@ -1180,22 +1163,6 @@ export async function createPrepaidOrder(
         })
         .returning({ id: schema.domainOutboxEvents.id });
       outboxEventId = ev?.id ?? null;
-    } else if (!useRazorpay) {
-      const [ev] = await tx
-        .insert(schema.domainOutboxEvents)
-        .values({
-          eventName: 'order/created',
-          aggregateType: 'ORDER',
-          aggregateId: createdOrder.id,
-          payloadJson: {
-            order_id: createdOrder.id,
-            order_number: orderNumber,
-            payment_mode: 'MANUAL_UPI',
-            is_export: isExport,
-          },
-        })
-        .returning({ id: schema.domainOutboxEvents.id });
-      outboxEventId = ev?.id ?? null;
     }
 
     return { order: createdOrder, outboxEventId };
@@ -1206,9 +1173,9 @@ export async function createPrepaidOrder(
     scheduleOutboxFlush([committedResult.outboxEventId]);
   }
 
-  // 3. OUTSIDE DB Transaction: Create Razorpay order ONLY when Razorpay is chosen & enabled
+  // 3. OUTSIDE DB Transaction: Create Razorpay order whenever amount_due_paise > 0
   let razorpayOrderId: string | null = null;
-  if (committed.amountDuePaise > 0 && useRazorpay) {
+  if (committed.amountDuePaise > 0) {
     try {
       razorpayOrderId = await createRazorpayOrderOutsideTx({
         amountPaise: committed.amountDuePaise,
@@ -1230,12 +1197,7 @@ export async function createPrepaidOrder(
     order_id: committed.id,
     order_number: committed.orderNumber,
     payment_status: committed.paymentStatus,
-    payment_mode:
-      committed.amountDuePaise === 0
-        ? 'WALLET'
-        : useRazorpay
-          ? 'RAZORPAY'
-          : 'MANUAL_UPI',
+    payment_mode: committed.amountDuePaise === 0 ? 'WALLET' : 'RAZORPAY',
     grand_total_paise: committed.grandTotalPaise,
     wallet_used_paise: committed.walletUsedPaise,
     amount_due_paise: committed.amountDuePaise,

@@ -383,21 +383,15 @@ export async function savePaymentSupportSettingsAction(formData: FormData) {
     permission: 'settings:manage',
     schema: paymentSupportSettingsSchema,
     rawInput: {
-      enable_manual_upi: formData.get('enable_manual_upi') === 'on',
       enable_razorpay: formData.get('enable_razorpay') === 'on',
-      upi_id: formData.get('upi_id'),
-      upi_payee_name: formData.get('upi_payee_name'),
       whatsapp_number: formData.get('whatsapp_number'),
       support_email: formData.get('support_email'),
-      payment_note: formData.get('payment_note') ?? '',
     },
     handler: async ({ tx, input, session }) => {
       const razorpayReady = isRazorpayConfigured();
-      if (!input.enable_manual_upi && !(input.enable_razorpay && razorpayReady)) {
+      if (input.enable_razorpay && !razorpayReady) {
         throw new Error(
-          !razorpayReady && input.enable_razorpay
-            ? 'Razorpay API keys are not connected yet — keep Direct UPI enabled until Razorpay keys are configured.'
-            : 'Keep at least one checkout payment method (Razorpay or Direct UPI) enabled.',
+          'Razorpay API keys are not connected yet — add NEXT_PUBLIC_RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in environment variables first.',
         );
       }
 
@@ -568,7 +562,6 @@ export async function saveOrderNotificationSettingsAction(formData: FormData) {
     rawInput: {
       notify_order_managers: formData.get('notify_order_managers') === 'on',
       notify_vendors: formData.get('notify_vendors') === 'on',
-      notify_customer_on_manual_order: formData.get('notify_customer_on_manual_order') === 'on',
       extra_manager_emails: parseEmailListInput(rawExtra),
     },
     handler: async ({ tx, input, session }) => {

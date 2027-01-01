@@ -5,7 +5,7 @@ import {
   Megaphone,
   ShieldCheck,
 } from 'lucide-react';
-import { AdminUpiSettingsForm } from '@/components/admin/AdminUpiSettingsForm';
+import { AdminPaymentSettingsForm } from '@/components/admin/AdminPaymentSettingsForm';
 import { requirePermission } from '@/lib/auth/guards';
 import { isRazorpayConfigured } from '@/lib/checkout/engine';
 import { getEnv } from '@/lib/env';
@@ -54,7 +54,7 @@ export default async function AdminSettingsPage({
       <div>
         <h1 className="font-heading text-2xl font-bold text-frf-forest">Store Settings</h1>
         <p className="mt-1 text-sm text-frf-forest/70">
-          Manage your storefront announcement banner, configurable UPI ID &amp; dynamic QR details,
+          Manage your storefront announcement banner, Razorpay payment toggle, order notifications,
           and customer support contacts. Updates go live immediately with zero redeploy.
         </p>
       </div>
@@ -74,7 +74,7 @@ export default async function AdminSettingsPage({
       {params.saved === 'payment' && (
         <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900">
           <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
-          UPI payment &amp; support settings saved.
+          Payment &amp; support settings saved.
         </div>
       )}
       {params.saved === 'notifications' && (
@@ -270,23 +270,15 @@ export default async function AdminSettingsPage({
                   : 'bg-frf-ochre/20 text-frf-forest'
               }`}
             >
-              {paymentAvailability.razorpayEnabled && paymentAvailability.manualUpiEnabled
-                ? 'Razorpay + Direct UPI'
-                : paymentAvailability.razorpayEnabled
-                  ? 'Razorpay Only'
-                  : paymentAvailability.manualUpiEnabled
-                    ? 'Direct UPI Only'
-                    : 'Checkout Paused'}
+              {paymentAvailability.razorpayEnabled ? 'Razorpay Active' : 'Checkout Paused'}
             </span>
           </div>
           <p className="mt-2 text-xs text-frf-forest/75">
-            {paymentAvailability.razorpayEnabled && paymentAvailability.manualUpiEnabled
-              ? 'Both Instant Pay (Razorpay) and Direct UPI (QR / UPI ID) are enabled at checkout at the exact same price. Toggle either option below anytime.'
-              : paymentAvailability.razorpayEnabled
-                ? 'Only Instant Pay (Razorpay) is enabled at checkout. You can also turn on Direct UPI below if you want to offer both.'
-                : razorpayConfigured
-                  ? 'Razorpay keys are connected, and Direct UPI is currently the only active checkout method. Toggle Instant Pay on below anytime.'
-                  : 'Razorpay keys are not connected yet — checkout uses Direct UPI (24h hold + shareable dynamic QR). Toggle either method below once keys are added.'}
+            {paymentAvailability.razorpayEnabled
+              ? 'Prepaid checkout is live via Razorpay (UPI, Cards & Netbanking) with automatic webhook confirmation.'
+              : razorpayConfigured
+                ? 'Razorpay keys are connected, but online checkout is currently paused. Re-enable Razorpay below anytime.'
+                : 'Razorpay API keys are not connected yet — add NEXT_PUBLIC_RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET, and RAZORPAY_WEBHOOK_SECRET in env vars.'}
           </p>
         </div>
 
@@ -345,7 +337,7 @@ export default async function AdminSettingsPage({
           </span>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-frf-forest/15 bg-white p-3.5 text-xs">
             <input
               type="checkbox"
@@ -372,21 +364,6 @@ export default async function AdminSettingsPage({
               <strong className="block text-frf-forest">Notify Village Producers</strong>
               <span className="text-frf-forest/65">
                 Send vendor-scoped alerts with only their items when paid &amp; delivered.
-              </span>
-            </span>
-          </label>
-
-          <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-frf-forest/15 bg-white p-3.5 text-xs">
-            <input
-              type="checkbox"
-              name="notify_customer_on_manual_order"
-              defaultChecked={orderNotifications.notify_customer_on_manual_order}
-              className="mt-0.5 h-4 w-4 shrink-0 rounded border-frf-forest/30 accent-frf-terracotta"
-            />
-            <span>
-              <strong className="block text-frf-forest">Customer UPI Placed Email</strong>
-              <span className="text-frf-forest/65">
-                Email buyers immediately with UPI details when a Manual UPI order is placed.
               </span>
             </span>
           </label>
@@ -417,20 +394,12 @@ export default async function AdminSettingsPage({
           <p className="text-[11px] font-bold uppercase tracking-wider text-frf-forest/70">
             Live Resolved Manager Recipients
           </p>
-          <dl className="mt-2.5 grid gap-2 text-xs sm:grid-cols-2">
+          <dl className="mt-2.5 grid gap-2 text-xs sm:grid-cols-3">
             <div>
-              <dt className="font-semibold text-frf-forest">New Orders &amp; Payment Confirmed</dt>
+              <dt className="font-semibold text-frf-forest">Paid Orders</dt>
               <dd className="mt-0.5 font-mono text-[11px] text-frf-forest/75">
                 {managerPreview.newOrderAndPayments.length > 0
                   ? managerPreview.newOrderAndPayments.join(', ')
-                  : 'None configured'}
-              </dd>
-            </div>
-            <div>
-              <dt className="font-semibold text-frf-forest">UPI UTR Submitted (Verify Payment)</dt>
-              <dd className="mt-0.5 font-mono text-[11px] text-frf-forest/75">
-                {managerPreview.utrVerification.length > 0
-                  ? managerPreview.utrVerification.join(', ')
                   : 'None configured'}
               </dd>
             </div>
@@ -469,8 +438,8 @@ export default async function AdminSettingsPage({
         </div>
       </form>
 
-      {/* Configurable Payment Methods, UPI ID, Support Details & Live Dynamic UPI QR Generator */}
-      <AdminUpiSettingsForm
+      {/* Razorpay Checkout Toggle & Customer Support Details */}
+      <AdminPaymentSettingsForm
         initialSettings={settings}
         razorpayConfigured={razorpayConfigured}
         action={savePaymentSupportSettingsAction}

@@ -31,14 +31,8 @@ import { resetEnvCacheForTests } from '@/lib/env';
 import { checkSlidingLimit, resetRedisCacheForTests } from '@/lib/security/rate-limit';
 import { serializeJsonLd, stripMarkdownToPlainText } from '@/lib/security/safe-json';
 import {
-  buildUpiDeepLink,
   buildWhatsAppLink,
-  canOrderAcceptManualPayment,
-  isPlaceholderUpiId,
-  MANUAL_PAYMENT_HOLD_MS,
-  parseRupeesToPaise,
   paymentSupportSettingsSchema,
-  resolveManualPaymentWindow,
 } from '@/lib/settings/storefront-settings';
 import { verifyFileMagicBytes } from '@/lib/storage/r2';
 import {
@@ -225,58 +219,13 @@ describe('Principal Security Review Regression Suite', () => {
       expect(isLineEligibleForPromotionScope(line, 'VENDOR', ['v2'])).toBe(false);
     });
 
-    it('builds valid dynamic UPI deep links (exact, custom, open amount), parses rupees to paise, and validates UPI settings', () => {
-      const upiUrl = buildUpiDeepLink({
-        upiId: 'firstrainfarms@okhdfcbank',
-        payeeName: 'First Rain Farms',
-        amountPaise: 129900,
-        orderNumber: 'FRF-2026-000104',
-      });
-      expect(upiUrl.startsWith('upi://pay?')).toBe(true);
-      expect(upiUrl).toContain('pa=firstrainfarms%40okhdfcbank');
-      expect(upiUrl).toContain('pn=First%20Rain%20Farms');
-      expect(upiUrl).toContain('am=1299.00');
-      expect(upiUrl).toContain('cu=INR');
-      expect(upiUrl).toContain('tn=First%20Rain%20Farms%20FRF-2026-000104');
-
-      // Custom amount + custom note
-      const customUpiUrl = buildUpiDeepLink({
-        upiId: 'firstrainfarms@okhdfcbank',
-        payeeName: 'First Rain Farms',
-        amountPaise: 49950,
-        note: 'Diwali Gift Box',
-      });
-      expect(customUpiUrl).toContain('am=499.50');
-      expect(customUpiUrl).toContain('tn=Diwali%20Gift%20Box');
-
-      // Open amount omits am=
-      const openAmountUrl = buildUpiDeepLink({
-        upiId: 'firstrainfarms@okhdfcbank',
-        payeeName: 'First Rain Farms',
-        amountPaise: null,
-      });
-      expect(openAmountUrl).not.toContain('am=');
-      expect(openAmountUrl).toContain('cu=INR');
-
-      // Integer paise parser (no float drift)
-      expect(parseRupeesToPaise('499')).toBe(49900);
-      expect(parseRupeesToPaise('1,250.50')).toBe(125050);
-      expect(parseRupeesToPaise('₹ 19.99')).toBe(1999);
-      expect(parseRupeesToPaise('0')).toBeNull();
-      expect(parseRupeesToPaise('-10')).toBeNull();
-      expect(parseRupeesToPaise('12.345')).toBeNull();
-      expect(parseRupeesToPaise('')).toBeNull();
-
-      expect(isPlaceholderUpiId('firstrainfarms@upi')).toBe(true);
-      expect(isPlaceholderUpiId('firstrainfarms@okhdfcbank')).toBe(false);
-
+    it('builds WhatsApp support links and validates payment/support settings while stripping legacy UPI/bank fields', () => {
       const waUrl = buildWhatsAppLink('9876543210', 'Order FRF-2026-000104 paid');
       expect(waUrl).toBe('https://wa.me/919876543210?text=Order%20FRF-2026-000104%20paid');
 
-      // Validates real UPI IDs without requiring legacy bank fields, and strips legacy bank keys
       const parsed = paymentSupportSettingsSchema.safeParse({
-        upi_id: 'firstrainfarms@okhdfcbank',
-        upi_payee_name: 'First Rain Farms',
+        enable_razorpay: true,
+        upi_id: 'legacy@upi',
         bank_account_name: 'Legacy Bank Field',
         whatsapp_number: '+919876543210',
         support_email: 'care@firstrainfarms.com',
@@ -284,146 +233,16 @@ describe('Principal Security Review Regression Suite', () => {
       expect(parsed.success).toBe(true);
       if (parsed.success) {
         expect('bank_account_name' in parsed.data).toBe(false);
+        expect('upi_id' in parsed.data).toBe(false);
+        expect(parsed.data.enable_razorpay).toBe(true);
       }
 
-      // Rejects malformed UPI IDs missing @handle
-      const invalidUpi = paymentSupportSettingsSchema.safeParse({
-        upi_id: 'not-a-upi-id',
-        upi_payee_name: 'First Rain Farms',
+      const invalidEmail = paymentSupportSettingsSchema.safeParse({
+        enable_razorpay: true,
         whatsapp_number: '+919876543210',
-        support_email: 'care@firstrainfarms.com',
+        support_email: 'not-an-email',
       });
-      expect(invalidUpi.success).toBe(false);
-
-      // Manual UPI payment prompt must ONLY appear for active PENDING non-cancelled orders
-      expect(
-        canOrderAcceptManualPayment({
-          paymentStatus: 'PENDING',
-          fulfillmentStatus: 'UNFULFILLED',
-          paymentMethod: 'MANUAL_UPI',
-          razorpayOrderId: null,
-          amountDuePaise: 49900,
-        }),
-      ).toBe(true);
-      expect(
-        canOrderAcceptManualPayment({
-          paymentStatus: 'EXPIRED',
-          fulfillmentStatus: 'CANCELLED',
-          paymentMethod: 'MANUAL_UPI',
-          razorpayOrderId: null,
-          amountDuePaise: 49900,
-        }),
-      ).toBe(false);
-      expect(
-        canOrderAcceptManualPayment({
-          paymentStatus: 'PENDING',
-          fulfillmentStatus: 'CANCELLED',
-          paymentMethod: 'MANUAL_UPI',
-          razorpayOrderId: null,
-          amountDuePaise: 49900,
-        }),
-      ).toBe(false);
-      expect(
-        canOrderAcceptManualPayment({
-          paymentStatus: 'FAILED',
-          fulfillmentStatus: 'UNFULFILLED',
-          paymentMethod: 'MANUAL_UPI',
-          razorpayOrderId: null,
-          amountDuePaise: 49900,
-        }),
-      ).toBe(false);
-      expect(
-        canOrderAcceptManualPayment({
-          paymentStatus: 'PAID',
-          fulfillmentStatus: 'UNFULFILLED',
-          paymentMethod: 'MANUAL_UPI',
-          razorpayOrderId: null,
-          amountDuePaise: 49900,
-        }),
-      ).toBe(false);
-      expect(
-        canOrderAcceptManualPayment({
-          paymentStatus: 'REFUNDED',
-          fulfillmentStatus: 'DELIVERED',
-          paymentMethod: 'MANUAL_UPI',
-          razorpayOrderId: null,
-          amountDuePaise: 49900,
-        }),
-      ).toBe(false);
-
-      // Reservation-aware manual payment window blocks expired 24h holds even before cron runs
-      const nowMs = 1_750_000_000_000;
-      expect(
-        resolveManualPaymentWindow({
-          paymentStatus: 'PENDING',
-          fulfillmentStatus: 'UNFULFILLED',
-          paymentMethod: 'MANUAL_UPI',
-          razorpayOrderId: null,
-          amountDuePaise: 49900,
-          createdAt: new Date(nowMs - 60_000),
-          heldExpiresAtList: [new Date(nowMs + 3_600_000), new Date(nowMs + 7_200_000)],
-          hasExpiredHold: false,
-          nowMs,
-        }),
-      ).toEqual({
-        canPayViaUpi: true,
-        reservationExpired: false,
-        reservationExpiresAt: new Date(nowMs + 3_600_000),
-      });
-
-      expect(
-        resolveManualPaymentWindow({
-          paymentStatus: 'PENDING',
-          fulfillmentStatus: 'UNFULFILLED',
-          paymentMethod: 'MANUAL_UPI',
-          razorpayOrderId: null,
-          amountDuePaise: 49900,
-          createdAt: new Date(nowMs - MANUAL_PAYMENT_HOLD_MS - 60_000),
-          heldExpiresAtList: [new Date(nowMs - 60_000)],
-          hasExpiredHold: false,
-          nowMs,
-        }),
-      ).toEqual({
-        canPayViaUpi: false,
-        reservationExpired: true,
-        reservationExpiresAt: new Date(nowMs - 60_000),
-      });
-
-      expect(
-        resolveManualPaymentWindow({
-          paymentStatus: 'PENDING',
-          fulfillmentStatus: 'UNFULFILLED',
-          paymentMethod: 'MANUAL_UPI',
-          razorpayOrderId: null,
-          amountDuePaise: 49900,
-          createdAt: new Date(nowMs - 3_600_000),
-          heldExpiresAtList: [],
-          hasExpiredHold: true,
-          nowMs,
-        }),
-      ).toEqual({
-        canPayViaUpi: false,
-        reservationExpired: true,
-        reservationExpiresAt: null,
-      });
-
-      expect(
-        resolveManualPaymentWindow({
-          paymentStatus: 'PAID',
-          fulfillmentStatus: 'UNFULFILLED',
-          paymentMethod: 'MANUAL_UPI',
-          razorpayOrderId: null,
-          amountDuePaise: 49900,
-          createdAt: new Date(nowMs - 60_000),
-          heldExpiresAtList: [],
-          hasExpiredHold: false,
-          nowMs,
-        }),
-      ).toEqual({
-        canPayViaUpi: false,
-        reservationExpired: false,
-        reservationExpiresAt: null,
-      });
+      expect(invalidEmail.success).toBe(false);
     });
 
     it('filters Admin & Staff console navigation strictly by granted permissions', () => {

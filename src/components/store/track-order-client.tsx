@@ -2,10 +2,7 @@
 
 import {
   ArrowRight,
-  CheckCircle2,
-  Clock,
   ExternalLink,
-  MessageCircle,
   Package,
   QrCode,
   RotateCcw,
@@ -16,20 +13,10 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useQueryStates } from 'nuqs';
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { UpiQrCard } from '@/components/payments/UpiQrCard';
 import { VillageHarvestShareCard } from '@/components/store/VillageHarvestShareCard';
 import { canShowOrderSharePrompt, type OrderShareContext } from '@/lib/brand/harvest-share';
-import { buildWhatsAppLink } from '@/lib/settings/payment-links';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { trackOrderQueryParsers } from '@/lib/url/query-params';
-
-interface ManualPaymentInfo {
-  upi_id: string;
-  upi_payee_name: string;
-  upi_deep_link: string;
-  whatsapp_number: string;
-  payment_note: string;
-}
 
 interface TrackedOrder {
   id: string;
@@ -44,12 +31,6 @@ interface TrackedOrder {
   amount_due_paise?: number;
   created_at: string;
   paid_at: string | null;
-  reservation_expired?: boolean;
-  reservation_expires_at?: string | null;
-  manual_utr_submitted?: string | null;
-  manual_payment_marked_paid?: boolean;
-  manual_payment_info?: ManualPaymentInfo | null;
-  support_whatsapp_number?: string | null;
   shipments: Array<{
     id: string;
     courierName: string | null;
@@ -83,14 +64,6 @@ export function TrackOrderClient() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tracked, setTracked] = useState<TrackedOrder | null>(null);
-
-  const [paymentActionBusy, setPaymentActionBusy] = useState<'mark_paid' | 'reset_to_pay' | null>(
-    null,
-  );
-  const [paymentFeedback, setPaymentFeedback] = useState<{
-    type: 'success' | 'error';
-    text: string;
-  } | null>(null);
 
   const phoneInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -127,7 +100,6 @@ export function TrackOrderClient() {
     }
 
     setError(null);
-    setPaymentFeedback(null);
     setTracked(null);
     setLoading(true);
     try {
@@ -168,69 +140,10 @@ export function TrackOrderClient() {
     setPhone('');
     setTracked(null);
     setError(null);
-    setPaymentFeedback(null);
     await setQuery({
       mode: 'order',
       order_number: null,
     });
-  }
-
-  async function handleManualPaymentAction(action: 'mark_paid' | 'reset_to_pay') {
-    if (!tracked) return;
-
-    setPaymentActionBusy(action);
-    setPaymentFeedback(null);
-    try {
-      const res = await fetch(`/api/orders/${encodeURIComponent(tracked.id)}/manual-payment`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(
-          action === 'mark_paid'
-            ? { action: 'mark_paid', payment_channel: 'MANUAL_UPI' }
-            : { action: 'reset_to_pay' },
-        ),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        error?: string;
-        code?: string;
-      };
-      if (!res.ok || !data.ok) {
-        if (data.code === 'PAYMENT_STATUS_LOCKED' || data.code === 'ORDER_CANCELLED') {
-          await fetchTrackedOrder(tracked.order_number, phone);
-          return;
-        }
-        const msg =
-          res.status === 403
-            ? 'Your verification session expired. Tap "Check Order Status" above once more, then try again.'
-            : (data.error ?? 'Could not update payment status right now. Please try again.');
-        setPaymentFeedback({ type: 'error', text: msg });
-        if (data.code === 'RESERVATION_EXPIRED') {
-          setTracked((prev) =>
-            prev ? { ...prev, reservation_expired: true, manual_payment_info: null } : prev,
-          );
-        }
-        return;
-      }
-
-      if (action === 'mark_paid') {
-        setTracked((prev) => (prev ? { ...prev, manual_payment_marked_paid: true } : prev));
-      } else {
-        setTracked((prev) =>
-          prev
-            ? { ...prev, manual_payment_marked_paid: false, manual_utr_submitted: null }
-            : prev,
-        );
-      }
-    } catch {
-      setPaymentFeedback({
-        type: 'error',
-        text: 'Network error updating payment status. Please try again.',
-      });
-    } finally {
-      setPaymentActionBusy(null);
-    }
   }
 
   async function handleBatchLookup(e: FormEvent) {
@@ -257,8 +170,8 @@ export function TrackOrderClient() {
           Track Your Order or Harvest Batch
         </h1>
         <p className="mt-2 text-sm text-frf-forest/75">
-          Check real-time dispatch &amp; courier tracking, complete a pending UPI payment, or look
-          up the village origin batch code printed on your pack.
+          Check real-time dispatch &amp; courier tracking, or look up the village origin batch code
+          printed on your pack.
         </p>
       </div>
 
@@ -328,8 +241,7 @@ export function TrackOrderClient() {
               />
               {query.order_number && !phone && !tracked && (
                 <span className="mt-1 block text-[11px] text-frf-terracotta">
-                  Enter the mobile number used at checkout to view your live status &amp; UPI
-                  payment details.
+                  Enter the mobile number used at checkout to view your live order status.
                 </span>
               )}
             </label>
@@ -406,21 +318,13 @@ export function TrackOrderClient() {
           tracked.fulfillment_status === 'CANCELLED' ||
           tracked.payment_status === 'EXPIRED' ||
           tracked.payment_status === 'FAILED';
-        const isPendingManualOrder =
-          tracked.payment_status === 'PENDING' && tracked.fulfillment_status !== 'CANCELLED';
-        const hasMarkedPaid = Boolean(
-          tracked.manual_payment_marked_paid || tracked.manual_utr_submitted,
-        );
         const amountDuePaise = tracked.amount_due_paise ?? tracked.grand_total_paise;
         const walletUsedPaise = tracked.wallet_used_paise ?? 0;
-        const manualInfo = tracked.manual_payment_info ?? null;
-        const whatsappPhone =
-          manualInfo?.whatsapp_number ?? tracked.support_whatsapp_number ?? null;
 
         const paymentBadgeClass =
           tracked.payment_status === 'PAID'
             ? 'bg-emerald-50 text-emerald-800'
-            : isCancelledOrExpired || (tracked.reservation_expired && !hasMarkedPaid)
+            : isCancelledOrExpired
               ? 'bg-rose-50 text-rose-700'
               : 'bg-amber-50 text-amber-800';
         const fulfillmentBadgeClass =
@@ -429,15 +333,6 @@ export function TrackOrderClient() {
             : tracked.fulfillment_status === 'DELIVERED'
               ? 'bg-emerald-50 text-emerald-800'
               : 'bg-frf-cream text-frf-forest';
-
-        const reservationDeadlineLabel = tracked.reservation_expires_at
-          ? new Date(tracked.reservation_expires_at).toLocaleString('en-IN', {
-              day: 'numeric',
-              month: 'short',
-              hour: 'numeric',
-              minute: '2-digit',
-            })
-          : null;
 
         const paymentStatusLabelMap: Record<string, string> = {
           PENDING: 'Awaiting Payment',
@@ -460,11 +355,7 @@ export function TrackOrderClient() {
           CANCELLED: 'Cancelled',
         };
         const paymentBadgeLabel =
-          tracked.reservation_expired && !hasMarkedPaid && isPendingManualOrder
-            ? 'Payment Expired'
-            : isPendingManualOrder && hasMarkedPaid
-              ? 'Verifying Payment'
-              : (paymentStatusLabelMap[tracked.payment_status] ?? tracked.payment_status);
+          paymentStatusLabelMap[tracked.payment_status] ?? tracked.payment_status;
         const fulfillmentBadgeLabel =
           fulfillmentStatusLabelMap[tracked.fulfillment_status] ?? tracked.fulfillment_status;
 
@@ -479,7 +370,7 @@ export function TrackOrderClient() {
                   Placed {new Date(tracked.created_at).toLocaleDateString('en-IN')} ·{' '}
                   {formatInrFromPaise(tracked.grand_total_paise)}
                   {walletUsedPaise > 0 && amountDuePaise > 0
-                    ? ` (${formatInrFromPaise(walletUsedPaise)} wallet applied · ${formatInrFromPaise(amountDuePaise)} due)`
+                    ? ` (${formatInrFromPaise(walletUsedPaise)} wallet applied)`
                     : ''}
                 </p>
               </div>
@@ -505,150 +396,11 @@ export function TrackOrderClient() {
               </div>
             )}
 
-            {/* Pending Manual UPI Order — Case 1: Customer clicked "I Have Paid" */}
-            {isPendingManualOrder && hasMarkedPaid && (
-              <div className="mt-5 space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4 sm:p-5">
-                <div className="flex items-start gap-3">
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-700" />
-                  <div className="min-w-0">
-                    <p className="font-heading text-sm font-bold text-emerald-950">
-                      Payment Submitted — Awaiting Verification
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-emerald-900/90">
-                      No extra step needed — our team verifies your UPI payment and confirms your
-                      order shortly.
-                    </p>
-                  </div>
-                </div>
-
-                {paymentFeedback && (
-                  <div
-                    role="alert"
-                    className={`rounded-lg px-3.5 py-2.5 text-xs font-medium ${
-                      paymentFeedback.type === 'success'
-                        ? 'border border-emerald-200 bg-emerald-50 text-emerald-900'
-                        : 'border border-rose-200 bg-rose-50 text-rose-900'
-                    }`}
-                  >
-                    {paymentFeedback.text}
-                  </div>
-                )}
-
-                {manualInfo && (
-                  <div className="flex flex-col gap-2.5 border-t border-emerald-700/15 pt-3.5 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="text-xs text-emerald-950/75">
-                      Haven&apos;t completed the UPI transfer yet or want to pay again?
-                    </p>
-                    <button
-                      type="button"
-                      disabled={paymentActionBusy !== null}
-                      onClick={() => void handleManualPaymentAction('reset_to_pay')}
-                      className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-frf-forest/25 bg-white px-4 text-xs font-bold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta disabled:opacity-50"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      {paymentActionBusy === 'reset_to_pay' ? 'Resetting…' : 'Reset to Pay'}
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Pending Manual UPI Order — Case 2: Active payment window, awaiting UPI transfer */}
-            {isPendingManualOrder && !hasMarkedPaid && manualInfo && (
-              <div className="mt-5 space-y-5 rounded-2xl border border-frf-terracotta/25 bg-[#FAF8F3] p-4 sm:p-6">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-frf-terracotta">
-                      Complete UPI Payment
-                    </p>
-                    <h2 className="mt-0.5 font-heading text-lg font-bold text-frf-forest">
-                      Pay {formatInrFromPaise(amountDuePaise)} to Confirm Your Harvest
-                    </h2>
-                    {walletUsedPaise > 0 && (
-                      <p className="mt-0.5 text-xs text-frf-forest/70">
-                        {formatInrFromPaise(walletUsedPaise)} First Rain Wallet credit is already
-                        applied toward your {formatInrFromPaise(tracked.grand_total_paise)} total.
-                      </p>
-                    )}
-                  </div>
-                  {reservationDeadlineLabel && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-amber-100/80 px-2.5 py-1 text-[11px] font-semibold text-amber-900">
-                      <Clock className="h-3.5 w-3.5" />
-                      Pay by {reservationDeadlineLabel}
-                    </span>
-                  )}
-                </div>
-
-                <UpiQrCard
-                  upiId={manualInfo.upi_id}
-                  payeeName={manualInfo.upi_payee_name}
-                  amountPaise={amountDuePaise}
-                  orderNumber={tracked.order_number}
-                  upiDeepLink={manualInfo.upi_deep_link}
-                  paymentNote={manualInfo.payment_note}
-                />
-
-                <div className="space-y-2.5 border-t border-frf-forest/10 pt-4">
-                  <button
-                    type="button"
-                    disabled={paymentActionBusy !== null}
-                    onClick={() => void handleManualPaymentAction('mark_paid')}
-                    className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-frf-terracotta px-5 text-sm font-bold text-white shadow-2xs transition-colors hover:bg-frf-forest disabled:opacity-50"
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    {paymentActionBusy === 'mark_paid'
-                      ? 'Confirming…'
-                      : `I Have Paid ${formatInrFromPaise(amountDuePaise)}`}
-                  </button>
-                  <p className="text-center text-[11px] text-frf-forest/65">
-                    Tap once after paying in your UPI app — no UTR entry needed.
-                  </p>
-
-                  {paymentFeedback && (
-                    <div
-                      role="alert"
-                      className={`rounded-lg px-3.5 py-2.5 text-xs font-medium ${
-                        paymentFeedback.type === 'success'
-                          ? 'border border-emerald-200 bg-emerald-50 text-emerald-900'
-                          : 'border border-rose-200 bg-rose-50 text-rose-900'
-                      }`}
-                    >
-                      {paymentFeedback.text}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
-            {/* Pending Manual UPI Order — Case 3: 24h payment window closed (hide QR) */}
-            {isPendingManualOrder && !hasMarkedPaid && tracked.reservation_expired && (
-              <div className="mt-5 space-y-3 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-4 text-xs text-amber-950">
-                <p>
-                  <strong>The payment window for this order has closed.</strong> Please do not send
-                  a new payment for this order — place a fresh order from our shop anytime.
-                </p>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <Link
-                    href="/shop"
-                    className="inline-flex min-h-10 items-center rounded-full bg-frf-forest px-4 text-xs font-semibold text-frf-cream hover:bg-frf-terracotta"
-                  >
-                    Place a Fresh Order
-                  </Link>
-                  {whatsappPhone && (
-                    <a
-                      href={buildWhatsAppLink(
-                        whatsappPhone,
-                        `Namaste First Rain Farms! I already sent UPI payment for Order ${tracked.order_number} (${formatInrFromPaise(amountDuePaise)}). Please help verify.`,
-                      )}
-                      target="_blank"
-                      rel="noreferrer noopener"
-                      className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-amber-700/25 bg-white px-4 text-xs font-semibold text-amber-950 hover:bg-amber-50"
-                    >
-                      <MessageCircle className="h-3.5 w-3.5" />
-                      Already paid? Contact us on WhatsApp
-                    </a>
-                  )}
-                </div>
+            {tracked.payment_status === 'PENDING' && tracked.fulfillment_status !== 'CANCELLED' && (
+              <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/80 px-4 py-3 text-xs text-amber-950">
+                <strong>Payment confirmation pending.</strong> If you just completed payment in
+                Razorpay, confirmation usually updates within a few seconds. If you closed checkout
+                before paying, please place a fresh order from our shop.
               </div>
             )}
 
@@ -728,8 +480,6 @@ export function TrackOrderClient() {
               canShowOrderSharePrompt({
                 paymentStatus: tracked.payment_status,
                 fulfillmentStatus: tracked.fulfillment_status,
-                manualUtrSubmitted: tracked.manual_utr_submitted,
-                manualPaymentMarkedPaid: hasMarkedPaid,
               }) && (
                 <div className="mt-5 border-t border-frf-forest/10 pt-5">
                   <VillageHarvestShareCard share={tracked.share_context} variant="compact" />

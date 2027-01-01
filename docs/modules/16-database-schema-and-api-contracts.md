@@ -43,13 +43,11 @@ Every table below has a complete PostgreSQL DDL across registered Drizzle migrat
 | `GET /api/shipping/pincode?pincode=...&product_id=...` | Public + Rate Limit | Live PIN serviceability, dispatch mode, distance km (server-side vendor `pickup_pincode` resolution when `product_id` is passed), and local-fresh check against `serviceable_pincodes` |
 | `POST /api/shipping/quote` | Public + Rate Limit | Validate domestic PIN or international country eligibility, volumetric weight, export weight caps & GST |
 | `GET /api/shipping/export-batch/next` | Public | Next `OPEN` weekly international export batch countdown & corridor weight slabs |
-| `GET /api/checkout/payment-methods` | Public (No-Store) | Returns non-sensitive live checkout payment method flags (`RAZORPAY`, `MANUAL_UPI`) driven by `/admin/settings` toggles and Razorpay key availability |
+| `GET /api/checkout/payment-methods` | Public (No-Store) | Returns non-sensitive live Razorpay checkout availability driven by `/admin/settings` and Razorpay key configuration |
 | `POST /api/checkout/check-account` | Public Guest Pre-Check + Redis Rate Limit (`15 / 10m`) | Checks whether guest-entered mobile or deliverable email matches an existing account (returns boolean `requires_login` only, zero PII leaked) so returning shoppers sign in first with cart preserved |
-| `POST /api/checkout/create-order` | Public / Customer + Rate Limit | Re-validate cart, PIN, FSSAI & coupon scope; enforces `409 EXISTING_ACCOUNT_LOGIN_REQUIRED` for guests entering existing contact; commit short PG tx (FEFO + wallet hold); automatically routes to Day-1 Manual UPI (24h hold) when `RAZORPAY_KEY_SECRET` is unset, or creates Razorpay order outside DB tx |
-| `GET /api/orders/[id]/status` | Owner / `frf_guest_order` Cookie | Non-PII order status + live configured UPI ID & exact-amount UPI URI for dynamic QR rendering on `/order-success/[id]` |
-| `POST /api/orders/[id]/manual-payment` | Owner / `frf_guest_order` Cookie + Rate Limit | 1-tap customer `mark_paid` / `reset_to_pay` (and legacy optional UPI UTR) for Admin verification (never marks order PAID) |
+| `POST /api/checkout/create-order` | Public / Customer + Rate Limit | Re-validate cart, PIN, FSSAI & coupon scope; enforces `409 EXISTING_ACCOUNT_LOGIN_REQUIRED` for guests entering existing contact; commits short PG tx (15-min FEFO hold + wallet hold) and creates Razorpay order outside DB tx |
+| `GET /api/orders/[id]/status` | Owner / `frf_guest_order` Cookie | Non-PII order status & verified payment/fulfillment state for `/order-success/[id]` |
 | `POST /api/orders/track` | Public + Rate Limit | Public Order # + mobile number lookup returning fulfillment & shipment AWB tracking for `/track` |
-| `POST /api/admin/orders/confirm-payment` | `payments:verify` | Verifies unique `MANUAL:<UTR>`, commits FEFO stock (or atomic late recovery), issues gap-free GST/Export invoice |
 | `POST /api/admin/orders/cancel-unpaid` | `payments:verify` | Releases held FEFO reservations, reverses held wallet credits, marks order cancelled |
 | `POST /api/admin/orders/dispatch` | `orders:fulfill` | Records manual courier & AWB (`provider = 'MANUAL'`) into `shipments` + `shipment_events` |
 | `POST /api/admin/orders/deliver` | `orders:fulfill` | Marks order delivered and starts 48h domestic vendor settlement clock |

@@ -78,7 +78,7 @@ FirstRainFarms/
     │   ├── (vendor)/vendor/          # Vendor-scoped Portal (/vendor/*)
     │   └── api/                      # REST & webhook route handlers
     ├── components/
-    │   ├── admin/                    # Admin interactive workspaces (e.g. AdminOrderActions, DynamicUpiQrGenerator)
+    │   ├── admin/                    # Admin interactive workspaces (e.g. AdminOrderActions, AdminPaymentSettingsForm)
     │   ├── console/                  # Shared ConsoleShell, ConsolePrimitives (StatusBadge, MetricCard, PaginationBar)
     │   ├── catalog/                  # Storefront cards, filters, PDP components
     │   └── ...
@@ -118,13 +118,11 @@ FirstRainFarms/
 - **Step-up sensitive mutations:** [`src/lib/server/action-wrapper.ts`](../src/lib/server/action-wrapper.ts) (`orders:refund`, `payouts:execute`, `users:manage`).
 - **Tests:** [`src/lib/auth/auth-security.test.ts`](../src/lib/auth/auth-security.test.ts), [`src/lib/auth/guards.test.ts`](../src/lib/auth/guards.test.ts).
 
-### B. Checkout & Payments (Manual UPI vs. Razorpay)
+### B. Checkout & Payments (Razorpay Prepaid + Wallet)
 - **Order creation:** `POST /api/checkout/create-order` ([route.ts](../src/app/api/checkout/create-order/route.ts))
-  - Recalculates prices/GST/shipping from PostgreSQL (never trusts client totals), enforces `idempotency_key`, atomically reserves FEFO batches or MTO capacity inside a short transaction, commits `PENDING`, then calls Razorpay *outside* the DB transaction.
-- **Day-1 Manual UPI 1-Tap Flow:**
-  - Customer taps **I Have Paid** (or **Reset to Pay** while pending) via `POST /api/orders/[id]/manual-payment` → stores `manual_payment_marked_paid` + `manual_payment_marked_paid_at` (and deduped `manual_payment_notified_at`) in `orders.attributionJson` (never marks `PAID`).
-  - Admin sees highlighted amber alerts on `/admin`, `/admin/orders`, and `/admin/orders/[id]` ([AdminOrderActions.tsx](../src/components/admin/AdminOrderActions.tsx)) and confirms via `POST /api/admin/orders/confirm-payment` (`payments:verify`).
-- **Razorpay webhooks:** `POST /api/webhooks/razorpay` — verifies HMAC + exact amount/currency, deduplicates via `webhook_events`, recovers late `payment.captured` after expiry, handles `payment.dispute.*` (`DISPUTE_HOLD`).
+  - Recalculates prices/GST/shipping from PostgreSQL (never trusts client totals), enforces `idempotency_key`, atomically reserves FEFO batches or MTO capacity inside a short transaction (15-min hold), commits `PENDING`, then creates the Razorpay order *outside* the DB transaction.
+- **Razorpay webhooks:** `POST /api/webhooks/razorpay` — verifies HMAC + exact amount/currency, deduplicates via `webhook_events`, commits stock & issues gap-free GST/Export invoice automatically, recovers late `payment.captured` after expiry, and handles `payment.dispute.*` (`DISPUTE_HOLD`).
+- **Admin payment settings:** `/admin/settings` ([AdminPaymentSettingsForm.tsx](../src/components/admin/AdminPaymentSettingsForm.tsx)) lets admins pause or resume Razorpay checkout and configure support contacts. Unpaid pending orders can be cancelled via `POST /api/admin/orders/cancel-unpaid` (`payments:verify`).
 
 ### C. Fulfillment, Harvest Batches & Invoices
 - **Made-to-Order harvest stamping:** `POST /api/admin/orders/mto-harvest` and helper [`src/lib/checkout/made-to-order-rules.ts`](../src/lib/checkout/made-to-order-rules.ts) (`suggestHarvestBatchCode`).
@@ -172,7 +170,7 @@ FirstRainFarms/
 | 02 | [Auth, RBAC & Permissions](modules/02-auth-rbac-and-permissions.md) | Better Auth DB sessions, OTP/OAuth, 21 permissions, vendor scoping |
 | 03 | [Catalog & Batches](modules/03-catalog-and-batch-management.md) | Products, variants, HSN/GST, batches, FEFO, approvals |
 | 04 | [Inventory & Reservations](modules/04-inventory-and-reservations.md) | `on_hand`/`reserved`/`available`, atomic holds, expiry cron |
-| 05 | [Cart, Checkout & Payments](modules/05-cart-checkout-and-payments.md) | Cart, Manual UPI, Razorpay, webhooks, late-payment recovery |
+| 05 | [Cart, Checkout & Payments](modules/05-cart-checkout-and-payments.md) | Cart, Razorpay prepaid checkout, webhooks, late-payment recovery |
 | 06 | [Orders, Fulfillment & Claims](modules/06-orders-fulfillment-and-claims.md) | State machines, refunds waterfall, claims, Credit Notes |
 | 07 | [Shipping & Logistics](modules/07-shipping-and-logistics.md) | Local rider / courier / Shiprocket, PINs, volumetric weight, NDR/RTO |
 | 08 | [Vendors & Payout Ledger](modules/08-vendors-and-payout-ledger.md) | Sole Seller of Record, double-entry ledger, 48h & `HUB_QC_PASSED` settlements |

@@ -439,116 +439,6 @@ export function renderEmailOtpEmail(data: EmailOtpEmailData): string {
   });
 }
 
-export interface OrderPlacedAwaitingPaymentEmailData {
-  orderNumber: string;
-  customerName: string;
-  amountDuePaise: number;
-  grandTotalPaise: number;
-  upiId: string;
-  upiPayeeName: string;
-  paymentNote?: string;
-  items: Array<{
-    title: string;
-    variant: string;
-    quantity: number;
-    lineTotalPaise: number;
-  }>;
-  orderUrl: string;
-  trackUrl?: string;
-  supportEmail?: string;
-}
-
-export function renderOrderPlacedAwaitingPaymentEmail(
-  data: OrderPlacedAwaitingPaymentEmailData,
-): string {
-  const metaRows: Array<{ label: string; valueHtml: string }> = [
-    {
-      label: 'Order Number',
-      valueHtml: `<strong style="font-family:${FRF_MAIL_FONTS.mono};">${escapeHtml(data.orderNumber)}</strong>`,
-    },
-    {
-      label: 'Amount to Pay',
-      valueHtml: `<strong>${formatInrFromPaise(data.amountDuePaise)}</strong>`,
-    },
-    {
-      label: 'UPI ID',
-      valueHtml: `<strong style="font-family:${FRF_MAIL_FONTS.mono};">${escapeHtml(data.upiId)}</strong> (${escapeHtml(data.upiPayeeName)})`,
-    },
-  ];
-
-  const itemsTable =
-    data.items.length > 0
-      ? renderMailTable({
-          columns: [
-            { label: 'Item', align: 'left' },
-            { label: 'Qty', align: 'right', width: '52px' },
-            { label: 'Amount', align: 'right', width: '100px' },
-          ],
-          rows: [
-            ...data.items.map((item) => ({
-              cells: [
-                `<strong style="color:${FRF_MAIL_COLORS.forest};">${escapeHtml(item.title)}</strong><br /><span style="font-size:12px;color:${FRF_MAIL_COLORS.mutedText};">${escapeHtml(item.variant)}</span>`,
-                String(item.quantity),
-                `<strong>${formatInrFromPaise(item.lineTotalPaise)}</strong>`,
-              ],
-            })),
-            {
-              cells: [
-                `<strong style="color:${FRF_MAIL_COLORS.forest};">Order Total</strong>`,
-                '',
-                `<strong style="font-size:15px;color:${FRF_MAIL_COLORS.forest};">${formatInrFromPaise(data.grandTotalPaise)}</strong>`,
-              ],
-            },
-          ],
-        })
-      : '';
-
-  const bodyHtml = [
-    renderMailHeading(`Namaste ${data.customerName},`, {
-      subtitle: 'We have received your order — complete UPI payment to confirm.',
-    }),
-    renderMailParagraph(
-      `Complete your UPI payment for order <strong>${escapeHtml(data.orderNumber)}</strong> using the details below and tap <strong>I Have Paid</strong> on your order page — no extra step needed, our team verifies your UPI payment and confirms your order shortly.`,
-    ),
-    renderMailPanel(renderMailKeyValueList(metaRows), { tone: 'terracotta' }),
-    ...(data.paymentNote
-      ? [
-          renderMailParagraph(
-            `<span style="font-size:13px;color:${FRF_MAIL_COLORS.mutedText};">${escapeHtml(data.paymentNote)}</span>`,
-            { marginTopPx: 8, marginBottomPx: 8 },
-          ),
-        ]
-      : []),
-    itemsTable,
-    renderMailButton({
-      label: 'Complete UPI Payment',
-      href: data.trackUrl ?? data.orderUrl,
-      variant: 'primary',
-    }),
-    renderMailSignoff('With gratitude,', 'The First Rain Farms Team'),
-  ].join('\n');
-
-  const subcopyHtml = [
-    data.trackUrl
-      ? `Works on any phone or browser: open <a href="${escapeHtml(data.trackUrl)}" style="color:${FRF_MAIL_COLORS.terracotta};word-break:break-all;">${escapeHtml(data.trackUrl)}</a> and enter your checkout mobile number to view your UPI payment details.`
-      : `Order page: <a href="${escapeHtml(data.orderUrl)}" style="color:${FRF_MAIL_COLORS.terracotta};word-break:break-all;">${escapeHtml(data.orderUrl)}</a>`,
-    data.trackUrl
-      ? `<br />Same browser or signed in? You can also open your direct order confirmation at <a href="${escapeHtml(data.orderUrl)}" style="color:${FRF_MAIL_COLORS.terracotta};word-break:break-all;">${escapeHtml(data.orderUrl)}</a>.`
-      : '',
-    data.supportEmail
-      ? `<br />Need help completing payment? Write to <a href="mailto:${escapeHtml(data.supportEmail)}" style="color:${FRF_MAIL_COLORS.terracotta};">${escapeHtml(data.supportEmail)}</a>.`
-      : '',
-  ].join('');
-
-  return renderEmailLayout({
-    title: `Order Received — Awaiting UPI Payment (${data.orderNumber}) — First Rain Farms`,
-    preheader: `Order ${data.orderNumber} (${formatInrFromPaise(data.amountDuePaise)}) — pay via UPI to confirm.`,
-    headerTag: 'Awaiting Payment',
-    bodyHtml,
-    subcopyHtml,
-  });
-}
-
 export interface OrderShippedEmailData {
   orderNumber: string;
   customerName: string;
@@ -650,8 +540,6 @@ export function renderOrderShippedEmail(data: OrderShippedEmailData): string {
 }
 
 export type OrderManagerEventStage =
-  | 'NEW_ORDER_PENDING_UPI'
-  | 'MANUAL_UTR_SUBMITTED'
   | 'PAYMENT_CONFIRMED'
   | 'VENDOR_READY_TO_SHIP'
   | 'ORDER_SHIPPED'
@@ -698,20 +586,6 @@ const MANAGER_STAGE_COPY: Record<
   OrderManagerEventStage,
   { tag: string; heading: string; subtitle: string; tone: 'forest' | 'terracotta'; cta: string }
 > = {
-  NEW_ORDER_PENDING_UPI: {
-    tag: 'New Order · UPI Pending',
-    heading: 'New Order Received (Awaiting UPI)',
-    subtitle: 'Stock is reserved for 24h. Watch for UPI payment / UTR submission.',
-    tone: 'terracotta',
-    cta: 'Open Order in Admin',
-  },
-  MANUAL_UTR_SUBMITTED: {
-    tag: 'Action Required · Verify UTR',
-    heading: 'Customer Submitted UPI UTR Reference',
-    subtitle: 'Verify the UTR against your bank/UPI statement and confirm payment in Admin.',
-    tone: 'terracotta',
-    cta: 'Verify Payment in Admin',
-  },
   PAYMENT_CONFIRMED: {
     tag: 'Order Paid · Ready to Pack',
     heading: 'Payment Confirmed — Prepare for Dispatch',
@@ -764,17 +638,7 @@ const MANAGER_STAGE_COPY: Record<
 };
 
 export function renderOrderManagerUpdateEmail(data: OrderManagerUpdateEmailData): string {
-  const baseCopy = MANAGER_STAGE_COPY[data.stage];
-  const copy =
-    data.stage === 'MANUAL_UTR_SUBMITTED' && !data.paymentRef
-      ? {
-          ...baseCopy,
-          tag: 'Action Required · Verify UPI',
-          heading: 'Customer Clicked "I Have Paid" (UPI)',
-          subtitle:
-            'Check your bank/UPI app for the matching amount and confirm payment in Admin.',
-        }
-      : baseCopy;
+  const copy = MANAGER_STAGE_COPY[data.stage];
 
   const metaRows: Array<{ label: string; valueHtml: string }> = [
     {
@@ -1014,7 +878,7 @@ export function renderOrderCancelledEmail(data: OrderCancelledEmailData): string
       subtitle: 'Your unpaid order has been cancelled.',
     }),
     renderMailParagraph(
-      `Your order <strong>${escapeHtml(data.orderNumber)}</strong> has been cancelled before payment was completed. If you already transferred payment via UPI, please reply to this email with your 12-digit UTR reference and our team will assist you right away.`,
+      `Your order <strong>${escapeHtml(data.orderNumber)}</strong> has been cancelled before payment was completed. If your account was debited, please reply to this email with your payment reference and our team will assist you right away.`,
     ),
     renderMailPanel(renderMailKeyValueList(metaRows), { tone: 'terracotta' }),
     renderMailButton({
@@ -1026,7 +890,7 @@ export function renderOrderCancelledEmail(data: OrderCancelledEmailData): string
   ].join('\n');
 
   const subcopyHtml = data.supportEmail
-    ? `Already paid for this order? Send your UTR to <a href="mailto:${escapeHtml(data.supportEmail)}" style="color:${FRF_MAIL_COLORS.terracotta};">${escapeHtml(data.supportEmail)}</a> so we can confirm or refund immediately.`
+    ? `Was your account debited for this order? Send your payment ID to <a href="mailto:${escapeHtml(data.supportEmail)}" style="color:${FRF_MAIL_COLORS.terracotta};">${escapeHtml(data.supportEmail)}</a> so we can assist you immediately.`
     : undefined;
 
   return renderEmailLayout({

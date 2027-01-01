@@ -109,29 +109,6 @@ export default async function AdminOrderDetailPage({
   const latestInvoice = invoices[0] ?? null;
   const addr = (order.shippingAddressJson ?? {}) as Record<string, string | undefined>;
   const attr = (order.attributionJson ?? {}) as Record<string, unknown>;
-  const submittedUtr =
-    typeof attr.manual_utr_submitted === 'string' && attr.manual_utr_submitted.length > 0
-      ? attr.manual_utr_submitted
-      : null;
-  const markedPaid = attr.manual_payment_marked_paid === true || Boolean(submittedUtr);
-  const cancelledByAdmin = typeof attr.cancelled_by_admin_at === 'string';
-  const paymentMarkedTimestampRaw =
-    typeof attr.manual_payment_marked_paid_at === 'string'
-      ? attr.manual_payment_marked_paid_at
-      : typeof attr.manual_utr_submitted_at === 'string'
-        ? attr.manual_utr_submitted_at
-        : null;
-  const submittedUtrAtLabel =
-    paymentMarkedTimestampRaw && !Number.isNaN(Date.parse(paymentMarkedTimestampRaw))
-      ? `${new Intl.DateTimeFormat('en-IN', {
-          timeZone: 'Asia/Kolkata',
-          day: '2-digit',
-          month: 'short',
-          hour: 'numeric',
-          minute: '2-digit',
-          hour12: true,
-        }).format(new Date(paymentMarkedTimestampRaw))} IST`
-      : null;
   const assignedDispatchMode =
     attr.shipping_dispatch_mode === 'SHIPROCKET'
       ? 'SHIPROCKET'
@@ -196,22 +173,16 @@ export default async function AdminOrderDetailPage({
         }
       />
 
-      {/* Action Bar: Confirm Paid / Record Harvest Batch / Ship Manually / Mark Delivered / Refund / WhatsApp */}
+      {/* Action Bar: Record Harvest Batch / Ship Manually / Mark Delivered / Refund / WhatsApp */}
       <AdminOrderActions
         orderId={order.id}
         orderNumber={order.orderNumber}
         customerName={order.customerName}
         customerPhoneE164={order.customerPhoneE164}
         grandTotalPaise={order.grandTotalPaise}
-        walletUsedPaise={order.walletUsedPaise}
-        amountDuePaise={order.amountDuePaise}
         refundedTotalPaise={order.refundedTotalPaise}
         paymentStatus={order.paymentStatus}
         fulfillmentStatus={order.fulfillmentStatus}
-        submittedUtr={submittedUtr}
-        manualPaymentMarkedPaid={markedPaid}
-        cancelledByAdmin={cancelledByAdmin}
-        submittedUtrAtLabel={submittedUtrAtLabel}
         razorpayPaymentId={order.razorpayPaymentId}
         invoiceNumber={latestInvoice?.documentNumber ?? null}
         courierName={latestShipment?.courierName ?? null}
