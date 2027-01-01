@@ -1067,7 +1067,7 @@ export default function CheckoutPage() {
                       )}
                     </div>
                     <p className="mt-1.5 text-[11px] leading-relaxed text-frf-forest/70">
-                      Tap GPay, PhonePe, Paytm, BHIM, or scan the UPI QR.
+                      Copy our UPI ID or scan the QR from GPay, PhonePe, Paytm, or BHIM.
                     </p>
                   </button>
                 )}

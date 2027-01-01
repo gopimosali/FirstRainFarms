@@ -102,6 +102,32 @@ When `RAZORPAY_KEY_SECRET` is not configured (or when staff generate custom-amou
 ### Operational Notes & Webhooks
 
 - **No Automatic Callback Webhooks on Raw UPI Links:** Direct `upi://pay?...` transfers occur strictly between the buyer's bank and the store's bank over NPCI rails without notifying our server. Orders placed in direct UPI mode hold FEFO stock for **24 hours**, let shoppers tap **I Have Paid** (or **Reset to Pay** while pending) via `POST /api/orders/[id]/manual-payment`, and require staff (`payments:verify`) to verify funds in their UPI app and click **Confirm Paid** in `/admin/orders/[id]`.
-- **Automatic Webhooks via Razorpay:** Setting `NEXT_PUBLIC_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` switches checkout automatically to Razorpay with HMAC-verified `POST /api/webhooks/razorpay` auto-confirmation.
+- **No Unsigned Mobile Browser Deep Links:** PhonePe, GPay, and Paytm block unsigned browser-launched `upi://` / `phonepe://` / `gpay://` links as a security risk under NPCI anti-fraud rules. Direct Manual UPI therefore leads with 1-tap **Copy UPI ID** + **Copy ₹Amount** alongside the scannable QR code and **Save QR Image**. Use Razorpay (Section 6) for NPCI-signed 1-tap UPI app intent checkout.
+- **Automatic Webhooks via Razorpay:** Setting `NEXT_PUBLIC_RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` enables Razorpay in `/admin/settings` and `/checkout` with HMAC-verified `POST /api/webhooks/razorpay` auto-confirmation.
 - **No `tr` / `mc` Params on Direct VPAs:** `tr` and `mc` are intentionally omitted from direct `upi://pay` links so both personal and merchant UPI IDs scan reliably across GPay, PhonePe, Paytm, and BHIM.
 - **References:** [DaySchedule UPI QR Generator](https://dayschedule.com/tools/upi-qr-generator) · [Sycago UPI QR Code Generator](https://sycago.com/tools/upi-qr-code-generator/)
+
+---
+
+## 6. Razorpay Setup, Webhooks & Test Credentials
+
+### Environment Variables
+Configure these in `.env.local` (for local testing with `rzp_test_...`) and **Vercel → Environment Variables** (use `rzp_live_...` for production):
+- `NEXT_PUBLIC_RAZORPAY_KEY_ID` — Razorpay Key ID (`rzp_test_...` or `rzp_live_...`)
+- `RAZORPAY_KEY_SECRET` — Server-side Key Secret (never exposed to browser code)
+- `RAZORPAY_WEBHOOK_SECRET` — Shared secret configured on the Razorpay webhook
+
+### Razorpay Webhook Configuration
+- **Webhook URL:** `https://firstrainfarms.com/api/webhooks/razorpay`
+- **Active Events (6):**
+  - `payment.captured`
+  - `refund.processed`
+  - `refund.failed`
+  - `payment.dispute.created`
+  - `payment.dispute.won`
+  - `payment.dispute.lost`
+
+### Razorpay Test Mode Credentials (Sandbox Only)
+Use these dummy instruments when testing checkout in Razorpay **Test Mode** (`rzp_test_...`):
+- **Test Card:** `4100 2800 0000 1007` · **CVV:** `123` · **Expiry:** `12/26`
+- **Test UPI:** `test@razorpay`

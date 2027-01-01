@@ -99,8 +99,8 @@ export function AdminUpiSettingsForm({
                   </span>
                 </span>
                 <span className="mt-1 block leading-relaxed text-frf-forest/70">
-                  Customers tap GPay, PhonePe, Paytm, BHIM, or scan the dynamic QR and tap &ldquo;I
-                  Have Paid&rdquo; — our team verifies directly in the UPI app.
+                  Customers copy your UPI ID or scan the dynamic QR and tap &ldquo;I Have
+                  Paid&rdquo; — our team verifies directly in the UPI app.
                 </span>
               </span>
             </label>
