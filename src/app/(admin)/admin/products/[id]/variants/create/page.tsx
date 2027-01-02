@@ -49,7 +49,7 @@ export default async function AdminCreateVariantPage({
             <input
               name="label"
               required
-              placeholder="e.g. 1 L Export PET Bottle"
+              placeholder="e.g. 500g, 1kg, 500ml, 1L"
               className="h-10 w-full rounded-lg border border-frf-forest/20 px-3"
             />
           </div>

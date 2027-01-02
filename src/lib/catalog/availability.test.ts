@@ -106,7 +106,14 @@ describe('catalog variant availability helpers', () => {
     expect(ADD_TO_CART_LABEL).toBe('Add to Cart');
     expect(ADDED_TO_CART_LABEL).toBe('Added to Cart');
     expect(OUT_OF_STOCK_LABEL).toBe('Out of Stock');
+    expect(formatCompactVariantLabel('500 g Pouch')).toBe('500g');
+    expect(formatCompactVariantLabel('500 g Kraft Pouch')).toBe('500g');
+    expect(formatCompactVariantLabel('250 g Family Pack')).toBe('250g');
+    expect(formatCompactVariantLabel('3 kg Box')).toBe('3kg');
     expect(formatCompactVariantLabel('500ml Glass Jar (Leak-Proof)')).toBe('500ml');
-    expect(formatCompactVariantLabel('1kg Export Food-Grade Tin')).toBe('1kg Tin');
+    expect(formatCompactVariantLabel('1 L Bottle')).toBe('1L');
+    expect(formatCompactVariantLabel('1kg Export Food-Grade Tin')).toBe('1kg');
+    expect(formatCompactVariantLabel('500g')).toBe('500g');
+    expect(formatCompactVariantLabel('Festival Gift Box')).toBe('Festival Gift Box');
   });
 });

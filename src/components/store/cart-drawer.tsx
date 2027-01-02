@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { Gift, Minus, Plus, ShieldCheck, ShoppingBag, Trash2, X } from 'lucide-react';
 import { useEffect } from 'react';
 import { ShareCartButton } from '@/components/store/share-cart-button';
-import { ADD_TO_CART_LABEL } from '@/lib/catalog/availability';
+import { ADD_TO_CART_LABEL, formatCompactVariantLabel } from '@/lib/catalog/availability';
 import { getCopy } from '@/lib/i18n/translations';
 import { formatInrFromPaise } from '@/lib/tax/gst';
 import { useCartDrawerStore } from '@/stores/cart-drawer-store';
@@ -171,7 +171,9 @@ export function CartDrawer() {
                             >
                               {item.title}
                             </Link>
-                            <p className="text-[11px] text-frf-forest/65">{item.variant_label}</p>
+                            <p className="text-[11px] text-frf-forest/65">
+                              {formatCompactVariantLabel(item.variant_label)}
+                            </p>
                           </div>
                           <button
                             type="button"
@@ -233,7 +235,7 @@ export function CartDrawer() {
                   <div>
                     <p className="text-xs font-bold text-frf-forest">Try {primaryUpsell.title}</p>
                     <p className="text-[11px] text-frf-forest/70">
-                      {primaryUpsell.variant_label} ·{' '}
+                      {formatCompactVariantLabel(primaryUpsell.variant_label)} ·{' '}
                       {formatInrFromPaise(primaryUpsell.unit_price_paise)}
                     </p>
                   </div>

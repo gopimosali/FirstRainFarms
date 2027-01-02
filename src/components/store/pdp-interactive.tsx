@@ -22,6 +22,7 @@ import {
   ADD_TO_CART_LABEL,
   ADDED_TO_CART_LABEL,
   OUT_OF_STOCK_LABEL,
+  formatCompactVariantLabel,
   getDefaultStorefrontVariant,
   getVariantAvailableQty,
   isVariantOutOfStock,
@@ -78,10 +79,11 @@ export function PdpInteractive({
   const showSeasonalInterest =
     seasonal.isSeasonal &&
     (isSeasonClosed || (!isMtoPaused && !isBlockedInCountry && availableQty <= 0));
+  const selectedVariantLabel = formatCompactVariantLabel(selectedVariant.label);
   const mtoWhatsAppHref = whatsappNumber
     ? buildWhatsAppLink(
         whatsappNumber,
-        `Namaste First Rain Farms! I'd like to order ${product.title} (${selectedVariant.label}). Please let me know when it's back in stock.`,
+        `Namaste First Rain Farms! I'd like to order ${product.title} (${selectedVariantLabel}). Please let me know when it's back in stock.`,
       )
     : '/contact';
 
@@ -153,7 +155,7 @@ export function PdpInteractive({
   }
 
   const shareText = encodeURIComponent(
-    `${product.title} (${selectedVariant.label}) from ${product.villageOrigin} on First Rain Farms: https://FirstRainFarms.com/products/${product.slug}?variant_sku=${selectedVariant.sku}`,
+    `${product.title} (${selectedVariantLabel}) from ${product.villageOrigin} on First Rain Farms: https://FirstRainFarms.com/products/${product.slug}?variant_sku=${selectedVariant.sku}`,
   );
 
   return (
@@ -219,7 +221,7 @@ export function PdpInteractive({
       {/* Variant Chips (synced to ?variant_sku=... in snake_case) */}
       <div>
         <p className="text-xs font-semibold uppercase tracking-wider text-frf-forest/70">
-          Select Pack Size &amp; Packaging
+          Select Weight
         </p>
         <div className="mt-2.5 flex flex-wrap gap-2">
           {product.variants.map((variant) => {
@@ -239,7 +241,7 @@ export function PdpInteractive({
                 }`}
               >
                 <span className="block text-xs font-bold">
-                  {variant.label}
+                  {formatCompactVariantLabel(variant.label)}
                   {variant.isTrialSize && (
                     <span className={`ml-1.5 font-normal ${active ? 'text-frf-ochre' : 'text-frf-forest/65'}`}>
                       · Trial
@@ -262,7 +264,7 @@ export function PdpInteractive({
       {/* Concise variant-specific out-of-stock status */}
       {isSelectedOutOfStock && !isBlockedInCountry && (
         <p className="text-xs font-semibold text-frf-terracotta">
-          {selectedVariant.label} is out of stock.
+          {selectedVariantLabel} is out of stock.
         </p>
       )}
 
@@ -334,7 +336,7 @@ export function PdpInteractive({
             productTitle={product.title}
             villageOrigin={product.villageOrigin}
             variantId={selectedVariant.id}
-            variantLabel={selectedVariant.label}
+            variantLabel={selectedVariantLabel}
             seasonLabel={seasonal.badgeLabel}
             windowRangeLabel={seasonal.windowRangeLabel}
             seasonStatus={seasonal.status}
@@ -477,7 +479,7 @@ export function PdpInteractive({
       <div className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t border-frf-forest/15 bg-frf-cream/95 px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] backdrop-blur-sm lg:hidden">
         <div className="min-w-0">
           <p className="truncate text-[11px] font-medium text-frf-forest/65">
-            {selectedVariant.label}
+            {selectedVariantLabel}
             {isSelectedOutOfStock && (
               <span className="ml-1 font-semibold text-frf-terracotta">
                 - {OUT_OF_STOCK_LABEL}

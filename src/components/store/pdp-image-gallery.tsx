@@ -4,7 +4,10 @@ import { Check, ChevronLeft, ChevronRight, Share, X, ZoomIn, ZoomOut } from 'luc
 import Image from 'next/image';
 import { parseAsString, useQueryState } from 'nuqs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { getDefaultStorefrontVariant } from '@/lib/catalog/availability';
+import {
+  formatCompactVariantLabel,
+  getDefaultStorefrontVariant,
+} from '@/lib/catalog/availability';
 import { type StorefrontProduct } from '@/lib/catalog/types';
 
 interface PdpImageGalleryProps {
@@ -319,7 +322,7 @@ export function PdpImageGallery({ product }: PdpImageGalleryProps) {
             .{' '}
             {(selectedVariant.madeToOrderAvailable ?? 0) > 0
               ? `${selectedVariant.madeToOrderAvailable} pack${selectedVariant.madeToOrderAvailable === 1 ? '' : 's'} available right now.`
-              : `${selectedVariant.label} is out of stock.`}
+              : `${formatCompactVariantLabel(selectedVariant.label)} is out of stock.`}
           </p>
         </div>
       )}

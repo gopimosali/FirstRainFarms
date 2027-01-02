@@ -32,8 +32,13 @@ export function getDefaultStorefrontVariant(
 }
 
 export function formatCompactVariantLabel(label: string): string {
-  return label
-    .replace(' (Leak-Proof)', '')
-    .replace(' Glass Jar', '')
-    .replace(' Export Food-Grade Tin', ' Tin');
+  const trimmed = label.trim();
+  const weightMatch = trimmed.match(/^(\d+(?:\.\d+)?)\s*(kg|g|mg|ml|l)\b/i);
+  if (weightMatch?.[1] && weightMatch[2]) {
+    const qty = weightMatch[1];
+    const rawUnit = weightMatch[2].toLowerCase();
+    const unit = rawUnit === 'l' ? 'L' : rawUnit;
+    return `${qty}${unit}`;
+  }
+  return trimmed;
 }

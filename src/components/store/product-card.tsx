@@ -76,10 +76,11 @@ export function ProductCard({
   const canShowSeasonalInterest =
     seasonal.isSeasonal &&
     (isSeasonClosed || (!isMtoPaused && !isBlockedInCountry && availableQty <= 0));
+  const selectedVariantLabel = formatCompactVariantLabel(selectedVariant.label);
   const mtoWhatsAppHref = whatsappNumber
     ? buildWhatsAppLink(
         whatsappNumber,
-        `Namaste First Rain Farms! I'd like to order ${product.title} (${selectedVariant.label}). Please let me know when it's back in stock.`,
+        `Namaste First Rain Farms! I'd like to order ${product.title} (${selectedVariantLabel}). Please let me know when it's back in stock.`,
       )
     : '/contact';
   const activeBatch = selectedVariant.batches[0];
@@ -210,7 +211,7 @@ export function ProductCard({
             </div>
           ) : (
             <p className="mt-2 text-xs font-medium text-frf-forest/65">
-              {selectedVariant.label}
+              {selectedVariantLabel}
               {isSelectedOutOfStock && (
                 <span className="ml-1.5 font-semibold text-frf-terracotta">
                   - {OUT_OF_STOCK_LABEL}
@@ -293,7 +294,7 @@ export function ProductCard({
           productTitle={product.title}
           villageOrigin={product.villageOrigin}
           variantId={selectedVariant.id}
-          variantLabel={selectedVariant.label}
+          variantLabel={selectedVariantLabel}
           seasonLabel={seasonal.badgeLabel}
           windowRangeLabel={seasonal.windowRangeLabel}
           seasonStatus={seasonal.status}
@@ -448,7 +449,7 @@ export function ProductCard({
           </div>
         ) : (
           <p className="mt-3 text-xs font-medium text-frf-forest/65">
-            {selectedVariant.label}
+            {selectedVariantLabel}
             {isSelectedOutOfStock && (
               <span className="ml-1.5 font-semibold text-frf-terracotta">
                 - {OUT_OF_STOCK_LABEL}

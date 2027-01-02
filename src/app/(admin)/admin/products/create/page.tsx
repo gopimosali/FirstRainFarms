@@ -68,7 +68,7 @@ export default async function AdminCreateProductPage() {
         approvalStatus: 'DRAFT',
         variants: [
           {
-            label: '500 g Pack',
+            label: '500g',
             sku: '',
             packagingType: 'GLASS_JAR',
             imageUrl: '',
