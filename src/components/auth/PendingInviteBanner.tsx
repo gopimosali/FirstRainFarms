@@ -85,40 +85,36 @@ export function PendingInviteBanner({
   }
 
   return (
-    <div className="rounded-2xl border border-frf-terracotta/30 bg-[#F4EEE1] p-5 text-left shadow-2xs">
+    <div className="rounded-xl border border-frf-terracotta/30 bg-frf-cream/75 p-4 text-left shadow-2xs sm:p-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-3">
-          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-frf-forest text-frf-cream">
-            <ShieldCheck className="h-4 w-4 text-frf-ochre" />
-          </div>
-          <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-frf-terracotta">
-              Pending Team Invitation
-            </p>
-            <h2 className="mt-0.5 font-heading text-base font-bold text-frf-forest">
-              Activate your {roleLabel} access
-            </h2>
-            <p className="mt-1 text-xs leading-relaxed text-frf-forest/75">
-              {canAcceptDirectly ? (
-                <>
-                  An active invitation is ready for <strong>{email}</strong>. Activate it now to
-                  open your {consoleLabel}.
-                </>
-              ) : (
-                <>
-                  An active invitation is waiting for <strong>{email}</strong>. Team &amp; vendor
-                  accounts require a fresh Google sign-in to activate access.
-                </>
-              )}
-            </p>
-          </div>
+        <div className="min-w-0">
+          <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-frf-terracotta">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+            Pending Team Invitation
+          </p>
+          <h2 className="mt-1 font-heading text-base font-bold text-frf-forest">
+            Activate your {roleLabel} access
+          </h2>
+          <p className="mt-1 text-xs leading-relaxed text-frf-forest/75">
+            {canAcceptDirectly ? (
+              <>
+                An active invitation is ready for <strong>{email}</strong>. Activate it now to open
+                your {consoleLabel}.
+              </>
+            ) : (
+              <>
+                An active invitation is waiting for <strong>{email}</strong>. Team &amp; vendor
+                accounts require a fresh Google sign-in to activate access.
+              </>
+            )}
+          </p>
         </div>
 
         <button
           type="button"
           disabled={loading}
           onClick={handleActivate}
-          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-full bg-frf-forest px-5 text-xs font-semibold text-frf-cream transition hover:bg-frf-terracotta disabled:opacity-60"
+          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg bg-frf-forest px-4 text-xs font-semibold text-frf-cream transition-colors hover:bg-frf-terracotta disabled:opacity-60"
         >
           {loading ? (
             <>
@@ -141,7 +137,7 @@ export function PendingInviteBanner({
       {error && (
         <p
           role="alert"
-          className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-900"
+          className="mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-900"
         >
           {error}
         </p>

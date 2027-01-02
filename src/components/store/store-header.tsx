@@ -202,7 +202,14 @@ export function StoreHeader({
             <Link
               href="/account"
               aria-label="Account"
-              className="hidden h-10 items-center gap-1.5 rounded-lg border border-frf-forest/15 px-3 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-forest hover:bg-frf-ivory sm:inline-flex"
+              aria-current={
+                pathname === '/account' || pathname.startsWith('/account/') ? 'page' : undefined
+              }
+              className={`inline-flex h-10 w-10 items-center justify-center rounded-lg border text-xs font-semibold transition-colors sm:w-auto sm:gap-1.5 sm:px-3 ${
+                pathname === '/account' || pathname.startsWith('/account/')
+                  ? 'border-frf-terracotta/45 bg-frf-cream/80 text-frf-terracotta'
+                  : 'border-frf-forest/15 text-frf-forest hover:border-frf-forest hover:bg-frf-ivory'
+              }`}
             >
               <User className="h-4 w-4 text-frf-terracotta" />
               <span className="hidden md:inline">Account</span>
@@ -333,7 +340,16 @@ export function StoreHeader({
                   <Link
                     href="/account"
                     onClick={() => setMobileMenuOpen(false)}
-                    className="flex min-h-11 items-center justify-between rounded-lg px-3 text-sm font-medium text-frf-forest hover:bg-frf-ivory"
+                    aria-current={
+                      pathname === '/account' || pathname.startsWith('/account/')
+                        ? 'page'
+                        : undefined
+                    }
+                    className={`flex min-h-11 items-center justify-between rounded-lg px-3 text-sm transition-colors ${
+                      pathname === '/account' || pathname.startsWith('/account/')
+                        ? 'bg-frf-cream font-bold text-frf-terracotta'
+                        : 'font-medium text-frf-forest hover:bg-frf-ivory'
+                    }`}
                   >
                     <span className="inline-flex items-center gap-2.5">
                       <User className="h-4 w-4 text-frf-terracotta" />

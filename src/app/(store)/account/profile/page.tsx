@@ -1,6 +1,4 @@
 import { desc, eq } from 'drizzle-orm';
-import { ArrowLeft } from 'lucide-react';
-import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AccountProfileWorkspace } from '@/components/store/account-profile-workspace';
 import { serializeSavedAddress } from '@/lib/account/addresses';
@@ -43,26 +41,18 @@ export default async function AccountProfilePage() {
   const canCloseAccount = !session.user.vendorId && session.permissions.size === 0;
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-10 sm:px-6 lg:px-8">
-      <Link
-        href="/account"
-        className="inline-flex min-h-10 items-center gap-1.5 text-xs font-semibold text-frf-forest/75 transition hover:text-frf-terracotta"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        Back to My Account
-      </Link>
-
-      <div className="mt-3">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-frf-terracotta">
+    <div className="space-y-6">
+      <header className="border-b border-frf-forest/10 pb-5">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-frf-terracotta">
           Account Settings
         </p>
-        <h1 className="mt-1 font-heading text-3xl font-bold text-frf-forest">
-          Profile &amp; Account
+        <h1 className="mt-1 font-heading text-2xl font-bold tracking-tight text-frf-forest sm:text-3xl">
+          Profile &amp; Delivery Addresses
         </h1>
         <p className="mt-1 text-sm text-frf-forest/70">
-          Update your personal details, manage notifications, sign out, or close your account.
+          Update your contact details, saved delivery addresses, and seasonal harvest alerts.
         </p>
-      </div>
+      </header>
 
       <AccountProfileWorkspace
         initial={{

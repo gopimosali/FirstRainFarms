@@ -64,8 +64,8 @@ export default async function StoreLayout({ children }: { children: React.ReactN
           </div>
         </div>
 
-        <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-12 lg:px-8">
-          <div className="md:col-span-4">
+        <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:grid-cols-2 sm:px-6 lg:grid-cols-12 lg:px-8">
+          <div className="lg:col-span-4">
             <Image
               src="/brand/logos/logo-horizontal-light.webp"
               alt="First Rain Farms"
@@ -91,7 +91,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
             </div>
           </div>
 
-          <div className="md:col-span-3">
+          <div className="lg:col-span-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-frf-forest">
               Shop Categories
             </h3>
@@ -118,7 +118,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
             </ul>
           </div>
 
-          <div className="md:col-span-2">
+          <div className="lg:col-span-2">
             <h3 className="text-xs font-bold uppercase tracking-wider text-frf-forest">
               Explore
             </h3>
@@ -161,7 +161,7 @@ export default async function StoreLayout({ children }: { children: React.ReactN
             </ul>
           </div>
 
-          <div className="md:col-span-3">
+          <div className="lg:col-span-3">
             <h3 className="text-xs font-bold uppercase tracking-wider text-frf-forest">
               Customer Care &amp; Policies
             </h3>

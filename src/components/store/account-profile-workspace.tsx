@@ -11,9 +11,10 @@ import {
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { type FormEvent, useState } from 'react';
-import { LogoutButton } from '@/components/auth/LogoutButton';
+import { AccountStatusPill } from '@/components/store/account-shell';
 import { SavedAddressesManager } from '@/components/store/saved-addresses-manager';
 import type { SavedAddressDto } from '@/lib/account/addresses';
+import { formatAccountDate } from '@/lib/account/dashboard-formatters';
 
 export interface AccountProfileInitialData {
   name: string;
@@ -123,32 +124,31 @@ export function AccountProfileWorkspace({ initial }: { initial: AccountProfileIn
     }
   }
 
+  const memberSinceLabel = formatAccountDate(initial.createdAtIso);
+
   return (
-    <div className="mt-8 space-y-6">
-      {/* Update Profile Form */}
-      <section className="frf-paper-card rounded-3xl p-6 sm:p-8">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="space-y-6">
+      {/* Personal Details Form */}
+      <section className="rounded-xl border border-frf-forest/12 bg-white p-5 shadow-2xs sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-frf-forest/8 pb-4">
           <div>
-            <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-frf-terracotta">
-              <User className="h-4 w-4" />
+            <h2 className="inline-flex items-center gap-2 font-heading text-lg font-bold text-frf-forest">
+              <User className="h-4 w-4 text-frf-terracotta" />
               Personal Details
-            </p>
-            <h2 className="mt-1 font-heading text-xl font-bold text-frf-forest">
-              Update Profile
             </h2>
-            <p className="mt-1 text-xs text-frf-forest/70">
-              Keep your name and contact details current for order updates and invoices.
+            <p className="mt-1 text-xs text-frf-forest/65 sm:text-sm">
+              Keep your name and mobile number current for order updates and GST invoices.
             </p>
           </div>
-          <span className="rounded-full bg-frf-cream px-3 py-1 text-[11px] font-semibold text-frf-forest/75">
-            Member since {initial.createdAtIso.slice(0, 10)}
-          </span>
+          {memberSinceLabel && (
+            <AccountStatusPill label={`Member since ${memberSinceLabel}`} tone="neutral" />
+          )}
         </div>
 
         {saveMessage && (
           <div
             role="status"
-            className="mt-5 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-900"
+            className="mt-4 flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-semibold text-emerald-900"
           >
             <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-700" />
             <span>{saveMessage}</span>
@@ -158,14 +158,14 @@ export function AccountProfileWorkspace({ initial }: { initial: AccountProfileIn
         {saveError && (
           <div
             role="alert"
-            className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-900"
+            className="mt-4 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-900"
           >
             {saveError}
           </div>
         )}
 
-        <form onSubmit={handleSaveProfile} className="mt-6 space-y-5">
-          <div className="grid gap-5 sm:grid-cols-2">
+        <form onSubmit={handleSaveProfile} className="mt-5 space-y-5">
+          <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <label
                 htmlFor="profile-name"
@@ -179,10 +179,11 @@ export function AccountProfileWorkspace({ initial }: { initial: AccountProfileIn
                 required
                 minLength={2}
                 maxLength={150}
+                autoComplete="name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Your full name"
-                className="h-12 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm font-medium text-stone-900 placeholder:text-stone-400 focus:border-frf-terracotta focus:outline-none focus:ring-2 focus:ring-frf-terracotta/15"
+                className="h-11 w-full rounded-lg border border-frf-forest/20 bg-white px-3.5 text-sm font-medium text-frf-forest placeholder:text-frf-forest/40 focus:border-frf-terracotta focus:outline-none focus:ring-2 focus:ring-frf-terracotta/15"
               />
             </div>
 
@@ -194,55 +195,52 @@ export function AccountProfileWorkspace({ initial }: { initial: AccountProfileIn
                 Mobile Number {!initial.email && <span className="text-frf-terracotta">*</span>}
               </label>
               <div className="relative">
-                <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400" />
+                <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-frf-forest/45" />
                 <input
                   id="profile-phone"
                   type="tel"
                   inputMode="tel"
+                  autoComplete="tel"
                   required={!initial.email}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+91 98765 43210"
-                  className="h-12 w-full rounded-xl border border-stone-300 bg-white pl-10 pr-3.5 text-sm font-medium text-stone-900 placeholder:text-stone-400 focus:border-frf-terracotta focus:outline-none focus:ring-2 focus:ring-frf-terracotta/15"
+                  className="h-11 w-full rounded-lg border border-frf-forest/20 bg-white pl-10 pr-3.5 text-sm font-medium text-frf-forest placeholder:text-frf-forest/40 focus:border-frf-terracotta focus:outline-none focus:ring-2 focus:ring-frf-terracotta/15"
                 />
               </div>
               <p className="mt-1 text-[11px] text-frf-forest/60">
-                10-digit Indian mobile (auto-formatted with +91) or international number with + country code.
+                10-digit Indian mobile (auto-prefixed with +91) or international number with +.
               </p>
             </div>
           </div>
 
           {/* Read-only verified login email */}
-          <div className="rounded-2xl border border-frf-forest/12 bg-frf-cream/45 px-4 py-3.5">
+          <div className="rounded-lg border border-frf-forest/12 bg-frf-ivory/75 px-4 py-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
+              <div className="flex min-w-0 items-center gap-2.5">
                 <Mail className="h-4 w-4 shrink-0 text-frf-terracotta" />
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-frf-forest/65">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-frf-forest/60">
                     Sign-In Email
                   </p>
-                  <p className="text-sm font-semibold text-frf-forest">
+                  <p className="truncate text-sm font-semibold text-frf-forest">
                     {initial.email ?? 'Signed in with Mobile OTP (no email linked)'}
                   </p>
                 </div>
               </div>
-              {initial.emailVerified && (
-                <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-emerald-200">
-                  Verified
-                </span>
-              )}
+              {initial.emailVerified && <AccountStatusPill label="Verified" tone="success" />}
             </div>
           </div>
 
           {/* Marketing preference */}
-          <label className="flex cursor-pointer items-start gap-3 rounded-2xl border border-frf-forest/12 bg-white px-4 py-3.5">
+          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-frf-forest/12 bg-white px-4 py-3.5 transition-colors hover:border-frf-forest/25">
             <input
               type="checkbox"
               checked={marketingOptIn}
               onChange={(e) => setMarketingOptIn(e.target.checked)}
-              className="mt-0.5 h-4 w-4 rounded border-stone-300 accent-frf-forest"
+              className="mt-0.5 h-4 w-4 rounded border-frf-forest/30 accent-frf-forest"
             />
-            <span className="text-xs leading-relaxed text-frf-forest/80">
+            <span className="text-xs leading-relaxed text-frf-forest/75">
               <strong className="block font-semibold text-frf-forest">
                 Seasonal harvest &amp; village batch alerts
               </strong>
@@ -251,11 +249,11 @@ export function AccountProfileWorkspace({ initial }: { initial: AccountProfileIn
             </span>
           </label>
 
-          <div className="flex flex-wrap items-center justify-end gap-3 pt-1">
+          <div className="flex flex-wrap items-center justify-end gap-3 border-t border-frf-forest/8 pt-4">
             <button
               type="submit"
               disabled={saving || name.trim().length < 2}
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-frf-forest px-6 text-xs font-semibold text-frf-cream transition hover:bg-frf-terracotta disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-frf-forest px-5 text-xs font-semibold text-frf-cream transition-colors hover:bg-frf-terracotta focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-frf-terracotta/40 disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Save className="h-4 w-4" />
               <span>{saving ? 'Saving changes…' : 'Save Profile'}</span>
@@ -271,135 +269,121 @@ export function AccountProfileWorkspace({ initial }: { initial: AccountProfileIn
         defaultPhone={phone}
       />
 
-      {/* Session / Log Out */}
-      <section className="frf-paper-card flex flex-wrap items-center justify-between gap-4 rounded-3xl p-6">
-        <div>
-          <h2 className="font-heading text-lg font-bold text-frf-forest">Current Session</h2>
-          <p className="mt-1 text-xs text-frf-forest/70">
-            Sign out of First Rain Farms on this browser. You can sign back in anytime with Email
-            OTP, Mobile OTP, or Google.
+      {/* Restrained Account Closure (Danger Zone) */}
+      <section className="rounded-xl border border-rose-200/90 bg-white p-5 shadow-2xs sm:p-6">
+        <div className="min-w-0">
+          <h2 className="inline-flex items-center gap-2 font-heading text-base font-bold text-rose-950">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-700" />
+            Close Account
+          </h2>
+          <p className="mt-1 text-xs leading-relaxed text-frf-forest/75 sm:text-sm">
+            Closing your account signs you out of all devices, stops harvest alerts, and blocks
+            future sign-ins. Statutory GST invoices and past order records are retained securely as
+            required by Indian tax law.
           </p>
-        </div>
-        <LogoutButton variant="outline" label="Log out" redirectTo="/login" />
-      </section>
 
-      {/* Close Account (Danger Zone) */}
-      <section className="rounded-3xl border border-rose-200 bg-rose-50/45 p-6 sm:p-8">
-        <div className="flex items-start gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-rose-100 text-rose-700">
-            <AlertTriangle className="h-5 w-5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <h2 className="font-heading text-lg font-bold text-rose-950">Close Account</h2>
-            <p className="mt-1 text-xs leading-relaxed text-rose-900/80">
-              Closing your account immediately signs you out of all devices, stops marketing
-              messages, and blocks future sign-ins. Statutory GST invoices and past order records
-              are retained securely as required by Indian tax law.
-            </p>
+          {!initial.canCloseAccount ? (
+            <div className="mt-4 flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3.5 py-3 text-xs text-amber-950">
+              <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+              <span>
+                This account has active staff or village producer permissions and cannot be
+                self-closed. Please contact an administrator at{' '}
+                <a
+                  href={`mailto:${initial.supportEmail}`}
+                  className="font-semibold underline hover:text-frf-terracotta"
+                >
+                  {initial.supportEmail}
+                </a>
+                .
+              </span>
+            </div>
+          ) : !showClosePanel ? (
+            <div className="mt-4">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowClosePanel(true);
+                  setCloseError(null);
+                }}
+                className="inline-flex min-h-11 items-center justify-center rounded-lg border border-rose-300 bg-white px-4 text-xs font-semibold text-rose-800 transition-colors hover:bg-rose-700 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/35"
+              >
+                Close My Account…
+              </button>
+            </div>
+          ) : (
+            <form
+              onSubmit={handleCloseAccount}
+              className="mt-4 space-y-4 rounded-lg border border-rose-200 bg-rose-50/35 p-4 sm:p-5"
+            >
+              {closeError && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-900"
+                >
+                  {closeError}
+                </div>
+              )}
 
-            {!initial.canCloseAccount ? (
-              <div className="mt-4 flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-950">
-                <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-                <span>
-                  This account has active staff or village producer permissions and cannot be
-                  self-closed. Please contact an administrator at{' '}
-                  <a
-                    href={`mailto:${initial.supportEmail}`}
-                    className="font-semibold underline hover:text-frf-terracotta"
-                  >
-                    {initial.supportEmail}
-                  </a>
-                  .
-                </span>
+              <div>
+                <label
+                  htmlFor="close-reason"
+                  className="mb-1.5 block text-xs font-semibold text-frf-forest"
+                >
+                  Reason for closing (optional)
+                </label>
+                <input
+                  id="close-reason"
+                  type="text"
+                  maxLength={300}
+                  value={closeReason}
+                  onChange={(e) => setCloseReason(e.target.value)}
+                  placeholder="Help us improve First Rain Farms"
+                  className="h-11 w-full rounded-lg border border-frf-forest/20 bg-white px-3.5 text-sm text-frf-forest placeholder:text-frf-forest/40 focus:border-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-200"
+                />
               </div>
-            ) : !showClosePanel ? (
-              <div className="mt-4">
+
+              <div>
+                <label
+                  htmlFor="close-confirm"
+                  className="mb-1.5 block text-xs font-semibold text-frf-forest"
+                >
+                  Type <span className="font-mono font-bold text-rose-700">CLOSE</span> to confirm
+                </label>
+                <input
+                  id="close-confirm"
+                  type="text"
+                  required
+                  value={confirmText}
+                  onChange={(e) => setConfirmText(e.target.value)}
+                  placeholder="CLOSE"
+                  className="h-11 w-full rounded-lg border border-frf-forest/20 bg-white px-3.5 font-mono text-sm uppercase tracking-wider text-frf-forest placeholder:text-frf-forest/40 focus:border-rose-600 focus:outline-none focus:ring-2 focus:ring-rose-200"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                <button
+                  type="submit"
+                  disabled={closing || confirmText.trim().toUpperCase() !== 'CLOSE'}
+                  className="inline-flex min-h-11 items-center justify-center rounded-lg bg-rose-700 px-5 text-xs font-semibold text-white transition-colors hover:bg-rose-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/40 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {closing ? 'Closing account…' : 'Permanently Close Account'}
+                </button>
                 <button
                   type="button"
+                  disabled={closing}
                   onClick={() => {
-                    setShowClosePanel(true);
+                    setShowClosePanel(false);
+                    setConfirmText('');
+                    setCloseReason('');
                     setCloseError(null);
                   }}
-                  className="inline-flex min-h-11 items-center justify-center rounded-xl border border-rose-300 bg-white px-4 text-xs font-semibold text-rose-800 transition hover:bg-rose-600 hover:text-white"
+                  className="inline-flex min-h-11 items-center justify-center rounded-lg border border-frf-forest/20 bg-white px-4 text-xs font-semibold text-frf-forest transition-colors hover:bg-frf-ivory"
                 >
-                  Close My Account…
+                  Cancel
                 </button>
               </div>
-            ) : (
-              <form
-                onSubmit={handleCloseAccount}
-                className="mt-5 space-y-4 rounded-2xl border border-rose-200 bg-white p-5"
-              >
-                {closeError && (
-                  <div
-                    role="alert"
-                    className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-900"
-                  >
-                    {closeError}
-                  </div>
-                )}
-
-                <div>
-                  <label
-                    htmlFor="close-reason"
-                    className="mb-1.5 block text-xs font-semibold text-stone-800"
-                  >
-                    Reason for closing (optional)
-                  </label>
-                  <input
-                    id="close-reason"
-                    type="text"
-                    maxLength={300}
-                    value={closeReason}
-                    onChange={(e) => setCloseReason(e.target.value)}
-                    placeholder="Help us improve First Rain Farms"
-                    className="h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 text-sm text-stone-900 placeholder:text-stone-400 focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-200"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="close-confirm"
-                    className="mb-1.5 block text-xs font-semibold text-stone-800"
-                  >
-                    Type <span className="font-mono font-bold text-rose-700">CLOSE</span> to confirm
-                  </label>
-                  <input
-                    id="close-confirm"
-                    type="text"
-                    required
-                    value={confirmText}
-                    onChange={(e) => setConfirmText(e.target.value)}
-                    placeholder="CLOSE"
-                    className="h-11 w-full rounded-xl border border-stone-300 bg-white px-3.5 font-mono text-sm uppercase tracking-wider text-stone-900 placeholder:text-stone-400 focus:border-rose-500 focus:outline-none focus:ring-2 focus:ring-rose-200"
-                  />
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <button
-                    type="submit"
-                    disabled={closing || confirmText.trim().toUpperCase() !== 'CLOSE'}
-                    className="inline-flex min-h-11 items-center justify-center rounded-xl bg-rose-700 px-5 text-xs font-semibold text-white transition hover:bg-rose-800 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {closing ? 'Closing account…' : 'Permanently Close Account'}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={closing}
-                    onClick={() => {
-                      setShowClosePanel(false);
-                      setConfirmText('');
-                      setCloseReason('');
-                      setCloseError(null);
-                    }}
-                    className="inline-flex min-h-11 items-center justify-center rounded-xl border border-stone-200 bg-white px-4 text-xs font-semibold text-stone-700 hover:bg-stone-50"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
+            </form>
+          )}
         </div>
       </section>
     </div>

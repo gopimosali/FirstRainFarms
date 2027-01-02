@@ -5,6 +5,7 @@ import {
   parseAsStringLiteral,
 } from 'nuqs/server';
 import { z } from 'zod';
+import { CUSTOMER_ORDER_FILTER_VALUES } from '@/lib/account/dashboard-formatters';
 
 /**
  * All public and internal URL query parameters across First Rain Farms
@@ -58,6 +59,10 @@ export const trackOrderQueryParsers = {
   mode: parseAsStringLiteral(TRACK_MODE_VALUES).withDefault('order'),
   order_number: parseAsString.withDefault(''),
   batch_code: parseAsString.withDefault(''),
+};
+
+export const customerAccountQueryParsers = {
+  order_status: parseAsStringLiteral(CUSTOMER_ORDER_FILTER_VALUES).withDefault('all'),
 };
 
 export const exportBatchNextQuerySchema = z.object({

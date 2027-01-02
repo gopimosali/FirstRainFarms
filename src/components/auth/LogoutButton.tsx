@@ -39,8 +39,8 @@ export function LogoutButton({
       : variant === 'subtle'
         ? 'inline-flex items-center gap-1.5 text-[11px] font-semibold text-stone-500 transition hover:text-rose-700 disabled:opacity-50'
         : variant === 'outline'
-          ? 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-4 text-xs font-semibold text-stone-800 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 disabled:opacity-50'
-          : 'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full border border-frf-forest/20 bg-white px-4 text-xs font-semibold text-frf-forest transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 disabled:opacity-50';
+          ? 'inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-frf-forest/20 bg-white px-4 text-xs font-semibold text-frf-forest transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/30 disabled:opacity-50'
+          : 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-frf-forest/20 bg-white px-4 text-xs font-semibold text-frf-forest transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/30 disabled:opacity-50';
 
   return (
     <button

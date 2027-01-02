@@ -169,38 +169,34 @@ export function VillageHarvestShareCard({
   return (
     <section
       aria-label={SHARE_CARD_HEADING}
-      className={`overflow-hidden rounded-3xl border border-frf-forest/12 bg-gradient-to-br from-frf-cream/90 via-white to-frf-cream/55 shadow-2xs ${
+      className={`overflow-hidden rounded-xl border border-frf-forest/12 bg-white shadow-2xs ${
         isCompact ? 'p-4 sm:p-5' : 'p-5 sm:p-6'
       }`}
     >
-      <div className="flex items-start gap-3">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-frf-terracotta/12 text-frf-terracotta">
-          <HeartHandshake className="h-5 w-5" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-frf-terracotta">
-            Spread the Word
-          </p>
-          <h2
-            className={`mt-0.5 font-heading font-bold text-frf-forest ${
-              isCompact ? 'text-base sm:text-lg' : 'text-lg sm:text-xl'
-            }`}
-          >
-            {SHARE_CARD_HEADING}
-          </h2>
-          <p className="mt-1 text-xs leading-relaxed text-frf-forest/75 sm:text-sm">{copyText}</p>
-        </div>
+      <div className="min-w-0">
+        <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-frf-terracotta">
+          <HeartHandshake className="h-3.5 w-3.5 shrink-0" />
+          Spread the Word
+        </p>
+        <h2
+          className={`mt-1 font-heading font-bold text-frf-forest ${
+            isCompact ? 'text-base sm:text-lg' : 'text-lg sm:text-xl'
+          }`}
+        >
+          {SHARE_CARD_HEADING}
+        </h2>
+        <p className="mt-1 text-xs leading-relaxed text-frf-forest/70 sm:text-sm">{copyText}</p>
       </div>
 
       {/* Harvest preview strip showing featured highest-value product + companion picks */}
-      <div className="mt-4 flex items-center gap-3 rounded-2xl border border-frf-forest/10 bg-white/90 p-3">
-        <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-frf-cream">
+      <div className="mt-4 flex items-center gap-3 rounded-lg border border-frf-forest/10 bg-frf-ivory/70 p-3">
+        <div className="relative h-12 w-12 shrink-0 overflow-hidden rounded-lg bg-frf-cream">
           {share.primaryImageUrl ? (
             <Image
               src={share.primaryImageUrl}
               alt={share.primaryTitle}
               fill
-              sizes="56px"
+              sizes="48px"
               className="object-cover"
             />
           ) : (
@@ -215,12 +211,12 @@ export function VillageHarvestShareCard({
             {share.primaryTitle}
           </p>
           {share.otherTitles.length > 0 ? (
-            <p className="mt-0.5 truncate text-[11px] text-frf-forest/65">
+            <p className="mt-0.5 truncate text-xs text-frf-forest/65">
               + {share.otherTitles.join(', ')}
               {share.totalUniqueProducts > 3 ? ` & ${share.totalUniqueProducts - 3} more` : ''}
             </p>
           ) : (
-            <p className="mt-0.5 text-[11px] text-frf-forest/65">
+            <p className="mt-0.5 text-xs text-frf-forest/65">
               {share.primaryVillage
                 ? `Direct from ${share.primaryVillage} · FirstRainFarms.com`
                 : 'Direct from Indian village farms · FirstRainFarms.com'}
@@ -234,13 +230,13 @@ export function VillageHarvestShareCard({
               imgUrl ? (
                 <div
                   key={`${share.otherSlugs[idx] ?? idx}`}
-                  className="relative h-10 w-10 overflow-hidden rounded-lg border-2 border-white bg-frf-cream shadow-2xs"
+                  className="relative h-9 w-9 overflow-hidden rounded-md border-2 border-white bg-frf-cream shadow-2xs"
                 >
                   <Image
                     src={imgUrl}
                     alt={share.otherTitles[idx] ?? 'Companion harvest'}
                     fill
-                    sizes="40px"
+                    sizes="36px"
                     className="object-cover"
                   />
                 </div>
@@ -256,7 +252,7 @@ export function VillageHarvestShareCard({
           href={whatsappUrl}
           target="_blank"
           rel="noreferrer noopener"
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-frf-forest px-5 text-xs font-bold text-frf-cream transition-colors hover:bg-frf-terracotta"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-frf-forest px-4 text-xs font-semibold text-frf-cream transition-colors hover:bg-frf-terracotta"
         >
           <WhatsAppIcon className="h-4 w-4 shrink-0" />
           Share on WhatsApp
@@ -266,7 +262,7 @@ export function VillageHarvestShareCard({
           type="button"
           disabled={instagramBusy}
           onClick={handleInstagramShare}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-frf-terracotta/35 bg-frf-terracotta/10 px-5 text-xs font-bold text-frf-terracotta transition-colors hover:bg-frf-terracotta hover:text-white disabled:opacity-60"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-frf-terracotta/35 bg-white px-4 text-xs font-semibold text-frf-terracotta transition-colors hover:bg-frf-terracotta hover:text-white disabled:opacity-60"
         >
           {instagramBusy ? (
             <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
@@ -283,7 +279,7 @@ export function VillageHarvestShareCard({
           href={facebookUrl}
           target="_blank"
           rel="noreferrer noopener"
-          className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-frf-forest/15 bg-white px-3.5 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-forest hover:bg-frf-cream/60"
+          className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-frf-forest/15 bg-white px-3 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-forest/35 hover:bg-frf-ivory"
         >
           <FacebookIcon className="h-3.5 w-3.5 shrink-0 text-[#1877F2]" />
           Facebook
@@ -293,7 +289,7 @@ export function VillageHarvestShareCard({
           href={xUrl}
           target="_blank"
           rel="noreferrer noopener"
-          className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-frf-forest/15 bg-white px-3.5 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-forest hover:bg-frf-cream/60"
+          className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-frf-forest/15 bg-white px-3 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-forest/35 hover:bg-frf-ivory"
         >
           <XSocialIcon className="h-3.5 w-3.5 shrink-0" />
           Post on X
@@ -302,7 +298,7 @@ export function VillageHarvestShareCard({
         <button
           type="button"
           onClick={handleCopyLink}
-          className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-frf-forest/15 bg-white px-3.5 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-forest hover:bg-frf-cream/60"
+          className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-frf-forest/15 bg-white px-3 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-forest/35 hover:bg-frf-ivory"
         >
           {copiedLink ? (
             <Check className="h-3.5 w-3.5 shrink-0 text-emerald-700" />
@@ -315,7 +311,7 @@ export function VillageHarvestShareCard({
         <a
           href={storyDownloadUrl}
           download={`first-rain-farms-${share.primarySlug}-story.jpg`}
-          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-frf-forest/15 bg-white px-3.5 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
+          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-frf-forest/15 bg-white px-3 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-terracotta hover:text-frf-terracotta"
         >
           <Download className="h-3.5 w-3.5 shrink-0" />
           <span className="hidden sm:inline">Story Card</span>
@@ -326,7 +322,7 @@ export function VillageHarvestShareCard({
           type="button"
           onClick={handleNativeShare}
           aria-label="Share with other apps"
-          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-frf-forest/15 bg-white px-3 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-forest hover:bg-frf-cream/60"
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-frf-forest/15 bg-white px-3 text-xs font-semibold text-frf-forest transition-colors hover:border-frf-forest/35 hover:bg-frf-ivory"
         >
           <Share2 className="h-3.5 w-3.5" />
         </button>
@@ -335,7 +331,7 @@ export function VillageHarvestShareCard({
       {feedback && (
         <p
           role="status"
-          className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-[11px] font-semibold text-emerald-900"
+          className="mt-3 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900"
         >
           {feedback}
         </p>
